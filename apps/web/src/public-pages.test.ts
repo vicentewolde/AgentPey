@@ -35,6 +35,13 @@ describe("the static pages", () => {
     });
   }
 
+  it("cuenta/index.html loads nothing from another host and carries its own CSP", async () => {
+    const html = await readFile(resolve(PUBLIC_DIR, "cuenta/index.html"), "utf8");
+    expect(html).toContain('http-equiv="Content-Security-Policy"');
+    expect(html).not.toMatch(/(src|href)="https?:/);
+    expect(html).toContain('href="manifest.webmanifest"');
+  });
+
   it("consent.html puts Connect wallet in the top bar, before the consent itself (T108)", async () => {
     const html = await readFile(resolve(PUBLIC_DIR, "consent.html"), "utf8");
     const button = html.indexOf('id="wallet-btn"');
