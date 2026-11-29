@@ -169,10 +169,12 @@ var $=function(id){return document.getElementById(id)};
 var enc=new TextEncoder(), dec=new TextDecoder();
 function b64(u8){var s="";for(var i=0;i<u8.length;i++)s+=String.fromCharCode(u8[i]);return btoa(s)}
 function unb64(s){var b=atob(s),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
-var ITER=600000;
-async function deriveKey(pass,salt){
+var ITER=600000, iter=ITER;
+/* Lee las iteraciones del campo kdf del archivo, con límites, para abrir respaldos hechos con otro valor. */
+function iterOf(d){var m=/^PBKDF2-SHA256-(\d+)$/.exec(String(d&&d.kdf||""));var n=m?Number(m[1]):ITER;return n>=100000&&n<=5000000?n:0}
+async function deriveKey(pass,salt,it){
   var km=await crypto.subtle.importKey("raw",enc.encode(pass),"PBKDF2",false,["deriveKey"]);
-  return crypto.subtle.deriveKey({name:"PBKDF2",salt:salt,iterations:ITER,hash:"SHA-256"},km,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+  return crypto.subtle.deriveKey({name:"PBKDF2",salt:salt,iterations:it||ITER,hash:"SHA-256"},km,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
 }
 async function seal(key,obj){
   var iv=crypto.getRandomValues(new Uint8Array(12));
@@ -271,7 +273,7 @@ function persist(){
   setSync("Guardando…");
   writing=writing.then(async function(){
     var box=await seal(key,snapshot);
-    var doc={v:1,kdf:"PBKDF2-SHA256-"+ITER,salt:b64(salt),iv:box.iv,ct:box.ct,at:new Date().toISOString()};
+    var doc={v:1,kdf:"PBKDF2-SHA256-"+iter,salt:b64(salt),iv:box.iv,ct:box.ct,at:new Date().toISOString()};
     if(doc.ct.length>180000)throw new Error("La libreta creció demasiado para guardarse.");
     lastCt=doc.ct; await store.save(doc); setSync("Guardado");
   }).catch(function(e){setSync("No se pudo guardar. Revisa la conexión y vuelve a intentar.")});
@@ -309,13 +311,14 @@ $("gateForm").addEventListener("submit",async function(ev){
   $("gateBtn").disabled=true;
   try{
     if(existing){
-      salt=unb64(existing.salt);var k=await deriveKey(p,salt);
+      var it=iterOf(existing);if(!it){gateErr("No reconozco el cifrado de esta libreta.");return}
+      salt=unb64(existing.salt);var k=await deriveKey(p,salt,it);iter=it;
       try{state=await unseal(k,existing)}catch(e){gateErr("Frase incorrecta.");return}
       key=k;lastCt=existing.ct;
     }else{
       if(p.length<12){gateErr("La frase debe tener al menos 12 caracteres.");return}
       if(p!==$("pass2").value){gateErr("Las dos frases no coinciden.");return}
-      salt=crypto.getRandomValues(new Uint8Array(16));key=await deriveKey(p,salt);state={v:1,cuentas:[]};await persist();
+      iter=ITER;salt=crypto.getRandomValues(new Uint8Array(16));key=await deriveKey(p,salt,iter);state={v:1,cuentas:[]};await persist();
     }
     if(!state||!Array.isArray(state.cuentas))state={v:1,cuentas:[]};
     enterApp();
@@ -341,11 +344,12 @@ $("restoreFile").addEventListener("change",function(){
     if(!d||typeof d.salt!=="string"||typeof d.iv!=="string"||typeof d.ct!=="string"){gateErr("No es un respaldo de Cuenta global.");return}
     $("gateBtn").disabled=true;
     try{
-      var s=unb64(d.salt),k=await deriveKey(p,s),st;
+      var it=iterOf(d);if(!it){gateErr("No reconozco el cifrado de ese respaldo.");return}
+      var s=unb64(d.salt),k=await deriveKey(p,s,it),st;
       try{st=await unseal(k,d)}catch(e){gateErr("La frase no abre ese respaldo.");return}
       if(!st||!Array.isArray(st.cuentas))st={v:1,cuentas:[]};
       st.cuentas=st.cuentas.map(clean);
-      salt=s;key=k;state=st;await persist();
+      salt=s;key=k;iter=it;state=st;await persist();
       existing={salt:d.salt};enterApp();setSync("Respaldo restaurado: "+state.cuentas.length+" cuentas");
     }catch(e){gateErr("No se pudo leer el respaldo.")}
     finally{$("gateBtn").disabled=false}
@@ -357,7 +361,7 @@ $("bakBtn").addEventListener("click",async function(){
   try{
     await persist();
     var box=await seal(key,state);
-    var doc={v:1,kdf:"PBKDF2-SHA256-"+ITER,salt:b64(salt),iv:box.iv,ct:box.ct,at:new Date().toISOString()};
+    var doc={v:1,kdf:"PBKDF2-SHA256-"+iter,salt:b64(salt),iv:box.iv,ct:box.ct,at:new Date().toISOString()};
     var url=URL.createObjectURL(new Blob([JSON.stringify(doc)],{type:"application/json"}));
     var a=document.createElement("a");a.href=url;a.download="cuenta-global-respaldo-"+new Date().toISOString().slice(0,10)+".json";document.body.appendChild(a);a.click();a.remove();
     setTimeout(function(){URL.revokeObjectURL(url)},3000);
