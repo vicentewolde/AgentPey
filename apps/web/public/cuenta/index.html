@@ -98,6 +98,10 @@ textarea{min-height:110px;font-family:var(--mono);font-size:.8rem}
       <div class="row"><button class="primary" id="gateBtn" type="submit">Abrir</button></div>
     </form>
     <p class="err" id="gateErr" hidden></p>
+    <details id="restoreWrap" hidden><summary>Restaurar un respaldo</summary>
+      <p class="muted">Escribe arriba la frase con que se creó el respaldo y luego elige el archivo. Sirve el respaldo del panel o de la extensión.</p>
+      <input id="restoreFile" type="file" accept=".json,application/json">
+    </details>
     <p class="muted">Tu libreta se cifra en este dispositivo con la frase maestra antes de guardarse. La frase no se guarda en ningún lado. Si la pierdes, la libreta no se puede recuperar. Aquí no van contraseñas ni números completos de tarjeta.</p>
   </section>
 
@@ -113,6 +117,7 @@ textarea{min-height:110px;font-family:var(--mono);font-size:.8rem}
       <div class="row">
         <button class="primary" id="addBtn">Agregar cuenta</button>
         <button id="impBtn">Importar</button>
+        <button id="bakBtn">Descargar respaldo</button>
       </div>
       <input id="q" type="search" placeholder="Buscar por nombre o sitio" aria-label="Buscar">
       <div class="chips" id="chips"></div>
@@ -292,7 +297,8 @@ function showGate(){
   $("gate").hidden=false;$("app").hidden=true;$("editor").hidden=true;$("importer").hidden=true;$("lockBtn").hidden=true;
   $("gateForm").hidden=false;$("gateErr").hidden=true;$("pass").value="";$("pass2").value="";
   if(existing){$("gateTitle").textContent="Abre tu libreta";$("gateMsg").textContent="Escribe tu frase maestra.";$("pass2Wrap").hidden=true;$("gateBtn").textContent="Abrir"}
-  else{$("gateTitle").textContent="Crea tu libreta";$("gateMsg").textContent="Elige una frase maestra de al menos 12 caracteres. Guárdala en Bitwarden.";$("pass2Wrap").hidden=false;$("gateBtn").textContent="Crear"}
+  else{$("gateTitle").textContent="Crea tu libreta";$("gateMsg").textContent="Elige una frase maestra de al menos 12 caracteres. Guárdala en Bitwarden. Si ya tenías una libreta, restaura tu respaldo abajo.";$("pass2Wrap").hidden=false;$("gateBtn").textContent="Crear"}
+  $("restoreWrap").hidden=!!existing;$("restoreFile").value="";
   setSync("");
 }
 function gateErr(t){$("gateErr").textContent=t;$("gateErr").hidden=false}
@@ -312,12 +318,51 @@ $("gateForm").addEventListener("submit",async function(ev){
       salt=crypto.getRandomValues(new Uint8Array(16));key=await deriveKey(p,salt);state={v:1,cuentas:[]};await persist();
     }
     if(!state||!Array.isArray(state.cuentas))state={v:1,cuentas:[]};
-    $("pass").value="";$("pass2").value="";
-    $("gate").hidden=true;$("app").hidden=false;$("lockBtn").hidden=false;
-    if(unwatch)unwatch();unwatch=store.watch(onRemote);
-    $("where").textContent=store.kind==="nube"?"Guardada cifrada en tu espacio privado de esta página. Se sincroniza entre tus dispositivos.":"Guardada cifrada solo en este navegador. No se sincroniza con otros dispositivos.";
-    render();
+    enterApp();
   }finally{$("gateBtn").disabled=false}
+});
+function enterApp(){
+  $("pass").value="";$("pass2").value="";
+  $("gate").hidden=true;$("app").hidden=false;$("lockBtn").hidden=false;
+  if(unwatch)unwatch();unwatch=store.watch(onRemote);
+  $("where").textContent=store.kind==="nube"?"Guardada cifrada en tu espacio privado de esta página. Se sincroniza entre tus dispositivos.":"Guardada cifrada solo en este navegador. Descarga un respaldo de vez en cuando.";
+  render();
+}
+/* Restaurar: el archivo es el mismo documento cifrado {v,kdf,salt,iv,ct}. Se abre con la frase antes de guardarlo. */
+$("restoreFile").addEventListener("change",function(){
+  var f=this.files&&this.files[0];$("gateErr").hidden=true;if(!f)return;
+  if(existing){gateErr("Ya hay una libreta aquí.");return}
+  if(f.size>2e6){gateErr("Ese archivo es muy grande para ser un respaldo.");this.value="";return}
+  var p=$("pass").value;if(!p){gateErr("Primero escribe arriba la frase del respaldo.");this.value="";return}
+  var input=this,r=new FileReader();
+  r.onload=async function(){
+    input.value="";
+    var d;try{d=JSON.parse(String(r.result))}catch(e){gateErr("No es un respaldo de Cuenta global.");return}
+    if(!d||typeof d.salt!=="string"||typeof d.iv!=="string"||typeof d.ct!=="string"){gateErr("No es un respaldo de Cuenta global.");return}
+    $("gateBtn").disabled=true;
+    try{
+      var s=unb64(d.salt),k=await deriveKey(p,s),st;
+      try{st=await unseal(k,d)}catch(e){gateErr("La frase no abre ese respaldo.");return}
+      if(!st||!Array.isArray(st.cuentas))st={v:1,cuentas:[]};
+      st.cuentas=st.cuentas.map(clean);
+      salt=s;key=k;state=st;await persist();
+      existing={salt:d.salt};enterApp();setSync("Respaldo restaurado: "+state.cuentas.length+" cuentas");
+    }catch(e){gateErr("No se pudo leer el respaldo.")}
+    finally{$("gateBtn").disabled=false}
+  };
+  r.onerror=function(){gateErr("No se pudo leer el archivo.")};
+  r.readAsText(f);
+});
+$("bakBtn").addEventListener("click",async function(){
+  try{
+    await persist();
+    var box=await seal(key,state);
+    var doc={v:1,kdf:"PBKDF2-SHA256-"+ITER,salt:b64(salt),iv:box.iv,ct:box.ct,at:new Date().toISOString()};
+    var url=URL.createObjectURL(new Blob([JSON.stringify(doc)],{type:"application/json"}));
+    var a=document.createElement("a");a.href=url;a.download="cuenta-global-respaldo-"+new Date().toISOString().slice(0,10)+".json";document.body.appendChild(a);a.click();a.remove();
+    setTimeout(function(){URL.revokeObjectURL(url)},3000);
+    setSync("Respaldo descargado, cifrado con tu frase");
+  }catch(e){setSync("No se pudo crear el respaldo")}
 });
 function lock(){
   key=null;state=null;salt=null;if(unwatch){unwatch();unwatch=null}
