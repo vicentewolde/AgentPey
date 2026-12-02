@@ -22,6 +22,17 @@ Por qué: <motivo>
 Pendiente: <qué queda para la próxima sesión>
 ```
 
+## 2026-12-02 — cc/cuenta-panel y cc/fase10-replan
+
+Agente: Claude Code (sesión AgentPay · Dell)
+
+Qué: el panel de Cuenta global se sirve en `agentpey.com/cuenta/` (PR #149, mergeado con OK del usuario y verificado con
+GET: 301 de `/cuenta`, `index.html`, manifest e íconos con su tipo). La Fase 10 queda replanificada (`P-27`): tótem,
+tarjetas NFC y evento descartados (T196–T204); T192 y T194 acotadas a una persona simulada que compra en Tapline (PR #150).
+Por qué: el usuario dejó el tótem y las tarjetas, y AgentPey pasa a apoyar la postulación de Cuenta global al Instaward
+de diciembre.
+Pendiente: merge del PR #150 (OK del usuario); plan de T192/T194 acotadas, que espera su OK; `MCP_AGENT_MNEMONIC` en Render.
+
 ## 2026-11-24 (tarde) — cc/fuentes-tiendas
 
 Agente: Claude Code (fork de guia-publica)
