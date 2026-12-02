@@ -1,6 +1,7 @@
 # Spec Fase 10 · Compras protegidas con la comunidad y tótem de llegada
 
 - **Estado:** Aprobado (2026-11-10). El anexo A es el texto exacto enviado (puesto el 10-nov). El sprint arranca el 11-nov (lo indica el usuario; Tellus no lo confirmó por escrito) y las tareas solo si el capítulo aprueba el Instaward
+- **Replanificada el 2026-12-02 (`P-27`):** el tótem de llegada y las tarjetas NFC (D3, T196 a T204) quedan **descartados**, junto con el evento de entrega. Las compras de la comunidad (T192 a T194) se reducen a una persona simulada que se da de alta sola y compra en Tapline. AgentPey pasa a apoyar la postulación de Cuenta global al Instaward de diciembre
 - **Rama base:** `main`
 - **Tareas:** T182 a T206 (la numeración sigue la de la Fase 9, cuyo último número es T181)
 - **Fechas:** 30 días, del **11-nov al 10-dic-2026**. El usuario indicó el 10-nov que el sprint parte el 11-nov; Tellus no lo confirmó por escrito (su correo del 10-nov dice solo que AgentPey fue seleccionado). El 23-nov del formulario era solo el campo "Suggested sprint start date". **Solo si el capítulo aprueba el Instaward**; si no lo aprueba, el spec queda como plan y el usuario decide si construye algo
@@ -206,7 +207,7 @@ despliegue en testnet y cada gasto necesitan el OK explícito del usuario. Las h
   - [x] Tapline aparece en el directorio con su perfil UCP, cobra a su escrow y `prod:check` sigue en verde ([evidencia](evidencia/T191.md))
   - [x] `agentcommerce` no cambia (prueba de que sus compras siguen igual)
 
-#### T192 · Alta y fondeo de los cinco compradores
+#### T192 · Alta y fondeo de los cinco compradores · acotada el 2-dic (`P-27`): una persona simulada, alta patrocinada sin XLM propio
 - **Estimación:** 6 h · **Depende de:** T186, T187
 - **Hecho cuando:**
   - [ ] un script y una guía de una página dejan a una persona lista: wallet, rail, tope, fondos de testnet, inicio de sesión en Claude o ChatGPT
@@ -217,7 +218,7 @@ despliegue en testnet y cada gasto necesitan el OK explícito del usuario. Las h
 - **Hecho cuando:**
   - [ ] la tienda tiene la tarjeta NFC, la credencial física y al menos un producto digital con su descarga
 
-#### T194 · Las compras de la comunidad
+#### T194 · Las compras de la comunidad · acotada el 2-dic (`P-27`): una compra de la persona simulada en Tapline, en vez de cinco miembros
 - **Estimación:** 12 h, repartidas en la semana · **Depende de:** T191 a T193
 - **Hecho cuando:**
   - [ ] cinco o más miembros compran con su asistente: el asistente cotiza y la persona aprueba
@@ -232,50 +233,50 @@ despliegue en testnet y cada gasto necesitan el OK explícito del usuario. Las h
 
 ### Semanas 3 y 4 (25 nov – 10 dic) · D3 (semana 3: 25 nov–2 dic, T196 a T201; semana 4: 3–10 dic, T202 a T206)
 
-#### T196 · El servicio de llegada y sus datos
+#### T196 · El servicio de llegada y sus datos · ❌ descartada el 2-dic (`P-27`)
 - **Estimación:** 10 h · **Depende de:** nada
 - **Archivos principales:** `apps/totem/` (nueva) o un módulo de `apps/web`, a decidir en el plan de la tarea
 - **Hecho cuando:**
   - [ ] eventos, personas inscritas y llegadas se guardan; un token de tarjeta o de QR se valida; el QR rota cada 30 s y uno vencido se rechaza
   - [ ] una persona que llega sin estar inscrita queda marcada como tal
 
-#### T197 · La vista del organizador
+#### T197 · La vista del organizador · ❌ descartada el 2-dic (`P-27`)
 - **Estimación:** 10 h · **Depende de:** T196
 - **Hecho cuando:**
   - [ ] en un teléfono se ve quién llegó, quién es nuevo y quién no se había inscrito, y se exporta la lista en CSV
 
-#### T198 · La tarjeta NFC como producto y su registro
+#### T198 · La tarjeta NFC como producto y su registro · ❌ descartada el 2-dic (`P-27`)
 - **Estimación:** 8 h · **Depende de:** T193, T196
 - **Hecho cuando:**
   - [ ] la tarjeta comprada en Tapline queda vinculada a su comprador y registra la llegada al acercarla al lector
 
-#### T199 · Lector NFC y QR en pantalla
+#### T199 · Lector NFC y QR en pantalla · ❌ descartada el 2-dic (`P-27`)
 - **Estimación:** 12 h · **Depende de:** T196, el hardware pedido
 - **Hecho cuando:**
   - [ ] el lector registra una tarjeta y el QR en pantalla registra a otra persona; el respaldo con Web NFC en un teléfono Android funciona
 
-#### T200 · Luma y Passport
+#### T200 · Luma y Passport · ❌ descartada el 2-dic (`P-27`)
 - **Estimación:** 10 h · **Depende de:** T196
 - **Hecho cuando:**
   - [ ] la lista de Luma entra por CSV (y por la API si el capítulo da una clave de un calendario con Luma Plus); el perfil de Passport se lee por su API pública de solo lectura
   - [ ] ninguna de las dos se reemplaza ni se escribe
 
-#### T201 · La asistencia en Stellar (extra, no es un compromiso)
+#### T201 · La asistencia en Stellar (extra, no es un compromiso) · ❌ descartada el 2-dic (`P-27`)
 - **Estimación:** 8 h · **Depende de:** T196 · **Extra:** el formulario enviado no lo promete; se hace solo si sobra tiempo
 - **Hecho cuando:**
   - [ ] la huella de cada llegada queda anclada en testnet sin datos personales (`Y-6`); se puede verificar contra la lista exportada
 
-#### T202 · La carcasa 3D
+#### T202 · La carcasa 3D · ❌ descartada el 2-dic (`P-27`)
 - **Estimación:** 6 h de diseño; la impresión la hace quien el usuario elija · **Depende de:** T199
 - **Hecho cuando:**
   - [ ] hay un modelo imprimible y un tótem armado con el lector
 
-#### T203 · Ensayo del tótem
+#### T203 · Ensayo del tótem · ❌ descartada el 2-dic (`P-27`)
 - **Estimación:** 6 h · **Depende de:** T197 a T202
 - **Hecho cuando:**
   - [ ] un ensayo con cinco personas: llegadas por tarjeta y por QR, un inscrito, un nuevo y uno no inscrito, y la lista exportada
 
-#### T204 · El evento de entrega de tarjetas con el capítulo
+#### T204 · El evento de entrega de tarjetas con el capítulo · ❌ descartada el 2-dic (`P-27`)
 - **Estimación:** 8 h · **Depende de:** T203 y la fecha que acuerde el capítulo
 - **Hecho cuando:**
   - [ ] el tótem debuta en un evento real con la comunidad, queda la lista de llegadas en vivo y se graba un video corto

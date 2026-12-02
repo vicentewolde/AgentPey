@@ -1053,3 +1053,14 @@ enviar el informe a alguien de afuera.
 El tablero espejo (`P-13`, ajustado por `P-15`) deja de actualizarse: al cerrar una tarea o una fase no se corre
 `pnpm run exp:sync` ni se crean tickets. El estado vive en `docs/ESTADO.md` y en la `BITACORA.md` de la fase. Se retoma solo si el
 usuario lo pide. **Alternativa descartada:** seguir sincronizando por costumbre.
+
+### P-27 · Fase 10 replanificada: sin tótem ni tarjetas NFC; AgentPey apoya a Cuenta global · `Vigente` — ajusta `P-24`
+**Fecha:** 2026-12-02 · **Origen:** el usuario ("al final no vamos a hacer lo del tótem, lo de las tarjetas NFC, etcétera")
+
+D3 de la Fase 10 (T196 a T204: servicio de llegada, vista del organizador, tarjeta NFC, lector, Luma y Passport, la asistencia en
+Stellar, la carcasa, el ensayo y el evento) queda descartado. T192 y T194 se acotan a una persona simulada: se da de alta con una
+cuenta patrocinada por AgentPey (sin XLM propio), recibe fondos de testnet y compra en Tapline con su asistente. T205 y T206
+cierran la fase y las aprueba el usuario. AgentPey sirve el panel de Cuenta global en `agentpey.com/cuenta/` para la postulación de
+diciembre, cuyo contenido todavía no está definido. **Alternativa descartada:** mantener D3 como compromiso, sin evento ni
+hardware a la vista.
+
