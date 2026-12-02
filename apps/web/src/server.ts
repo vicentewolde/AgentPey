@@ -120,6 +120,7 @@ import { readTenantActivity } from "./tenant-activity.js";
 import { createStoresDirectory, type StoresPage } from "./stores-directory.js";
 import { createLiveActivity, type LivePage } from "./live-activity.js";
 import { createEscrowEntryReader, createLedgerReader } from "./ledger-reader.js";
+import { FEDERATION_CORS, FEDERATION_PATH, STELLAR_TOML_PATH, readNamesFile, resolveFederation, stellarToml } from "./federation.js";
 import { ucpPublicPath } from "./ucp-public.js";
 import { isWalletIconPath, serveWalletIcon, serveWalletKit } from "./wallet-kit-route.js";
 import { isLocalHost, routeWalletLab } from "./wallet-lab.js";
@@ -143,6 +144,8 @@ const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const ENV_PATH = resolve(REPO_ROOT, ".env.local");
 const SCOPE_PATH = resolve(REPO_ROOT, "examples/scope-stellar-bazaar.json");
 const PUBLIC_DIR = fileURLToPath(new URL("../public", import.meta.url));
+/** AgentPey Names (SEP-1, SEP-2): read once at start; a bad file stops the server, as a bad config does. */
+const NAMES = readNamesFile(fileURLToPath(new URL("../names.json", import.meta.url)));
 
 const DEFAULT_BAZAAR_BASE_URL = "https://stellar-bazaar-x402.vercel.app";
 const CREDENTIAL_VALID_DAYS = 1;
@@ -1359,6 +1362,28 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
 
   // Before the static fallback: every GET that is not `/api/` or `/v1/` is
   // served as a file, so a public route has to be claimed ahead of it.
+  // AgentPey Names: the domain's stellar.toml (SEP-1) and its federation server (SEP-2), open to every origin.
+  if ((pathname === STELLAR_TOML_PATH || pathname === FEDERATION_PATH) && req.method === "OPTIONS") {
+    res.writeHead(204, { ...FEDERATION_CORS, "access-control-max-age": "86400" });
+    res.end();
+    return;
+  }
+  if (req.method === "GET" && pathname === STELLAR_TOML_PATH) {
+    const toml = stellarToml(NAMES, (req.headers.host ?? "").split(":")[0] ?? "");
+    if (toml === undefined) {
+      sendJson(res, 404, { detail: "not found" }, FEDERATION_CORS);
+      return;
+    }
+    res.writeHead(200, { ...FEDERATION_CORS, "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=300" });
+    res.end(toml);
+    return;
+  }
+  if (req.method === "GET" && pathname === FEDERATION_PATH) {
+    const answer = resolveFederation(NAMES, url.searchParams);
+    sendJson(res, answer.status, answer.body, { ...FEDERATION_CORS, "cache-control": answer.status === 200 ? "public, max-age=300" : "no-store" });
+    return;
+  }
+
   if (req.method === "GET" && pathname === "/discovery/search") {
     const result = await handleDiscoverySearch(publicDiscovery, url.searchParams.get("query"));
     sendJson(res, result.status, result.body);
