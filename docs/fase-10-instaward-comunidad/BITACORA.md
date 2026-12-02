@@ -31,7 +31,9 @@ Pendiente: que Tellus confirme la fecha por escrito. Antes del sprint y fuera de
 | T190 Corrida de D1 y evidencia | 👀 [evidencia](evidencia/T190.md): contrato, tests y los cuatro hashes prometidos, releídos en Horizon el 21-nov; abiertos para la semana 2: confirmar con wallet desde el chat y la entrega digital en vivo |
 | T195 La página pública de compras | 👀 `agentpey.com/compras`: cada compra y cómo terminó, leído del escrow ([evidencia](evidencia/T195.md)); las de Tapline aparecen con T191 |
 | T191 Tapline en Vitrinee con su escrow | ✅ en el directorio, cobra a su escrow `CASIEUGB…ZF3V`, `agentcommerce` igual, `prod:check` 9/9 ([evidencia](evidencia/T191.md)) |
-| T192 a T194, T196 a T206 | ⏳ pendientes (T201 es un extra); topes de compradores subidos a 20/50 USDC (PR #138) |
+| T192 a T194 | ⏳ acotadas el 2-dic (`P-27`): una persona simulada se da de alta patrocinada y compra en Tapline; topes de compradores en 20/50 USDC (PR #138) |
+| T196 a T204 (tótem, tarjetas NFC, evento) | ❌ descartadas el 2-dic (`P-27`) |
+| T205, T206 | ⏳ cierre de la fase, sin líder de capítulo: lo aprueba el usuario |
 
 ## Bitácora
 
@@ -171,3 +173,10 @@ wasm v2 y mismos plazos que `agentcommerce`) quedó encendido en Render, y el pe
 25 USDC por rail patrocinado nuevo (hasta 150), 20 por pago y 50 por día para cada comprador. El comprador de prueba tiene
 un rail nuevo de 20/50 con 50 USDC y una credencial que incluye Tapline. Falta `MCP_AGENT_MNEMONIC` en Render para que el
 MCP atienda a los compradores de la lista.
+
+## 2026-12-02 · Replanificación (`P-27`)
+
+El usuario decidió no hacer el tótem de llegada ni las tarjetas NFC, ni el evento de entrega: T196 a T204 quedan descartadas.
+Lo que sigue de la fase es una compra en Tapline hecha por una persona simulada que se da de alta sola, con su cuenta
+patrocinada por AgentPey (T192 y T194, acotadas). AgentPey pasa a apoyar la postulación de Cuenta global al Instaward de
+diciembre: su panel quedó publicado en `agentpey.com/cuenta/` ([PR #149](https://github.com/vicentewolde/AgentPey/pull/149)).
