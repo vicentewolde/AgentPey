@@ -25,9 +25,11 @@
     "@vitrinee/anchor": "workspace:*",
     "@vitrinee/core": "workspace:*",
     "pg": "^8.13.0",
+    "qrcode": "1.5.3",
     "zod": "~4.5.4"
   },
   "devDependencies": {
-    "@types/pg": "^8.11.0"
+    "@types/pg": "^8.11.0",
+    "@types/qrcode": "^1.5.6"
   }
 }

@@ -67,3 +67,30 @@ describe("federation (SEP-2)", () => {
     expect(ask({ q: "abc", type: "txid" }).status).toBe(501);
   });
 });
+
+describe("the names pages", async () => {
+  const { namesIndexPage, namesProfileName, namesProfilePage } = await import("./names-pages.js");
+
+  it("route /names/<name> to a lower-cased name and nothing else", () => {
+    expect(namesProfileName("/names/Ana")).toBe("ana");
+    expect(namesProfileName("/names/ana/")).toBe("ana");
+    expect(namesProfileName("/names/ana/x")).toBeUndefined();
+    expect(namesProfileName("/names/")).toBeUndefined();
+  });
+
+  it("show one person's name, account and a QR of the account", async () => {
+    const html = await namesProfilePage(FILE, "ana");
+    expect(html).toContain("ana*agentpey.com");
+    expect(html).toContain(ana);
+    expect(html).toContain("<svg");
+    expect(html).toContain(`web+stellar:pay?destination=${ana}`);
+  });
+
+  it("answer nothing for a name that is not registered", async () => {
+    expect(await namesProfilePage(FILE, "pedro")).toBeUndefined();
+  });
+
+  it("the index looks names up through the federation server", () => {
+    expect(namesIndexPage()).toContain("/federation?type=name&q=");
+  });
+});
