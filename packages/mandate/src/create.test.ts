@@ -23,7 +23,7 @@ const base = {
   agent: didOf(agent),
   grant: TEST_GRANT,
   registry: TEST_REGISTRY,
-  validUntil: "2026-12-01T00:00:00.000Z",
+  validUntil: "2036-12-01T00:00:00.000Z",
 };
 
 describe("createMandate", () => {
@@ -52,7 +52,7 @@ describe("createMandate", () => {
   });
 
   it("refuses a window that ends before it begins", () => {
-    expectInvalidMandate(() => createMandate({ ...base, validFrom: "2026-12-02T00:00:00.000Z" }));
+    expectInvalidMandate(() => createMandate({ ...base, validFrom: "2036-12-02T00:00:00.000Z" }));
   });
 
   it("allows a zero-length window, which authorises exactly one instant", () => {
