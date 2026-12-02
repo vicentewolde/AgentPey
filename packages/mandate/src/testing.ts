@@ -47,7 +47,7 @@ export function makeTestMandate(
     grant: overrides.grant ?? TEST_GRANT,
     registry: overrides.registry ?? TEST_REGISTRY,
     validFrom: overrides.validFrom ?? "2026-09-01T00:00:00.000Z",
-    validUntil: overrides.validUntil ?? "2026-12-01T00:00:00.000Z",
+    validUntil: overrides.validUntil ?? "2036-12-01T00:00:00.000Z",
     ...(overrides.mandateId === undefined ? {} : { mandateId: overrides.mandateId }),
   });
 }

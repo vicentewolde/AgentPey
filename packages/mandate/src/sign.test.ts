@@ -80,7 +80,7 @@ describe("signMandate", () => {
   it("gives two otherwise-identical mandates different hashes", async () => {
     // Without `mandateId`, these two would be byte-identical, collide on hash,
     // and the registry would refuse to anchor the second one.
-    const overrides = { validFrom: "2026-09-01T00:00:00.000Z", validUntil: "2026-12-01T00:00:00.000Z" };
+    const overrides = { validFrom: "2026-09-01T00:00:00.000Z", validUntil: "2036-12-01T00:00:00.000Z" };
     const first = await signMandate(makeTestMandate(principal, agent, overrides), principal);
     const second = await signMandate(makeTestMandate(principal, agent, overrides), principal);
 
@@ -160,7 +160,7 @@ describe("verifyMandate", () => {
       const signed = await signMandate(makeTestMandate(principal, agent), principal);
 
       await expect(
-        verifyMandate(signed.jws, { now: new Date("2026-12-01T00:00:00.001Z") }),
+        verifyMandate(signed.jws, { now: new Date("2036-12-01T00:00:00.001Z") }),
       ).rejects.toSatisfy((error) => hasErrorCode(error, "MandateExpired"));
     });
 
@@ -171,7 +171,7 @@ describe("verifyMandate", () => {
         verifyMandate(signed.jws, { now: new Date("2026-09-01T00:00:00.000Z") }),
       ).resolves.toBeDefined();
       await expect(
-        verifyMandate(signed.jws, { now: new Date("2026-12-01T00:00:00.000Z") }),
+        verifyMandate(signed.jws, { now: new Date("2036-12-01T00:00:00.000Z") }),
       ).resolves.toBeDefined();
     });
 

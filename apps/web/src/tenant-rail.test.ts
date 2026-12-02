@@ -1,5 +1,6 @@
 import { stellarAddressToDid } from "@agentpass/core";
 import type { AgentInstance } from "@agentpey/directory";
+import { MAX_SPONSORED_RAILS, SPONSORED_FUNDING_PER_TENANT } from "@agentpey/activity";
 import { deriveTenantKeypair, generateMasterMnemonic } from "@agentpey/tenancy";
 import { Keypair } from "@stellar/stellar-sdk";
 import { describe, expect, it } from "vitest";
@@ -134,9 +135,10 @@ describe("the sponsored-credit pre-flight, before anything is deployed", () => {
   const freshAgent = () => agentFor(fakeAgent({ policyRailContractId: null }));
 
   it("refuses once the pilot has sponsored as many tenants as it allows", async () => {
-    const { directory, calls } = fakeDirectory({ funded: 40 });
+    const { directory, calls } = fakeDirectory({ funded: MAX_SPONSORED_RAILS });
+    const reserve = (Number(SPONSORED_FUNDING_PER_TENANT) * 10).toFixed(7);
     await expect(
-      ensureTenantPolicyRail(directory, freshAgent(), Keypair.random().publicKey(), Keypair.random(), "0".repeat(64), async () => "100.0000000"),
+      ensureTenantPolicyRail(directory, freshAgent(), Keypair.random().publicKey(), Keypair.random(), "0".repeat(64), async () => reserve),
     ).rejects.toMatchObject({ code: "SponsoredCreditExhausted", details: { remedy: "raise the cap" } });
     // Nothing was deployed and nothing was claimed: the refusal happens
     // before a single fee is spent.

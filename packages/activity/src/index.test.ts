@@ -10,6 +10,7 @@ import type { AgentInstance, MandateRecord, Tenant } from "@agentpey/directory";
 import { describe, expect, it } from "vitest";
 
 import {
+  MAX_SPONSORED_RAILS,
   PERDAY_WARNING_RATIO,
   SPONSORED_FUNDING_PER_TENANT,
   SPONSORED_RAILS_WARNING_HEADROOM,
@@ -203,15 +204,18 @@ describe("readSponsoredCreditStatus", () => {
   });
 
   it("warns with headroom left, not at exhaustion", async () => {
-    const directory = { countFundedRails: async () => 35 };
-    const status = await readSponsoredCreditStatus(directory, "GAK6E5E7L63ZYFZZZFXDTYVG6MVAKILSHI5FITGH5U4ORACEZQ4GFP2K", async () => "100.0000000");
+    // Counted from the cap and a reserve that is never the limit, so raising either constant keeps this test true.
+    const directory = { countFundedRails: async () => MAX_SPONSORED_RAILS - SPONSORED_RAILS_WARNING_HEADROOM };
+    const reserve = (Number(SPONSORED_FUNDING_PER_TENANT) * MAX_SPONSORED_RAILS).toFixed(7);
+    const status = await readSponsoredCreditStatus(directory, "GAK6E5E7L63ZYFZZZFXDTYVG6MVAKILSHI5FITGH5U4ORACEZQ4GFP2K", async () => reserve);
     expect(status.remaining).toBe(SPONSORED_RAILS_WARNING_HEADROOM);
     expect(status.nearExhaustion).toBe(true);
   });
 
   it("never reports a negative remainder", async () => {
-    const directory = { countFundedRails: async () => 45 };
-    const status = await readSponsoredCreditStatus(directory, "GAK6E5E7L63ZYFZZZFXDTYVG6MVAKILSHI5FITGH5U4ORACEZQ4GFP2K", async () => "100.0000000");
+    const directory = { countFundedRails: async () => MAX_SPONSORED_RAILS + 5 };
+    const reserve = (Number(SPONSORED_FUNDING_PER_TENANT) * MAX_SPONSORED_RAILS).toFixed(7);
+    const status = await readSponsoredCreditStatus(directory, "GAK6E5E7L63ZYFZZZFXDTYVG6MVAKILSHI5FITGH5U4ORACEZQ4GFP2K", async () => reserve);
     expect(status.remaining).toBe(0);
   });
 });
