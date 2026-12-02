@@ -1157,6 +1157,9 @@ const MIME_TYPES: Readonly<Record<string, string>> = {
   ".svg": "image/svg+xml",
   // The home page's product photos (Start-Up Chile): served as images, not as a download.
   ".jpg": "image/jpeg",
+  // The Cuenta global panel at /cuenta/: its icons and its install manifest.
+  ".png": "image/png",
+  ".webmanifest": "application/manifest+json",
 };
 
 async function serveStatic(pathname: string, res: ServerResponse, host: string | undefined): Promise<void> {
@@ -1177,8 +1180,16 @@ async function serveStatic(pathname: string, res: ServerResponse, host: string |
   // that lived at `/sign` and then at `/consent` was removed (C-120, decided
   // by the user): the landing's live button goes to RealOps, where a Mandate
   // gets signed here for real. Both old paths 404 like any unknown path.
+  // The Cuenta global panel: its files use relative paths, so it lives at `/cuenta/`, with `/cuenta` sent there.
+  if (pathname === "/cuenta") {
+    res.writeHead(301, { location: "/cuenta/" });
+    res.end();
+    return;
+  }
   const relative =
-    pathname === "/" || pathname === "/comercios"
+    pathname === "/cuenta/"
+      ? "/cuenta/index.html"
+      : pathname === "/" || pathname === "/comercios"
       ? "/comercios.html"
       : pathname === "/stellar" || pathname === "/landing"
       ? "/landing.html"
