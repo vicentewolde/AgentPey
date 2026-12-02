@@ -153,7 +153,7 @@ describe("the sponsored-credit pre-flight, before anything is deployed", () => {
   });
 
   it("separates the two refusals on purpose — the remedies are opposite", async () => {
-    const capped = fakeDirectory({ funded: 40 });
+    const capped = fakeDirectory({ funded: MAX_SPONSORED_RAILS });
     const broke = fakeDirectory({ funded: 0 });
     const cappedError = await ensureTenantPolicyRail(capped.directory, freshAgent(), Keypair.random().publicKey(), Keypair.random(), "0".repeat(64), async () => "100").catch((e: unknown) => e);
     const brokeError = await ensureTenantPolicyRail(broke.directory, freshAgent(), Keypair.random().publicKey(), Keypair.random(), "0".repeat(64), async () => "0").catch((e: unknown) => e);
