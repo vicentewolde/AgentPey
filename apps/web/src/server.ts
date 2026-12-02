@@ -121,7 +121,7 @@ import { createStoresDirectory, type StoresPage } from "./stores-directory.js";
 import { createLiveActivity, type LivePage } from "./live-activity.js";
 import { createEscrowEntryReader, createLedgerReader } from "./ledger-reader.js";
 import { FEDERATION_CORS, FEDERATION_PATH, STELLAR_TOML_PATH, readNamesFile, resolveFederation, stellarToml } from "./federation.js";
-import { namesIndexPage, namesProfileName, namesProfilePage } from "./names-pages.js";
+import { namesIndexPage, namesMissingPage, namesProfileName, namesProfilePage } from "./names-pages.js";
 import { ucpPublicPath } from "./ucp-public.js";
 import { isWalletIconPath, serveWalletIcon, serveWalletKit } from "./wallet-kit-route.js";
 import { isLocalHost, routeWalletLab } from "./wallet-lab.js";
@@ -1382,14 +1382,15 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   // AgentPey Names as pages: what it is, and one person's payment card.
   if (req.method === "GET" && (pathname === "/names" || pathname === "/names/")) {
     res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300" });
-    res.end(namesIndexPage());
+    res.end(namesIndexPage(NAMES));
     return;
   }
   if (req.method === "GET" && pathname.startsWith("/names/")) {
     const name = namesProfileName(pathname);
     const html = name === undefined ? undefined : await namesProfilePage(NAMES, name);
     if (html === undefined) {
-      sendJson(res, 404, { code: "NotFound", message: "this name is not registered" });
+      res.writeHead(404, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+      res.end(namesMissingPage(name ?? pathname.slice("/names/".length, "/names/".length + 64)));
       return;
     }
     res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300" });

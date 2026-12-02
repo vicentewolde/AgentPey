@@ -69,7 +69,7 @@ describe("federation (SEP-2)", () => {
 });
 
 describe("the names pages", async () => {
-  const { namesIndexPage, namesProfileName, namesProfilePage } = await import("./names-pages.js");
+  const { namesIndexPage, namesMissingPage, namesProfileName, namesProfilePage, shortAccount } = await import("./names-pages.js");
 
   it("route /names/<name> to a lower-cased name and nothing else", () => {
     expect(namesProfileName("/names/Ana")).toBe("ana");
@@ -84,13 +84,26 @@ describe("the names pages", async () => {
     expect(html).toContain(ana);
     expect(html).toContain("<svg");
     expect(html).toContain(`web+stellar:pay?destination=${ana}`);
+    expect(html).toContain(shortAccount(ana));
+    expect(html).toContain('aria-label="ana*agentpey.com"');
+  });
+
+  it("shorten an account the way wallets do", () => {
+    expect(shortAccount("GBMKMUYAZEI7HWWU4MOOIUH2TUMW3NJZZBFNVKGWFPHBN3HGA2ILY7GN")).toBe("GBMKMUYA…A2ILY7GN");
   });
 
   it("answer nothing for a name that is not registered", async () => {
     expect(await namesProfilePage(FILE, "pedro")).toBeUndefined();
   });
 
-  it("the index looks names up through the federation server", () => {
-    expect(namesIndexPage()).toContain("/federation?type=name&q=");
+  it("the index looks names up through the federation server and lists who is here", () => {
+    const html = namesIndexPage(FILE);
+    expect(html).toContain("/federation?type=name&q=");
+    expect(html).toContain('href="/names/ana"');
+    expect(html).not.toContain("ventas");
+  });
+
+  it("a missing name gets a page that escapes it", () => {
+    expect(namesMissingPage("<x>")).toContain("&lt;x&gt;");
   });
 });
