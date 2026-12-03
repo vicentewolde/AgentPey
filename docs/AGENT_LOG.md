@@ -22,6 +22,19 @@ Por qué: <motivo>
 Pendiente: <qué queda para la próxima sesión>
 ```
 
+## 2026-12-03 — cc/t209-tap-pass, cc/t209-buyer-vicente y cc/t209-first-purchase
+
+Agente: Claude Code (sesión AgentPay · Dell)
+
+Qué: T209 cerrada. `VITRINEE_COMERCIO_NAMES` y `VITRINEE_COMERCIO_DIGITAL_PRODUCTS` en Render; el gateway ahora pasa los
+productos digitales (PR #157); PDF del Tap Pass en Archivos de Shopify y página `countab.com/pages/tap-pass`; la Varial
+del usuario (`GCP3LL3O…KUHL`) es compradora: rail `CAJF6RNI…QZQC` (índice 4; el 3 quedó gastado por un intento fallido),
+15 USDC (PR #158). Primera compra real: `ord_mx6z7ln559d3561645`, Tap Pass, 1,04 USDC retenidos, PDF descargado.
+Por qué: el usuario quería poder decir que hay una tienda real funcionando antes de postular.
+Pendiente: que un pedido digital no pida dirección; orientar en countab.com a comprar con asistente (hoy el checkout de
+Shopify ofrece PayPal sin configurar); fotos de los 8 productos de festival. Ni Claude Code ni Claude en claude.ai
+pagan (`R-11`): el pago lo hace la persona.
+
 ## 2026-12-02 (noche, 2) — cc/t209-countab
 
 Agente: Claude Code (sesión AgentPay · Dell)
