@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * `pnpm run buyer:new -- --name <maria> [--per-tx 20] [--per-day 50] [--fund 15] [--yes]` — signs up one simulated
+ * `pnpm run buyer:new -- --name <maria> [--per-tx 20] [--per-day 50] [--fund 15] [--index <n>] [--yes]` — signs up one simulated
  * person end to end, the way a real one would be signed up (T192, `P-27`):
  *
  * 1. a new Stellar wallet for them, whose secret goes to `.env.local` as `BUYER_<NAME>_SECRET_KEY` and is never
@@ -82,7 +82,7 @@ async function main(): Promise<void> {
     out(`\n  wallet       ${person.publicKey()} created; its secret is in .env.local as ${args.secretKeyName}`);
   }
 
-  if (listed === undefined) await runStep("buyer:onboard", ["--principal", person.publicKey(), "--per-tx", args.perTx, "--per-day", args.perDay, "--yes"]);
+  if (listed === undefined) await runStep("buyer:onboard", ["--principal", person.publicKey(), "--per-tx", args.perTx, "--per-day", args.perDay, ...(args.index === undefined ? [] : ["--index", args.index]), "--yes"]);
   const entry = (await readWallets())?.wallets.find((one) => one.wallet === person.publicKey());
   if (entry === undefined) throw new AgentPassError("ConfigError", "the person is not on the wallet list after buyer:onboard", { details: { wallet: person.publicKey() } });
 

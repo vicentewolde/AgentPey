@@ -37,11 +37,17 @@ describe("buyerSecretKeyName", () => {
 
 describe("parseBuyerNewArgs", () => {
   it("defaults to a dry run with the T192 limits and a 15 USDC top-up", () => {
-    expect(parseBuyerNewArgs(["--", "--name", "maria"])).toEqual({ name: "maria", secretKeyName: "BUYER_MARIA_SECRET_KEY", perTx: "20", perDay: "50", fund: DEFAULT_FUND_USDC, confirmed: false });
+    expect(parseBuyerNewArgs(["--", "--name", "maria"])).toEqual({ name: "maria", secretKeyName: "BUYER_MARIA_SECRET_KEY", perTx: "20", perDay: "50", fund: DEFAULT_FUND_USDC, index: undefined, confirmed: false });
   });
 
   it("takes limits, funding and --yes", () => {
     expect(parseBuyerNewArgs(["--name", "ana", "--per-tx", "5", "--per-day", "10", "--fund", "0", "--yes"])).toMatchObject({ perTx: "5", perDay: "10", fund: "0", confirmed: true });
+  });
+
+  it("passes an agent index on, for a run after one that used its index", () => {
+    expect(parseBuyerNewArgs(["--name", "maria", "--index", "6", "--yes"])).toMatchObject({ index: "6", confirmed: true });
+    expect(code(() => parseBuyerNewArgs(["--name", "maria", "--index", "0"]))).toBe("InvalidArguments");
+    expect(code(() => parseBuyerNewArgs(["--name", "maria", "--index", "x"]))).toBe("InvalidArguments");
   });
 
   it("refuses a missing name, limits out of order, and too much from the reserve", () => {

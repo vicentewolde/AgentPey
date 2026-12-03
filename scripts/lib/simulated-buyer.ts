@@ -82,13 +82,15 @@ export interface BuyerNewArgs {
   readonly perDay: string;
   /** USDC moved from AgentPey's testnet reserve into the rail; "0" skips it. */
   readonly fund: string;
+  /** Their agent index, passed on to `buyer:onboard`; undefined means the next free one. */
+  readonly index: string | undefined;
   readonly confirmed: boolean;
 }
 
-const NEW_USAGE = "usage: pnpm run buyer:new -- --name <maria> [--per-tx 20] [--per-day 50] [--fund 15] [--yes]";
+const NEW_USAGE = "usage: pnpm run buyer:new -- --name <maria> [--per-tx 20] [--per-day 50] [--fund 15] [--index <n>] [--yes]";
 
 export function parseBuyerNewArgs(input: readonly string[]): BuyerNewArgs {
-  const { values, on, positional } = splitArgs(input, new Set(["--name", "--per-tx", "--per-day", "--fund"]), new Set(["--yes"]), NEW_USAGE);
+  const { values, on, positional } = splitArgs(input, new Set(["--name", "--per-tx", "--per-day", "--fund", "--index"]), new Set(["--yes"]), NEW_USAGE);
   if (positional.length > 0) throw invalid("unexpected argument", { arg: positional[0] }, NEW_USAGE);
   const name = values.get("--name") ?? "";
   if (name === "") throw invalid("--name is required: a short label for the simulated person, e.g. maria", {}, NEW_USAGE);
@@ -101,7 +103,10 @@ export function parseBuyerNewArgs(input: readonly string[]): BuyerNewArgs {
     positiveAmount("--fund", fund, NEW_USAGE);
     if (Number(fund) > MAX_FUND_USDC) throw invalid(`--fund is at most ${String(MAX_FUND_USDC)} USDC`, { fund }, NEW_USAGE);
   }
-  return { name, secretKeyName: buyerSecretKeyName(name), perTx, perDay, fund, confirmed: on.has("--yes") };
+  // An attempt that stopped after creating the agent's account leaves that index used: a new run picks another one.
+  const index = values.get("--index");
+  if (index !== undefined && !/^[1-9][0-9]{0,8}$/.test(index)) throw invalid("--index must be a whole number from 1", { index }, NEW_USAGE);
+  return { name, secretKeyName: buyerSecretKeyName(name), perTx, perDay, fund, index, confirmed: on.has("--yes") };
 }
 
 export type ShopCommand =
