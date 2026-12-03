@@ -32,7 +32,7 @@ Pendiente: que Tellus confirme la fecha por escrito. Antes del sprint y fuera de
 | T195 La página pública de compras | 👀 `agentpey.com/compras`: cada compra y cómo terminó, leído del escrow ([evidencia](evidencia/T195.md)); las de Tapline aparecen con T191 |
 | T191 Tapline en Vitrinee con su escrow | ✅ en el directorio, cobra a su escrow `CASIEUGB…ZF3V`, `agentcommerce` igual, `prod:check` 9/9 ([evidencia](evidencia/T191.md)) |
 | T192 a T194 | ⏳ acotadas el 2-dic (`P-27`): una persona simulada se da de alta patrocinada y compra en Tapline; topes de compradores en 20/50 USDC (PR #138) |
-| T208 AgentPey Names | 👀 en producción: `vicente*agentpey.com` resuelve en LOBSTR y Varial, páginas `agentpey.com/names` (PR #151, #153, #154, [evidencia](evidencia/T208.md)); falta la transferencia de prueba desde Varial en testnet |
+| T208 AgentPey Names | ✅ en producción: `vicente*agentpey.com` resuelve en LOBSTR y Varial, páginas `agentpey.com/names` (PR #151, #153, #154, [evidencia](evidencia/T208.md)); transferencia de prueba desde Varial en testnet, 5 XLM ([`a387d14c…`](https://stellar.expert/explorer/testnet/tx/a387d14c08f6d62a4ecfb127fcd9cbdcf7e1c05ffc1327c4e1d43e909ce498e7)) |
 | T196 a T204 (tótem, tarjetas NFC, evento) | ❌ descartadas el 2-dic (`P-27`) |
 | T205, T206 | ⏳ cierre de la fase, sin líder de capítulo: lo aprueba el usuario |
 
@@ -198,6 +198,8 @@ la federación; no firman ni mueven fondos.
 (rediseño tras la revisión del usuario: el asterisco como estrella, la cuenta en una línea, comprobaciones animadas). El
 usuario revisó las páginas en vivo: "se ve bien".
 
-**Falta.** La transferencia de prueba en testnet desde Varial, en el iPhone del usuario; el resultado va en la
-[evidencia](evidencia/T208.md).
+**La prueba de verdad (3-dic, 00:37 UTC).** El usuario abrió Varial en su iPhone, en testnet, escribió
+`vicente*agentpey.com` como destinatario y envió 5 XLM. Llegaron a `GBMK…Y7GN` (saldo 22,99 → 27,99 XLM), transacción
+[`a387d14c…`](https://stellar.expert/explorer/testnet/tx/a387d14c08f6d62a4ecfb127fcd9cbdcf7e1c05ffc1327c4e1d43e909ce498e7)
+([evidencia](evidencia/T208.md)). T208 queda cumplida.
 

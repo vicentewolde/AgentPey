@@ -31,7 +31,8 @@ Qué: T208, AgentPey Names. `agentpey.com` publica `stellar.toml` y `/federation
 `/names/<nombre>` (PR #153) y su rediseño tras la revisión del usuario (PR #154). Además, pruebas rotas arregladas (PR #152:
 fechas de `mandate` vencidas el 1-dic, tope patrocinado nuevo). Todo mergeado con OK del usuario. Decisión `Y-12`.
 Por qué: el usuario pidió el nombre de pago para la postulación de Cuenta global y una página por persona.
-Pendiente: el resultado de la transferencia de prueba desde Varial en testnet (en `evidencia/T208.md`). T192/T194 en pausa a
+Probado: 5 XLM desde Varial (iPhone del usuario, testnet) a `vicente*agentpey.com`, tx `a387d14c…`, 3-dic 00:37 UTC.
+Pendiente: T192/T194 en pausa a
 pedido del usuario; la rama `cc/t192-alta-patrocinada` (comprador simulado, `buyer:new` y `buyer:shop`) está solo en local,
 sin push. Al matar el servidor local, no usar `pkill -f "tsx src/server.ts"`: mata también la shell del agente.
 

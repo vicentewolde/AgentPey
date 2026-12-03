@@ -142,7 +142,7 @@ despliegue en testnet y cada gasto necesitan el OK explícito del usuario. Las h
 - **Hecho cuando:**
   - [x] una wallet real resuelve el nombre (LOBSTR y Varial, 2-dic)
   - [x] las dos páginas en producción, revisadas por el usuario ([evidencia](evidencia/T208.md))
-  - [ ] una transferencia de prueba en testnet desde Varial, en el iPhone del usuario, llega a la cuenta del nombre
+  - [x] una transferencia de prueba en testnet desde Varial, en el iPhone del usuario, llega a la cuenta del nombre (5 XLM, [`a387d14c…`](https://stellar.expert/explorer/testnet/tx/a387d14c08f6d62a4ecfb127fcd9cbdcf7e1c05ffc1327c4e1d43e909ce498e7), 3-dic)
 
 ### Semana 1 (11–17 nov) · D1
 
