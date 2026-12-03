@@ -201,5 +201,5 @@ usuario revisó las páginas en vivo: "se ve bien".
 **La prueba de verdad (3-dic, 00:37 UTC).** El usuario abrió Varial en su iPhone, en testnet, escribió
 `vicente*agentpey.com` como destinatario y envió 5 XLM. Llegaron a `GBMK…Y7GN` (saldo 22,99 → 27,99 XLM), transacción
 [`a387d14c…`](https://stellar.expert/explorer/testnet/tx/a387d14c08f6d62a4ecfb127fcd9cbdcf7e1c05ffc1327c4e1d43e909ce498e7)
-([evidencia](evidencia/T208.md)). T208 queda cumplida.
+y repitió con 7 XLM ([`4b29f4d1…`](https://stellar.expert/explorer/testnet/tx/4b29f4d1e8be0f91616a96568208fac767298fe2285c11422e775e57516aafcb)); los dos llegaron ([evidencia](evidencia/T208.md)). T208 queda cumplida.
 
