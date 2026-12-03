@@ -80,7 +80,7 @@ export interface UcpStoreProfile {
 
 export type QuoteInput = z.input<typeof quoteInputSchema> & {
   readonly buyer?: UcpBuyer;
-  readonly destination: UcpDestination;
+  readonly destination?: UcpDestination;
 };
 
 /** A checkout the store opened and this package checked: everything a payment needs, nothing signed yet. */
@@ -357,7 +357,7 @@ function totalOf(checkout: UcpCheckout): { amount: number; currency: string } {
  */
 export async function quote(input: QuoteInput, options: UcpClientOptions = {}): Promise<UcpStellarQuote> {
   const parsed = quoteInputSchema.safeParse(input);
-  if (!parsed.success) throw invalidArguments("a quote needs a store, a destination, and one product with its quantity or 1 to 10 lines", parsed.error);
+  if (!parsed.success) throw invalidArguments("a quote needs a store and one product with its quantity or 1 to 10 lines, and a valid destination when one is given", parsed.error);
   const { storeUrl, buyer, destination } = parsed.data;
   const lines: readonly UcpLine[] = parsed.data.lines ?? [{ productId: parsed.data.productId!, quantity: parsed.data.quantity! }];
 
@@ -367,7 +367,8 @@ export async function quote(input: QuoteInput, options: UcpClientOptions = {}): 
   const session = (withConsent: boolean) => ({
     line_items: lines.map((line) => ({ item: { id: line.productId }, quantity: line.quantity })),
     ...(buyer === undefined ? {} : { buyer: withConsent && consent !== undefined ? { ...contact, consent } : contact }),
-    fulfillment: { methods: [{ type: "shipping", destinations: [destination] }] },
+    // A store decides whether it needs one: a digital-only order is delivered by download (T209).
+    ...(destination === undefined ? {} : { fulfillment: { methods: [{ type: "shipping", destinations: [destination] }] } }),
   });
   let reply = await call("POST", `${store.endpoint}/checkout-sessions`, session(false));
   if (consent !== undefined) {

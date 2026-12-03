@@ -116,7 +116,8 @@ export const quoteInputSchema = z
     product_id: z.string().trim().min(1).max(200).optional(),
     quantity: z.int().min(1).max(10).optional(),
     items: z.array(lineInputSchema).min(1).max(10).optional(),
-    destination: destinationSchema,
+    // Only for products that ship: a digital-only order is delivered by download and needs none (T209).
+    destination: destinationSchema.optional(),
     email: z.email().optional(),
   })
   .refine((input) => (input.items === undefined) !== (input.product_id === undefined), {
@@ -264,15 +265,16 @@ export class Shopper {
     // Expired quotes give their reserved budget back before this one is decided.
     await this.deps.quotes.sweep();
     const intent = await this.deps.signIntent({ venueId: store.venueId, registry, lines });
-    const destination: UcpDestination = input.destination;
+    const destination: UcpDestination | undefined = input.destination;
     let quote: Awaited<ReturnType<typeof quoteUcpCheckout>>;
     try {
       quote = await quoteUcpCheckout(this.fetchOption(), {
         storeUrl: store.url,
         // A one-line checkout is sent exactly as before T150; more lines are a cart (T148).
         ...(single === undefined ? { lines } : { productId: single.productId, quantity: single.quantity }),
-        buyer: { first_name: destination.first_name ?? "", last_name: destination.last_name ?? "", ...(input.email === undefined ? {} : { email: input.email }) },
-        destination,
+        ...(destination === undefined
+          ? input.email === undefined ? {} : { buyer: { email: input.email } }
+          : { buyer: { first_name: destination.first_name ?? "", last_name: destination.last_name ?? "", ...(input.email === undefined ? {} : { email: input.email }) }, destination }),
       });
     } catch (error) {
       // Signing the intent reserved the day's budget; a checkout the store did not open pays nothing (T150 review).

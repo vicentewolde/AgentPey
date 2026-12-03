@@ -236,7 +236,7 @@ export interface ExecuteUcpPaymentInput extends UcpPurchaseLines {
   readonly storeUrl: string;
   /** `consent` (T149) is UCP's buyer consent extension, in the shape of the version the store answers in; sent as given. */
   readonly buyer?: { readonly email?: string; readonly first_name?: string; readonly last_name?: string; readonly consent?: Readonly<Record<string, unknown>> };
-  readonly destination: UcpDestination;
+  readonly destination?: UcpDestination;
   /** The already-signed intent this payment is for. */
   readonly intent: PurchaseIntent;
   readonly scope: Scope;
@@ -299,7 +299,7 @@ export interface QuoteUcpCheckoutInput extends UcpPurchaseLines {
   readonly storeUrl: string;
   /** `consent` (T149) is UCP's buyer consent extension, in the shape of the version the store answers in; sent as given. */
   readonly buyer?: { readonly email?: string; readonly first_name?: string; readonly last_name?: string; readonly consent?: Readonly<Record<string, unknown>> };
-  readonly destination: UcpDestination;
+  readonly destination?: UcpDestination;
 }
 
 export interface PayUcpQuoteInput {
@@ -332,7 +332,7 @@ export async function quoteUcpCheckout(deps: { readonly fetchImpl?: typeof fetch
   const lines = ucpLinesOf(input);
   try {
     const quoted = await quoteCheckout(
-      { storeUrl: input.storeUrl, lines: [...lines], destination: input.destination, ...(input.buyer === undefined ? {} : { buyer: input.buyer }) },
+      { storeUrl: input.storeUrl, lines: [...lines], ...(input.destination === undefined ? {} : { destination: input.destination }), ...(input.buyer === undefined ? {} : { buyer: input.buyer }) },
       { platformProfile: deps.platformProfile ?? AGENTPEY_PLATFORM_PROFILE, ...(deps.fetchImpl === undefined ? {} : { fetch: deps.fetchImpl }) },
     );
     return {

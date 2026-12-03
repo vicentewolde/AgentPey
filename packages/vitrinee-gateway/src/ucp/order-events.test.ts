@@ -563,6 +563,27 @@ describe("a digital order, delivered by its first download (T188, Y-5)", () => {
     expect(record.escrowRelease?.shippedTx).toBe("d".repeat(64));
   });
 
+  it("asks no address for a digital-only order, and still says it is digital (T209)", async () => {
+    const escrow = fakeEscrow();
+    const s = await store({ escrow, digital: true });
+    const noAddress = { line_items: [{ item: { id: "gorro-andes" }, quantity: 1 }], buyer: { email: "ana@example.com" } };
+    const { body: created } = await s.call("POST", `${UCP_REST_PREFIX}/checkout-sessions`, noAddress);
+    expect(created["status"]).toBe("ready_for_complete");
+    expect(JSON.stringify(created["messages"] ?? [])).not.toContain("destination");
+    const { orderId } = await s.buy(PLATFORM, noAddress);
+    await s.app.anchors.idle();
+    const view = (await s.call("GET", `${UCP_REST_PREFIX}/orders/${orderId}`)).body as unknown as { fulfillment: { expectations: Array<{ method_type: string; destination: { address_country: string } }> } };
+    expect(view.fulfillment.expectations.map((e) => [e.method_type, e.destination.address_country])).toEqual([["digital", "CL"]]);
+    expect(ucpErrors(ORDER_SCHEMA, view as unknown as Record<string, unknown>, "2026-08-25")).toEqual([]);
+  });
+
+  it("still asks for an address when a product ships", async () => {
+    const s = await store({ digital: false });
+    const { body: created } = await s.call("POST", `${UCP_REST_PREFIX}/checkout-sessions`, { line_items: [{ item: { id: "gorro-andes" }, quantity: 1 }], buyer: { email: "ana@example.com" } });
+    expect(created["status"]).not.toBe("ready_for_complete");
+    expect(JSON.stringify(created["messages"])).toContain("shipping destination");
+  });
+
   it("leaves a physical order to the platform, as before", async () => {
     const escrow = fakeEscrow();
     const s = await store({ escrow });
