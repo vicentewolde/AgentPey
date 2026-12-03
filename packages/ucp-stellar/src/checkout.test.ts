@@ -216,6 +216,13 @@ describe("quote", () => {
     expect(state.completed).toBe(0);
   });
 
+  it("sends no fulfillment for a digital order quoted without a destination (T209)", async () => {
+    const store = fakeStore();
+    await quote({ storeUrl: STORE, productId: "iman", quantity: 1 }, { fetch: store.fetchImpl });
+    const create = store.state.requests.find((request) => request.url.includes("checkout-sessions"));
+    expect(create!.body).not.toHaveProperty("fulfillment");
+  });
+
   it("opens a cart of several lines", async () => {
     const { fetchImpl } = fakeStore();
     const quoted = await quote({ storeUrl: STORE, lines: [{ productId: "iman", quantity: 2 }, { productId: "taza", quantity: 1 }], destination: DESTINATION }, { fetch: fetchImpl });

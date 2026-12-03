@@ -152,7 +152,8 @@ const cart = z.object({ lines: z.array(lineSchema).min(1).max(MAX_UCP_LINES), pr
 
 export const quoteInputSchema = z.intersection(
   z.union([oneProduct, cart]),
-  z.object({ storeUrl: storeUrlSchema, buyer: buyerSchema.optional(), destination: destinationSchema }),
+  // No destination for an order made only of digital products (T209): the store delivers by download.
+  z.object({ storeUrl: storeUrlSchema, buyer: buyerSchema.optional(), destination: destinationSchema.optional() }),
 );
 
 /** What {@link pay} needs of a quote: enough to read it again and pay exactly it, on the store's own origin. */

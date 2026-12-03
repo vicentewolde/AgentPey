@@ -185,8 +185,15 @@ interface Evaluation {
   messages: UcpMessage[];
 }
 
-function bodyFor(session: CheckoutSession): CheckoutBody {
+/** Every line is a digital product (T188): the order is delivered by download, so it needs no address (T209). */
+function isDigitalOnly(deps: UcpCheckoutDeps, session: CheckoutSession): boolean {
+  const digital = deps.config.digitalProducts;
+  return digital.size > 0 && session.lines.length > 0 && session.lines.every((line) => digital.has(line.productId));
+}
+
+function bodyFor(deps: UcpCheckoutDeps, session: CheckoutSession): CheckoutBody {
   const d = session.destination;
+  const digitalWithoutAddress = d === null && isDigitalOnly(deps, session);
   const name = [session.buyer.first_name ?? d?.first_name, session.buyer.last_name ?? d?.last_name].filter((part) => part !== undefined && part !== "").join(" ");
   const address = [d?.street_address, d?.extended_address].filter((part) => part !== undefined && part !== "").join(", ");
   return {
@@ -194,7 +201,11 @@ function bodyFor(session: CheckoutSession): CheckoutBody {
     quantity: 1,
     buyer: {
       ...(session.buyer.email === undefined ? {} : { email: session.buyer.email }),
-      ...(d === null
+      // A digital order with no address still records the country it is sold in: the order's digital expectation
+      // names a country only, as a parcel's does.
+      ...(digitalWithoutAddress
+        ? { shipping: { country: deps.config.policies.shippingCountries[0] ?? "CL", ...(name === "" ? {} : { name }) } }
+        : d === null
         ? {}
         : {
             shipping: {
@@ -214,7 +225,7 @@ function bodyFor(session: CheckoutSession): CheckoutBody {
 async function evaluate(deps: UcpCheckoutDeps, session: CheckoutSession): Promise<Evaluation> {
   // Each line is priced on its own (one rounding per unit, VT-7). A product in two lines is checked
   // against its stock for both: the earlier lines' units count as held when the later one is quoted.
-  const body = bodyFor(session);
+  const body = bodyFor(deps, session);
   const lines: CheckoutQuote[] = [];
   const unavailable: UcpMessage[] = [];
   const asked = new Map<string, number>();
@@ -232,7 +243,9 @@ async function evaluate(deps: UcpCheckoutDeps, session: CheckoutSession): Promis
   const quote = purchaseQuote(lines);
   const messages: UcpMessage[] = [];
   const d = session.destination;
-  if (d === null || d.street_address === undefined || d.address_locality === undefined || d.address_country === undefined) {
+  if (isDigitalOnly(deps, session) && d === null) {
+    // Nothing to ship: no address asked (T209).
+  } else if (d === null || d.street_address === undefined || d.address_locality === undefined || d.address_country === undefined) {
     messages.push(message("missing", "a shipping destination with street_address, address_locality and address_country is required", "recoverable", "$.fulfillment"));
   } else if (!deps.config.policies.shippingCountries.includes(d.address_country)) {
     messages.push(message("address_undeliverable", `this store ships to ${deps.config.policies.shippingCountries.join(", ")}`, "recoverable", "$.fulfillment"));
@@ -1159,7 +1172,7 @@ export async function finish(deps: UcpCheckoutDeps, session: CheckoutSession): P
   }
   const { record } = await fulfilPaidPurchase(deps, {
     quote,
-    body: bodyFor(session),
+    body: bodyFor(deps, session),
     // Only the buyer's own decisions, and only where the store takes them to its platform (T149).
     ...(offersConsent(deps) ? { consent: buyerConsentOf(session.consent) } : {}),
     idempotencyKey: session.completeIdempotencyKey,
