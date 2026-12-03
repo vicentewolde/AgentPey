@@ -22,6 +22,16 @@ Por qué: <motivo>
 Pendiente: <qué queda para la próxima sesión>
 ```
 
+## 2026-12-03 (3) — cc/t192-alta-patrocinada (PR #161, mergeado) y cc/t194-maria-compra (PR #162)
+
+- **Qué:** maria, la persona simulada, se dio de alta (rail `CDIBXXTH…MVJL`, índice 6, 15 USDC de testnet) y compró el
+  Tap Pass en Countab por el MCP de producción (`ord_mx81lmbaf9a4785847`, pago `7241763d…`, retenido en el escrow, recibo
+  anclado). Credencial y Mandato del MCP original renovados hasta el 2027-01-02 y puestos en Render por el usuario.
+  `buyer:new` acepta `--index`; `buyer:shop` usa el scope `shop`. Evidencia en `fase-10…/evidencia/T194.md`.
+- **Por qué:** T192 y T194 acotadas (`P-27`), y la credencial vencía el 4-dic (el MCP no arranca sin ella).
+- **Pendiente:** mergear #162 con OK; para D2, confirmar una compra (`confirm_purchase`), una física y una reembolsada con
+  evidencia. El filtro de permisos bloquea `mcp:setup`, `buyer:shop pay` y el manejo de los JWS: los corre el usuario por SSH.
+
 ## 2026-12-03 (2) — cc/digital-no-address y cc/t209-first-purchase
 
 Agente: Claude Code (sesión AgentPay · Dell)
