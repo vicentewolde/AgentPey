@@ -10,7 +10,7 @@
 > cualquiera —humano o Claude Code— que necesite entender el proyecto entero
 > antes de tocar una fase específica.
 
-Última revisión: 2026-11-11 · **Fases 1 a 9 cerradas** (T1–T167; la Fase 9 el 2026-11-11, `P-25`). Fase en curso: la Fase 10, para el Instaward de noviembre, spec aprobado, sprint 11-nov → 10-dic (`P-24`; ver [docs/DECISIONES.md](docs/DECISIONES.md))
+Última revisión: 2026-12-03 · **Fases 1 a 10 cerradas** (T1–T209; la Fase 10 el 2026-12-03, `P-28`). Sin fase en curso: la siguiente se planifica con `/fase-plan 11` (ver [docs/DECISIONES.md](docs/DECISIONES.md))
 
 ---
 
@@ -692,7 +692,7 @@ octubre no se ganó: el informe lo aprobó el usuario.
 
 ---
 
-### 4.10 · Fase 10 — Compras protegidas con la comunidad y tótem de llegada 📝 spec aprobado, 2026-11-10
+### 4.10 · Fase 10 — Compras protegidas con la comunidad y tótem de llegada ✅ cerrada, 2026-12-03
 
 La abre `P-24`: los tres entregables del Instaward enviado a Stellar Chile el 9-nov. Suma lo que le falta a la compra
 protegida de la Fase 9 para que personas reales confíen: el comprador confirma y libera el pago, el reclamo lleva evidencia
@@ -704,6 +704,10 @@ empiezan al arrancar el sprint (parte el 11-nov y dura hasta el 10-dic, según e
 
 **Replanificada el 2-dic (`P-27`):** el tótem y las tarjetas NFC (T196 a T204) quedan descartados; lo que sigue es una compra en
 Tapline de una persona simulada con cuenta patrocinada, y AgentPey apoya la postulación de Cuenta global al Instaward de diciembre.
+
+**Cerrada el 3-dic (`P-28`):** D1 y D2 cumplidos en Countab (`countab.com`): compras digital y física, confirmada, liberada y
+reembolsada por veredicto tras un reclamo con evidencia, leídas de Stellar en `agentpey.com/compras`. D3 no se hizo. Desvío en D2:
+compraron el autor y una persona simulada, no cinco miembros. [Informe final](docs/fase-10-instaward-comunidad/INFORME-FINAL.md).
 
 ---
 

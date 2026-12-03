@@ -1064,3 +1064,13 @@ cierran la fase y las aprueba el usuario. AgentPey sirve el panel de Cuenta glob
 diciembre, cuyo contenido todavía no está definido. **Alternativa descartada:** mantener D3 como compromiso, sin evento ni
 hardware a la vista.
 
+### P-28 · Fase 10 cerrada con D1 y D2 cumplidos y D3 sin hacer · `Vigente` — cierra `P-24`, `P-27`
+**Fecha:** 2026-12-03 · **Origen:** el usuario ("cerremos la fase para poder comenzar bien el Instaward")
+
+La Fase 10 se cierra el 3-dic, una semana antes del fin del sprint. D1 (protección de compras) y D2 (compras en Countab:
+digital y física, confirmada, liberada y reembolsada por veredicto tras un reclamo con evidencia, página pública) quedan
+cumplidos con evidencia en `evidencia/T190.md`, `T194.md` y `T205.md`. D3 (tótem) no se hizo (`P-27`). En D2 compraron el
+autor y una persona simulada, no cinco miembros de la comunidad, y no hay grabaciones. El informe final
+(`fase-10-instaward-comunidad/INFORME-FINAL.md`, en inglés `FINAL-REPORT.md`) lo dice así. La revisión con el líder del
+capítulo está hecha; no hubo desembolso, así que D3 no deja un monto pendiente. **Alternativa descartada:** mantener la fase abierta hasta el 10-dic buscando compradores de la comunidad.
+

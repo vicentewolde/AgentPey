@@ -22,6 +22,15 @@ Por qué: <motivo>
 Pendiente: <qué queda para la próxima sesión>
 ```
 
+## 2026-12-03 (4) — cc/fase10-cierre: la Fase 10 cerrada (`P-28`)
+
+- **Qué:** compras de Countab completas por Claude (confirmada `a5deb22d…`, física despachada en Shopify #1004, reembolso por
+  veredicto `8646c6f4…`), evidencia en `T194.md`; verificación contra el anexo A en `T205.md`; `INFORME-FINAL.md` (T206);
+  spec, bitácora, `ESTADO`, `ROADMAP`, `CLAUDE.md` y `P-28` al día.
+- **Por qué:** el usuario pidió cerrar la fase para empezar bien el Instaward de diciembre.
+- **Pendiente:** mergear #162 y #163, con OK del usuario; `/fase-plan 11`. Revisión con el capítulo hecha; sin desembolso;
+  informe en inglés en `FINAL-REPORT.md`. Vencimientos en `ESTADO.md`.
+
 ## 2026-12-03 (3) — cc/t192-alta-patrocinada (PR #161, mergeado) y cc/t194-maria-compra (PR #162)
 
 - **Qué:** maria, la persona simulada, se dio de alta (rail `CDIBXXTH…MVJL`, índice 6, 15 USDC de testnet) y compró el

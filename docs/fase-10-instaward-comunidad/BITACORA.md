@@ -11,9 +11,16 @@
 
 ## Estado actual
 
-**Fecha:** 2026-11-10 · **Spec aprobado** por el usuario (`P-15`); anexo A con el texto exacto enviado. El sprint parte el 11-nov (hasta el 10-dic, lo indica el usuario) solo si el capítulo aprueba el Instaward enviado el 9-nov. Nada de esta fase está construido.
+**Cerrada el 2026-12-03 (T182–T209, `P-28`).** D1 y D2 cumplidos; D3 (tótem, T196–T204) descartado el 2-dic (`P-27`).
+En Countab (`countab.com`), por Claude: compras digital y física, una confirmada por quien compró, una liberada al vencer la
+ventana, una despachada y liberada, y una reembolsada por veredicto del árbitro tras un reclamo con evidencia; más la
+compra de una persona simulada con cuenta patrocinada. Desvío en D2: no compraron cinco miembros de la comunidad, y no hay
+grabaciones. [Informe final](INFORME-FINAL.md) · [verificación contra el anexo A](evidencia/T205.md).
 
-Pendiente: que Tellus confirme la fecha por escrito. Antes del sprint y fuera de esta fase: cerrar la Fase 9 en vivo, la tienda Tapline y su catálogo, pedir el hardware del tótem.
+**Retro.** Funcionó: probar cada pieza en vivo con el usuario como comprador real destapó fallas que las pruebas no veían
+(un digital que pedía dirección, el scope del script, credenciales vencidas). No funcionó: el alcance prometido al capítulo
+(cinco compradores, el tótem) era más de lo que el sprint sostenía, y se recortó tarde (2-dic). Cambiar: prometer menos y
+anotar en `ESTADO.md` las fechas de vencimiento de credenciales y claves, con un aviso antes.
 
 ## Progreso
 
@@ -21,21 +28,21 @@ Pendiente: que Tellus confirme la fecha por escrito. Antes del sprint y fuera de
 |---|---|
 | T207 Todas las páginas con el diseño de las publicaciones | ✅ en producción el 11-nov (PR #106, [evidencia](evidencia/T207.md)) |
 | T182 `confirm` en el contrato de escrow | ✅ en `main` ([PR #107](https://github.com/vicentewolde/AgentPey/pull/107), [evidencia](evidencia/T182.md)); el contrato se despliega en T183 |
-| T183 Escrow v2 en testnet | 👀 desplegado `CDSCZJEM…E3UML` y ensayado ([evidencia](evidencia/T183.md)); el de Tapline va con T191 (`Y-9`) |
+| T183 Escrow v2 en testnet | ✅ desplegado `CDSCZJEM…E3UML` y ensayado ([evidencia](evidencia/T183.md)); el de Tapline va con T191 (`Y-9`) |
 | T184 Evidencia sellada | ✅ en `main` ([PR #110](https://github.com/vicentewolde/AgentPey/pull/110)) y corrida en testnet con foto ([evidencia](evidencia/T184.md)) |
-| T185 Acciones del asistente | 👀 `confirm_purchase` y `attach_evidence` en `main` ([PR #114](https://github.com/vicentewolde/AgentPey/pull/114)); falta la prueba en vivo con una wallet (el conector de claude.ai no conecta desde el 13-nov) |
-| T186 Una cuenta de gasto por persona | 👀 script, lista y pruebas en `cc/t186-cuenta-por-persona`; primer rail por persona en testnet (`CBWBQVI5…GI374`, fondeado con 2 USDC) ([evidencia](evidencia/T186.md)); falta el merge |
-| T189 Un pago sobre el tope, rechazado por la red | 👀 hecho en testnet: 1,5 USDC contra un `per_tx` de 1, transacción fallida [`3f81fe8f…`](https://stellar.expert/explorer/testnet/tx/3f81fe8f407106876e6ef44bab327a8bb69d452717c12e0fe8a7a1ca76717c3f) ([evidencia](evidencia/T189.md)); en `cc/t189-sobre-el-tope`, sin mergear |
-| T187 El MCP elige el rail según la wallet | 👀 código y pruebas en `cc/t187-mcp-por-wallet`; corrida local: el comprador de prueba inició sesión y pagó el imán desde su propio rail (`ord_mwi71o5s46dbef233d`, [tx](https://stellar.expert/explorer/testnet/tx/81db5b000787e89f7be1a7dc74f9856c109e5407b5ac9553c7a4f14f7a64128c)) ([evidencia](evidencia/T187.md)); revisión independiente sin hallazgos graves; falta probar la wallet original en producción tras el merge |
-| T188 La entrega de un producto digital | 👀 código y pruebas en `cc/t188-entrega-digital` ([evidencia](evidencia/T188.md), `Y-11` aprobada); la corrida en vivo va con el catálogo de Tapline (T193) |
-| T190 Corrida de D1 y evidencia | 👀 [evidencia](evidencia/T190.md): contrato, tests y los cuatro hashes prometidos, releídos en Horizon el 21-nov; abiertos para la semana 2: confirmar con wallet desde el chat y la entrega digital en vivo |
-| T195 La página pública de compras | 👀 `agentpey.com/compras`: cada compra y cómo terminó, leído del escrow ([evidencia](evidencia/T195.md)); las de Tapline aparecen con T191 |
+| T185 Acciones del asistente | ✅ usadas en vivo desde Claude el 3-dic ([T194](evidencia/T194.md)); `confirm_purchase` y `attach_evidence` en `main` ([PR #114](https://github.com/vicentewolde/AgentPey/pull/114)); falta la prueba en vivo con una wallet (el conector de claude.ai no conecta desde el 13-nov) |
+| T186 Una cuenta de gasto por persona | ✅ script, lista y pruebas en `cc/t186-cuenta-por-persona`; primer rail por persona en testnet (`CBWBQVI5…GI374`, fondeado con 2 USDC) ([evidencia](evidencia/T186.md)); falta el merge |
+| T189 Un pago sobre el tope, rechazado por la red | ✅ hecho en testnet: 1,5 USDC contra un `per_tx` de 1, transacción fallida [`3f81fe8f…`](https://stellar.expert/explorer/testnet/tx/3f81fe8f407106876e6ef44bab327a8bb69d452717c12e0fe8a7a1ca76717c3f) ([evidencia](evidencia/T189.md)); en `cc/t189-sobre-el-tope`, sin mergear |
+| T187 El MCP elige el rail según la wallet | ✅ código y pruebas en `cc/t187-mcp-por-wallet`; corrida local: el comprador de prueba inició sesión y pagó el imán desde su propio rail (`ord_mwi71o5s46dbef233d`, [tx](https://stellar.expert/explorer/testnet/tx/81db5b000787e89f7be1a7dc74f9856c109e5407b5ac9553c7a4f14f7a64128c)) ([evidencia](evidencia/T187.md)); revisión independiente sin hallazgos graves; falta probar la wallet original en producción tras el merge |
+| T188 La entrega de un producto digital | ✅ en vivo con el Tap Pass; código y pruebas en `cc/t188-entrega-digital` ([evidencia](evidencia/T188.md), `Y-11` aprobada); la corrida en vivo va con el catálogo de Tapline (T193) |
+| T190 Corrida de D1 y evidencia | ✅ [evidencia](evidencia/T190.md): contrato, tests y los cuatro hashes prometidos, releídos en Horizon el 21-nov; abiertos para la semana 2: confirmar con wallet desde el chat y la entrega digital en vivo |
+| T195 La página pública de compras | ✅ lista las compras de Countab; `agentpey.com/compras`: cada compra y cómo terminó, leído del escrow ([evidencia](evidencia/T195.md)); las de Tapline aparecen con T191 |
 | T191 Tapline en Vitrinee con su escrow | ✅ en el directorio, cobra a su escrow `CASIEUGB…ZF3V`, `agentcommerce` igual, `prod:check` 9/9 ([evidencia](evidencia/T191.md)) |
-| T192 a T194 | ⏳ acotadas el 2-dic (`P-27`): una persona simulada se da de alta patrocinada y compra en Tapline; topes de compradores en 20/50 USDC (PR #138) |
+| T192 a T194 | ✅ maria, persona simulada, se dio de alta patrocinada y compró (PR #161, #162); las compras del usuario cubren digital, física, confirmada y reembolsada ([evidencia](evidencia/T194.md)); no compraron cinco miembros |
 | T208 AgentPey Names | ✅ en producción: `vicente*agentpey.com` resuelve en LOBSTR y Varial, páginas `agentpey.com/names` (PR #151, #153, #154, [evidencia](evidencia/T208.md)); transferencia de prueba desde Varial en testnet, 5 XLM ([`a387d14c…`](https://stellar.expert/explorer/testnet/tx/a387d14c08f6d62a4ecfb127fcd9cbdcf7e1c05ffc1327c4e1d43e909ce498e7)) |
 | T209 Tapline pasa a ser Countab | ✅ Countab en `countab.com`; primera compra real: el Tap Pass, pagado al escrow y descargado (`ord_mx6z7ln559d3561645`, [evidencia](evidencia/T209.md)) |
 | T196 a T204 (tótem, tarjetas NFC, evento) | ❌ descartadas el 2-dic (`P-27`) |
-| T205, T206 | ⏳ cierre de la fase, sin líder de capítulo: lo aprueba el usuario |
+| T205, T206 | ✅ [verificación](evidencia/T205.md) e [informe final](INFORME-FINAL.md), 3-dic; revisión con el capítulo hecha; informe también en [inglés](FINAL-REPORT.md) |
 
 ## Bitácora
 

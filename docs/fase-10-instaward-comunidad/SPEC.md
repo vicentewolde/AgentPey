@@ -1,6 +1,6 @@
 # Spec Fase 10 · Compras protegidas con la comunidad y tótem de llegada
 
-- **Estado:** Aprobado (2026-11-10). El anexo A es el texto exacto enviado (puesto el 10-nov). El sprint arranca el 11-nov (lo indica el usuario; Tellus no lo confirmó por escrito) y las tareas solo si el capítulo aprueba el Instaward
+- **Estado:** **Cerrado** (2026-12-03, `P-28`): D1 y D2 cumplidos, D3 descartado ([informe final](INFORME-FINAL.md), [verificación](evidencia/T205.md)). Aprobado el 2026-11-10. El anexo A es el texto exacto enviado (puesto el 10-nov). El sprint arranca el 11-nov (lo indica el usuario; Tellus no lo confirmó por escrito) y las tareas solo si el capítulo aprueba el Instaward
 - **Replanificada el 2026-12-02 (`P-27`):** el tótem de llegada y las tarjetas NFC (D3, T196 a T204) quedan **descartados**, junto con el evento de entrega. Las compras de la comunidad (T192 a T194) se reducen a una persona simulada que se da de alta sola y compra en Tapline. AgentPey pasa a apoyar la postulación de Cuenta global al Instaward de diciembre
 - **Rama base:** `main`
 - **Tareas:** T182 a T206 (la numeración sigue la de la Fase 9, cuyo último número es T181)
@@ -168,55 +168,55 @@ despliegue en testnet y cada gasto necesitan el OK explícito del usuario. Las h
 - **Estimación:** 4 h · **Depende de:** T182 y el OK del usuario para el despliegue
 - **Archivos principales:** `deployments/testnet.json`, `packages/vitrinee-anchor/src/escrow.ts`, script de despliegue
 - **Hecho cuando:**
-  - [ ] el contrato está en testnet, su wasm en la lista de hashes permitidos, y `verifyStoreEscrow` lo acepta
-  - [ ] hay un ensayo en el escrow v2: una compra liberada por confirmación y una por vencimiento, con sus hashes
+  - [x] el contrato está en testnet, su wasm en la lista de hashes permitidos, y `verifyStoreEscrow` lo acepta
+  - [x] hay un ensayo en el escrow v2: una compra liberada por confirmación y una por vencimiento, con sus hashes
 
 #### T184 · Evidencia sellada: guardar, sellar y servir al árbitro
 - **Estimación:** 8 h · **Depende de:** nada
 - **Archivos principales:** `packages/vitrinee-gateway/src/disputes.ts`, `packages/resolve/`, `scripts/resolve.ts`
 - **Hecho cuando:**
-  - [ ] el reclamo con `evidence` se firma, su huella es el `claim_hash` que guarda el escrow, y el archivo se guarda con tope de tamaño
-  - [ ] `resolve:decide` muestra el archivo y comprueba que su huella coincide con la del reclamo; un archivo cambiado se detecta
-  - [ ] hay un reclamo con evidencia y el hash de su apertura en la red
+  - [x] el reclamo con `evidence` se firma, su huella es el `claim_hash` que guarda el escrow, y el archivo se guarda con tope de tamaño
+  - [x] `resolve:decide` muestra el archivo y comprueba que su huella coincide con la del reclamo; un archivo cambiado se detecta
+  - [x] hay un reclamo con evidencia y el hash de su apertura en la red
 
 #### T185 · Las dos acciones nuevas del asistente
 - **Estimación:** 8 h · **Depende de:** T182, T184
 - **Archivos principales:** `apps/mcp/src/tools.ts`, `shopper.ts`, `apps/web/public/` (página para firmar)
 - **Descripción:** `attach_evidence` (adjuntar un archivo al reclamo) y `confirm_purchase`: como confirmar libera plata y lo firma la wallet de la persona, la herramienta entrega un enlace a una página de firma (como la del comercio, `responder.html`), nunca firma sola (`Y-1`).
 - **Hecho cuando:**
-  - [ ] Claude confirma una compra: la persona firma en su wallet y la orden pasa a liberada
-  - [ ] el agente no puede confirmar sin la firma de la persona
+  - [x] Claude confirma una compra: la persona firma en su wallet y la orden pasa a liberada
+  - [x] el agente no puede confirmar sin la firma de la persona
 
 #### T186 · Una cuenta de gasto por persona: despliegue y alta
 - **Estimación:** 8 h · **Depende de:** nada (retoma `R-33` y T171)
 - **Archivos principales:** `packages/tenancy/`, `scripts/`, `deployments/`
 - **Hecho cuando:**
-  - [ ] un script da de alta a una persona: deriva su llave de agente, despliega su `policy_rail` con sus topes y deja el rail fondeado con el OK del usuario
-  - [ ] un rail de una persona no puede gastar los fondos de otro (prueba)
+  - [x] un script da de alta a una persona: deriva su llave de agente, despliega su `policy_rail` con sus topes y deja el rail fondeado con el OK del usuario
+  - [x] un rail de una persona no puede gastar los fondos de otro (prueba)
 
 #### T187 · El MCP elige el rail según la wallet
 - **Estimación:** 10 h · **Depende de:** T186
 - **Archivos principales:** `apps/mcp/src/runtime.ts`, `config.ts`, `oauth/`
 - **Hecho cuando:**
-  - [ ] el inicio de sesión acepta una lista cerrada de wallets y cada una paga con su propio rail y su llave derivada
-  - [ ] una wallet fuera de la lista se rechaza, y la compra de la wallet única de hoy sigue funcionando
+  - [x] el inicio de sesión acepta una lista cerrada de wallets y cada una paga con su propio rail y su llave derivada
+  - [x] una wallet fuera de la lista se rechaza, y la compra de la wallet única de hoy sigue funcionando
 
 #### T188 · La entrega de un producto digital
 - **Estimación:** 8 h · **Depende de:** nada
 - **Archivos principales:** `packages/vitrinee-gateway/src/`
 - **Hecho cuando:**
-  - [ ] un pedido digital recibe un enlace de descarga único; la primera descarga llama `mark_shipped` y abre la ventana; un segundo uso del enlace no cambia nada
-  - [ ] las compras físicas siguen marcándose por Shopify como hoy
+  - [x] un pedido digital recibe un enlace de descarga único; la primera descarga llama `mark_shipped` y abre la ventana; un segundo uso del enlace no cambia nada
+  - [x] las compras físicas siguen marcándose por Shopify como hoy
 
 #### T189 · Un pago sobre el tope, rechazado por la red
 - **Estimación:** 3 h · **Depende de:** T186
 - **Hecho cuando:**
-  - [ ] hay el hash de un pago sobre el `perTx` de un rail por persona, rechazado en la red, para la evidencia
+  - [x] hay el hash de un pago sobre el `perTx` de un rail por persona, rechazado en la red, para la evidencia
 
 #### T190 · Corrida de D1 y evidencia
 - **Estimación:** 6 h · **Depende de:** T183 a T189
 - **Hecho cuando:**
-  - [ ] `evidencia/T190.md` con: el ID del contrato y sus tests; los hashes de una liberación por confirmación, una por vencimiento y un reclamo con evidencia sellada; el pago sobre el tope rechazado
+  - [x] `evidencia/T190.md` con: el ID del contrato y sus tests; los hashes de una liberación por confirmación, una por vencimiento y un reclamo con evidencia sellada; el pago sobre el tope rechazado
 
 ### Semana 2 (18–24 nov) · D2
 
@@ -230,26 +230,26 @@ despliegue en testnet y cada gasto necesitan el OK explícito del usuario. Las h
 #### T192 · Alta y fondeo de los cinco compradores · acotada el 2-dic (`P-27`): una persona simulada, alta patrocinada sin XLM propio
 - **Estimación:** 6 h · **Depende de:** T186, T187
 - **Hecho cuando:**
-  - [ ] un script y una guía de una página dejan a una persona lista: wallet, rail, tope, fondos de testnet, inicio de sesión en Claude o ChatGPT
-  - [ ] los fondos de testnet salen de AgentPey y eso no aparece en lo público
+  - [x] un script y una guía de una página dejan a una persona lista: wallet, rail, tope, fondos de testnet, inicio de sesión en Claude o ChatGPT
+  - [x] los fondos de testnet salen de AgentPey y eso no aparece en lo público
 
 #### T193 · El catálogo de Tapline y un digital que se entrega
 - **Estimación:** 4 h · **Depende de:** T188, T191 (la tarea A del encargo carga el catálogo inicial)
 - **Hecho cuando:**
-  - [ ] la tienda tiene la tarjeta NFC, la credencial física y al menos un producto digital con su descarga
+  - [x] la tienda tiene la tarjeta NFC, la credencial física y al menos un producto digital con su descarga (Countab: Card, Sticker, Band y el Tap Pass digital)
 
 #### T194 · Las compras de la comunidad · acotada el 2-dic (`P-27`): una compra de la persona simulada en Tapline, en vez de cinco miembros
 - **Estimación:** 12 h, repartidas en la semana · **Depende de:** T191 a T193
 - **Hecho cuando:**
-  - [ ] cinco o más miembros compran con su asistente: el asistente cotiza y la persona aprueba
-  - [ ] al menos una compra digital y una física, una confirmada y una reembolsada tras un reclamo con evidencia
-  - [ ] cada compra queda con su evidencia y las grabaciones se guardan con permiso de cada persona
+  - [ ] cinco o más miembros compran con su asistente: el asistente cotiza y la persona aprueba · *no cumplido: compraron el autor y una persona simulada (`P-27`, [informe](INFORME-FINAL.md))*
+  - [x] al menos una compra digital y una física, una confirmada y una reembolsada tras un reclamo con evidencia ([T194](evidencia/T194.md))
+  - [ ] cada compra queda con su evidencia y las grabaciones se guardan con permiso de cada persona · *evidencia sí ([T194](evidencia/T194.md)); grabaciones no*
 
 #### T195 · La página pública de compras de Tapline
 - **Estimación:** 8 h · **Depende de:** T191
 - **Archivos principales:** `apps/web/public/` (a partir de `en-vivo.html`)
 - **Hecho cuando:**
-  - [ ] una página pública lista cada compra y su resultado (retenida, confirmada, liberada, reembolsada), leído de Stellar y sin datos personales · *24-nov: página y lectura del escrow hechas ([evidencia](evidencia/T195.md)); se marca con las compras de Tapline*
+  - [x] una página pública lista cada compra y su resultado (retenida, confirmada, liberada, reembolsada), leído de Stellar y sin datos personales · *24-nov: página y lectura del escrow hechas ([evidencia](evidencia/T195.md)); se marca con las compras de Tapline*
 
 ### Semanas 3 y 4 (25 nov – 10 dic) · D3 (semana 3: 25 nov–2 dic, T196 a T201; semana 4: 3–10 dic, T202 a T206)
 
@@ -304,12 +304,12 @@ despliegue en testnet y cada gasto necesitan el OK explícito del usuario. Las h
 #### T205 · Corrida final, QA y verificación de lo prometido
 - **Estimación:** 8 h · **Depende de:** T190, T194, T195, T204
 - **Hecho cuando:**
-  - [ ] `pnpm check`, `cargo test` y `pnpm run prod:check` en verde; `evidencia/T205.md` enlaza cada hash y cada entregable contra el anexo A
+  - [x] `pnpm check`, `cargo test` y `pnpm run prod:check` en verde; `evidencia/T205.md` enlaza cada hash y cada entregable contra el anexo A
 
 #### T206 · Informe final y cierre con el capítulo
 - **Estimación:** 4 h · **Depende de:** T205
 - **Hecho cuando:**
-  - [ ] la revisión final con el líder del capítulo (semana 4), el informe final entregado y ESTADO, ROADMAP y la bitácora cierran la fase
+  - [x] la revisión final con el líder del capítulo (semana 4), el informe final entregado y ESTADO, ROADMAP y la bitácora cierran la fase · *revisión hecha por el usuario; informe en [español](INFORME-FINAL.md) y [inglés](FINAL-REPORT.md), 3-dic*
 
 ## 6. Criterios de aceptación de la fase (la evidencia que se prometió)
 
@@ -372,6 +372,7 @@ del organizador.
 |---|---|
 | 2026-11-10 | Fechas corridas: el sprint parte el 11-nov y dura hasta el 10-dic (S1 11–17 nov, S2 18–24, S3 25 nov–2 dic, S4 3–10 dic), según el usuario; el 23-nov era solo la fecha sugerida del formulario |
 | 2026-11-10 | Anexo A reemplazado por el texto exacto enviado: D3 sin asistencia en Stellar (T201 pasa a extra), evidencia de D3 = tótem, lista en vivo y video, semana 4 con video y revisión final con el líder del capítulo, presupuesto de D3 con "3D design and printing", tercer documento de apoyo (`tapline-cl.myshopify.com`). Fecha del 23-nov: sugerida, por confirmar |
+| 2026-12-03 | Fase cerrada (`P-28`): T205 e informe final (T206); D2 con las compras de Countab del 3-dic ([T194](evidencia/T194.md)) |
 | 2026-12-02 | T209 agregada a pedido del usuario: Tapline pasa a ser Countab, en countab.com (`Y-13`) |
 | 2026-12-02 | T208 agregada a pedido del usuario: AgentPey Names, el dominio como nombre de pago en Stellar y una página por nombre (`Y-12`) |
 | 2026-11-11 | T207 agregada a pedido del usuario: todas las páginas con el diseño de las publicaciones, antes de T182, con la portada rehecha y las 13 páginas de una vez (`Y-7`) |
