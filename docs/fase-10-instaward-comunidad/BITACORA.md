@@ -222,3 +222,8 @@ el nombre nuevo sin tocar la base de datos de producción.
 (`ord_mx6z7ln559d3561645`). Quedó a la vista que el pedido digital todavía pide una dirección y que, sin indicación,
 Claude intenta comprar por el checkout de Shopify en vez de usar AgentPey.
 
+**Lo que se arregló después (3-dic).** La tienda ahora le dice a quien entra cómo comprar: una barra arriba de todas
+las páginas, "Compra con tu asistente de IA · Cómo comprar →", lleva a una página con los pasos (conectar AgentPey,
+pedir el producto, aprobar el pago). Los ocho productos de festival tienen foto y una descripción más completa. Y un
+producto digital, como el Tap Pass, ya no pide dirección de envío (el cambio de código espera su merge).
+

@@ -22,6 +22,18 @@ Por qué: <motivo>
 Pendiente: <qué queda para la próxima sesión>
 ```
 
+## 2026-12-03 (2) — cc/digital-no-address y cc/t209-first-purchase
+
+Agente: Claude Code (sesión AgentPay · Dell)
+
+Qué: los tres hallazgos de la primera compra. (1) countab.com orienta a comprar con un asistente: página
+`/pages/como-comprar`, barra de aviso y menú que llevan a ella, "How it works" al día. (2) Un pedido enteramente digital
+se cotiza y paga sin dirección (PR #160: `destination` opcional en MCP, agente y `ucp-stellar`; Vitrinee no la exige si
+todo es digital). (3) Foto nueva, línea "Ideal para…" y "Envío solo dentro de Chile" en los 8 productos de festival, y su
+vendor pasó de Tapline a Countab.
+Por qué: el usuario pidió "arregla los 3 puntos… Ponle fotos a los productos, descripción, todo".
+Pendiente: mergear #159 y #160 (con OK del usuario) y probar una compra digital sin dirección en producción.
+
 ## 2026-12-03 — cc/t209-tap-pass, cc/t209-buyer-vicente y cc/t209-first-purchase
 
 Agente: Claude Code (sesión AgentPay · Dell)
