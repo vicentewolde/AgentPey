@@ -46,8 +46,11 @@ async function signIn(mcpUrl: string, wallet: Keypair): Promise<string> {
   const clientId = String(client["client_id"]);
   const pkce = pkcePair();
   const authorize = new URL(`${mcpUrl}/authorize`);
-  authorize.search = new URLSearchParams({ response_type: "code", client_id: clientId, redirect_uri: REDIRECT_URI, code_challenge: pkce.challenge, code_challenge_method: "S256", scope: "mcp", state: "buyer-shop" }).toString();
-  const page = await fetch(authorize);
+  authorize.search = new URLSearchParams({ response_type: "code", client_id: clientId, redirect_uri: REDIRECT_URI, code_challenge: pkce.challenge, code_challenge_method: "S256", scope: "shop", state: "buyer-shop" }).toString();
+  const page = await fetch(authorize, { redirect: "manual" });
+  if (page.status >= 300 && page.status < 400) {
+    throw new AgentPassError("NetworkError", "the sign-in page redirected instead of answering", { details: { location: page.headers.get("location") } });
+  }
   if (!page.ok) throw new AgentPassError("NetworkError", `authorize failed with HTTP ${String(page.status)}`, { details: { answer: await page.text() } });
   const request = readLoginRequest(await page.text());
 
