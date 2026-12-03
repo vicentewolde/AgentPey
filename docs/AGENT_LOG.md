@@ -27,11 +27,11 @@ Pendiente: <qué queda para la próxima sesión>
 Agente: Claude Code (sesión AgentPay · Dell)
 
 Qué: T208, AgentPey Names. `agentpey.com` publica `stellar.toml` y `/federation` (SEP-1, SEP-2; PR #151) con los nombres de
-`apps/web/names.json`; `vicente*agentpey.com` → `GBMK…Y7GN` resuelve en LOBSTR y Vary. Páginas `agentpey.com/names` y
+`apps/web/names.json`; `vicente*agentpey.com` → `GBMK…Y7GN` resuelve en LOBSTR y Varial. Páginas `agentpey.com/names` y
 `/names/<nombre>` (PR #153) y su rediseño tras la revisión del usuario (PR #154). Además, pruebas rotas arregladas (PR #152:
 fechas de `mandate` vencidas el 1-dic, tope patrocinado nuevo). Todo mergeado con OK del usuario. Decisión `Y-12`.
 Por qué: el usuario pidió el nombre de pago para la postulación de Cuenta global y una página por persona.
-Pendiente: el resultado de la transferencia de prueba desde Vary en testnet (en `evidencia/T208.md`). T192/T194 en pausa a
+Pendiente: el resultado de la transferencia de prueba desde Varial en testnet (en `evidencia/T208.md`). T192/T194 en pausa a
 pedido del usuario; la rama `cc/t192-alta-patrocinada` (comprador simulado, `buyer:new` y `buyer:shop`) está solo en local,
 sin push. Al matar el servidor local, no usar `pkill -f "tsx src/server.ts"`: mata también la shell del agente.
 

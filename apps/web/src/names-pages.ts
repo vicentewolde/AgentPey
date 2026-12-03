@@ -18,7 +18,7 @@ function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? char);
 }
 
-/** `GBMKMUYA…A2ILY7GN`: how wallets show an account, so it fits one line and matches what LOBSTR and Vary display. */
+/** `GBMKMUYA…A2ILY7GN`: how wallets show an account, so it fits one line and matches what LOBSTR and Varial display. */
 export function shortAccount(account: string): string {
   return `${account.slice(0, 8)}…${account.slice(-8)}`;
 }
@@ -282,7 +282,7 @@ ${people === "" ? "" : `<section class="find" aria-labelledby="who"><div class="
   <ol class="steps">
     <li><b>Your domain says who answers</b><p>A small file on your site, <code>stellar.toml</code>, points wallets to your name server.</p></li>
     <li><b>The name server answers</b><p>A wallet asks for <code>you*yourbrand.com</code> and gets your account back.</p></li>
-    <li><b>The wallet pays</b><p>LOBSTR, Vary and others do it already, with nothing to install.</p></li>
+    <li><b>The wallet pays</b><p>LOBSTR, Varial and others do it already, with nothing to install.</p></li>
   </ol>
 </section>`;
   const script = `

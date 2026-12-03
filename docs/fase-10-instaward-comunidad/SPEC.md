@@ -140,9 +140,9 @@ despliegue en testnet y cada gasto necesitan el OK explícito del usuario. Las h
 - **Qué hace:** `stellar.toml` (SEP-1) y federación (SEP-2) en `agentpey.com`, nombres en `apps/web/names.json`; `agentpey.com/names` explica y busca; `agentpey.com/names/<nombre>` es la tarjeta de pago con QR y chequeo en vivo (`Y-12`)
 - **Límites:** no firma ni mueve fondos; sin alta pública de nombres
 - **Hecho cuando:**
-  - [x] una wallet real resuelve el nombre (LOBSTR y Vary, 2-dic)
+  - [x] una wallet real resuelve el nombre (LOBSTR y Varial, 2-dic)
   - [x] las dos páginas en producción, revisadas por el usuario ([evidencia](evidencia/T208.md))
-  - [ ] una transferencia de prueba en testnet desde Vary, en el iPhone del usuario, llega a la cuenta del nombre
+  - [ ] una transferencia de prueba en testnet desde Varial, en el iPhone del usuario, llega a la cuenta del nombre
 
 ### Semana 1 (11–17 nov) · D1
 

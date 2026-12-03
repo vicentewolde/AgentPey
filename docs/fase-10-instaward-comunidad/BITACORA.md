@@ -32,7 +32,7 @@ Pendiente: que Tellus confirme la fecha por escrito. Antes del sprint y fuera de
 | T195 La página pública de compras | 👀 `agentpey.com/compras`: cada compra y cómo terminó, leído del escrow ([evidencia](evidencia/T195.md)); las de Tapline aparecen con T191 |
 | T191 Tapline en Vitrinee con su escrow | ✅ en el directorio, cobra a su escrow `CASIEUGB…ZF3V`, `agentcommerce` igual, `prod:check` 9/9 ([evidencia](evidencia/T191.md)) |
 | T192 a T194 | ⏳ acotadas el 2-dic (`P-27`): una persona simulada se da de alta patrocinada y compra en Tapline; topes de compradores en 20/50 USDC (PR #138) |
-| T208 AgentPey Names | 👀 en producción: `vicente*agentpey.com` resuelve en LOBSTR y Vary, páginas `agentpey.com/names` (PR #151, #153, #154, [evidencia](evidencia/T208.md)); falta la transferencia de prueba desde Vary en testnet |
+| T208 AgentPey Names | 👀 en producción: `vicente*agentpey.com` resuelve en LOBSTR y Varial, páginas `agentpey.com/names` (PR #151, #153, #154, [evidencia](evidencia/T208.md)); falta la transferencia de prueba desde Varial en testnet |
 | T196 a T204 (tótem, tarjetas NFC, evento) | ❌ descartadas el 2-dic (`P-27`) |
 | T205, T206 | ⏳ cierre de la fase, sin líder de capítulo: lo aprueba el usuario |
 
@@ -185,7 +185,7 @@ diciembre: su panel quedó publicado en `agentpey.com/cuenta/` ([PR #149](https:
 ## 2026-12-02 · T208, AgentPey Names
 
 **Qué quedó funcionando.** Cualquier persona puede pagarle a Vicente escribiendo `vicente*agentpey.com` en su wallet de
-Stellar, en vez de pegar una dirección de 56 caracteres. Se probó en LOBSTR y en Vary sin instalar nada: las dos muestran la
+Stellar, en vez de pegar una dirección de 56 caracteres. Se probó en LOBSTR y en Varial sin instalar nada: las dos muestran la
 cuenta correcta. Además, `agentpey.com/names` explica la idea, muestra una wallet resolviendo el nombre y busca nombres, y
 `agentpey.com/names/vicente` es su tarjeta de pago: el nombre, la cuenta abreviada como en las wallets, un QR y tres
 comprobaciones que el navegador hace en vivo y se ponen verdes.
@@ -198,6 +198,6 @@ la federación; no firman ni mueven fondos.
 (rediseño tras la revisión del usuario: el asterisco como estrella, la cuenta en una línea, comprobaciones animadas). El
 usuario revisó las páginas en vivo: "se ve bien".
 
-**Falta.** La transferencia de prueba en testnet desde Vary, en el iPhone del usuario; el resultado va en la
+**Falta.** La transferencia de prueba en testnet desde Varial, en el iPhone del usuario; el resultado va en la
 [evidencia](evidencia/T208.md).
 
