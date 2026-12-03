@@ -39,6 +39,28 @@ export interface PlatformSettings {
 }
 
 /**
+ * `COMERCIO_NAMES`, as `<slug>=<name>` pairs separated by commas (T209): the name a store shows the public, over the one
+ * it registered with. A store that renames itself keeps its slug, its escrow, its payout account and its signing key; only
+ * what people read changes (Tapline became Countab). The name has no comma or `=`, and is at most 120 characters, as at
+ * registration. A malformed value stops the platform from starting.
+ *
+ * @throws VitrineeError `ConfigError` on a malformed pair or a repeated slug
+ */
+export function parseComercioNames(value: string | undefined): Map<string, string> {
+  const names = new Map<string, string>();
+  if (value === undefined || value.trim() === "") return names;
+  for (const pair of value.split(",").map((p) => p.trim()).filter((p) => p !== "")) {
+    const [slug, name, ...rest] = pair.split("=").map((part) => part.trim());
+    if (slug === undefined || name === undefined || name === "" || name.length > 120 || rest.length > 0 || !isComercioSlug(slug)) {
+      throw new VitrineeError("ConfigError", "invalid platform environment: COMERCIO_NAMES: expected <slug>=<name>, comma separated", { details: { pair: slug ?? "" } });
+    }
+    if (names.has(slug)) throw new VitrineeError("ConfigError", "invalid platform environment: COMERCIO_NAMES: one name per store", { details: { slug } });
+    names.set(slug, name);
+  }
+  return names;
+}
+
+/**
  * `COMERCIO_ESCROWS`, as `<slug>=<contract id>` pairs separated by commas (T160). It is the platform's switch for an
  * escrow: one store's contract, assigned to that store alone, set and removed without a deploy. A malformed value
  * stops the platform from starting rather than leaving a store charging where nobody meant it to.
@@ -183,6 +205,7 @@ const settingsSchema = z.object({
   PUBLIC_BASE_URL: z.url().optional(),
   ROOT_COMERCIO: z.string().refine(isComercioSlug, "a comercio slug").optional(),
   COMERCIO_ESCROWS: z.string().optional(),
+  COMERCIO_NAMES: z.string().optional(),
   COMERCIO_DIGITAL_PRODUCTS: z.string().optional(),
   COMERCIO_BLOCKED_PAYERS: z.string().optional(),
   COMERCIO_PAYER_LIMITS: z.string().optional(),
@@ -239,6 +262,7 @@ export function loadPlatformSettings(env: NodeJS.ProcessEnv): PlatformSettings |
   }
   const e = parsed.data;
   validatePayerGuardEnv(e);
+  parseComercioNames(e.COMERCIO_NAMES);
   const platformHost = e.PLATFORM_HOST ?? (e.PUBLIC_BASE_URL === undefined ? "vitrinee.agentpey.com" : new URL(e.PUBLIC_BASE_URL).hostname);
   return {
     port: e.PORT,

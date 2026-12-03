@@ -9,8 +9,8 @@ import { createAdapter } from "./adapters.js";
 import { createApp } from "./app.js";
 import { loadConfig } from "./config.js";
 import { verifyStoreEscrow } from "./escrow.js";
-import { seedComercioFromEnv, type Comercio } from "./platform/comercios.js";
-import { loadPlatformSettings, unknownBrakeSlugs, type PlatformSettings } from "./platform/config.js";
+import { seedComercioFromEnv, withPublicNames, type Comercio } from "./platform/comercios.js";
+import { loadPlatformSettings, parseComercioNames, unknownBrakeSlugs, type PlatformSettings } from "./platform/config.js";
 import { storeCatalogueReader } from "./platform/onboarding.js";
 import { createPlatformApp } from "./platform/platform-app.js";
 import { PostgresCheckoutSessions, PostgresComercioStore, PostgresEvidenceStore, PostgresOrderPersistence, createVitrineePool, migrate } from "./platform/postgres.js";
@@ -129,7 +129,8 @@ async function runSingleStore(): Promise<void> {
 async function runPlatform(settings: PlatformSettings): Promise<void> {
   const pool = createVitrineePool(settings.databaseUrl);
   await migrate(pool);
-  const comercios = new PostgresComercioStore(pool);
+  // The public names (T209) wrap the store once, so the directory, the portal and every storefront read the same name.
+  const comercios = withPublicNames(new PostgresComercioStore(pool), parseComercioNames(process.env["COMERCIO_NAMES"]));
   const box = createSecretBox(settings.masterKey);
   const seeded = await seedComercioFromEnv(process.env, comercios, box, new Date());
   if (seeded !== undefined) log(seeded.created ? "seed comercio registered" : "seed comercio already registered", { slug: seeded.comercio.slug });

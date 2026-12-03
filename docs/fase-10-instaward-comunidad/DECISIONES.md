@@ -165,3 +165,22 @@ nombres a cualquiera; queda para cuando se defina. (b) **El QR con el pedido SEP
 la cuenta sola sí. (c) **Otro nombre de producto** (Starred, Asterisco y otros, propuestos el 2-dic): el usuario se quedó con
 AgentPey Names.
 
+### Y-13 · Tapline se muestra como Countab, en countab.com; por dentro sigue siendo la misma tienda · `Vigente` (2-dic, a pedido del usuario)
+
+**Contexto.** Para postular, el usuario quiere mostrar una tienda real funcionando que se vea independiente de AgentPey.
+Tapline vivía en `tapline.agentpey.com`. El usuario tiene `countab.com` en GoDaddy.
+
+**Decisión.**
+1. Se renombra **la misma** tienda de Shopify a Countab y `countab.com` pasa a ser su dominio principal;
+   `tapline.agentpey.com` redirige ahí.
+2. Hacia afuera todo dice Countab: nombre, productos, imágenes, URLs, páginas y política de privacidad.
+3. Por dentro no cambia nada: el identificador `tapline` en Vitrinee, su escrow, su cuenta de cobro, su llave de firma
+   y las credenciales de los compradores que la incluyen ("por dentro sabemos que es lo mismo", el usuario).
+4. El nombre público lo da `VITRINEE_COMERCIO_NAMES` (`tapline=Countab`), con el mismo patrón que los escrows: no se
+   toca la base de datos de producción.
+
+**Alternativas descartadas.** (a) **Una tienda nueva hecha por AgentPey:** más lenta y menos creíble como comercio
+real. (b) **Cambiar también el identificador a `countab`:** obliga a darla de alta de nuevo, desplegar otro escrow y
+reemitir credenciales, y nadie de afuera lo ve. (c) **Editar el nombre en la base de datos de producción:** un cambio
+a mano, sin revisión ni forma de deshacerlo desde el repo.
+

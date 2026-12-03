@@ -3,8 +3,8 @@ import { isVitrineeError } from "@vitrinee/core";
 import { describe, expect, it } from "vitest";
 
 import { REGISTRY_ID } from "../test/fixtures.js";
-import { MemoryComercioStore, openComercioSecrets, sealComercio, seedComercioFromEnv } from "./comercios.js";
-import { comercioConfig, loadPlatformSettings, parseComercioAllowedPlatforms, parseComercioBlockedPayers, parseComercioEscrows, parseComercioPayerLimits, parseComercioRequireAp2, unknownBrakeSlugs } from "./config.js";
+import { MemoryComercioStore, openComercioSecrets, sealComercio, seedComercioFromEnv, withPublicNames } from "./comercios.js";
+import { comercioConfig, loadPlatformSettings, parseComercioAllowedPlatforms, parseComercioNames, parseComercioBlockedPayers, parseComercioEscrows, parseComercioPayerLimits, parseComercioRequireAp2, unknownBrakeSlugs } from "./config.js";
 import { createSecretBox, generateMasterKey } from "./secret-box.js";
 
 const now = new Date("2026-09-24T12:00:00.000Z");
@@ -145,6 +145,32 @@ describe("COMERCIO_ESCROWS: the platform gives one store its escrow (T160)", () 
     expect(comercioConfig(env, listed, openComercioSecrets(listed, box)).escrowId).toBe(ESCROW);
     const other = comercio("bazar");
     expect(comercioConfig(env, other, openComercioSecrets(other, box)).escrowId).toBeUndefined();
+  });
+});
+
+describe("COMERCIO_NAMES: the name a store shows the public (T209)", () => {
+  it("reads <slug>=<name> pairs and refuses malformed ones", () => {
+    expect(parseComercioNames(" tapline=Countab , bazar=Bazar Sur ")).toEqual(new Map([["tapline", "Countab"], ["bazar", "Bazar Sur"]]));
+    expect(parseComercioNames(undefined).size).toBe(0);
+    for (const bad of ["tapline", "tapline=", "Tapline=Countab", "tapline=a=b", "tapline=Countab,tapline=Otro"]) {
+      expect(() => parseComercioNames(bad)).toThrow(/COMERCIO_NAMES/);
+    }
+  });
+
+  it("shows the store under its new name and keeps everything else", async () => {
+    const store = new MemoryComercioStore();
+    const signer = Keypair.random();
+    const payTo = Keypair.random().publicKey();
+    await store.create(sealComercio({ slug: "tapline", name: "Tapline", payTo, signingSecret: signer.secret(), credentials: { kind: "mock" } }, box, now));
+    const renamed = withPublicNames(store, parseComercioNames("tapline=Countab"));
+    expect(await renamed.getBySlug("tapline")).toMatchObject({ slug: "tapline", name: "Countab", payTo, signingAccount: signer.publicKey() });
+    expect((await renamed.list()).map((c) => c.name)).toEqual(["Countab"]);
+    expect(await renamed.getBySlug("otra")).toBeUndefined();
+    expect((await store.getBySlug("tapline"))?.name).toBe("Tapline");
+  });
+
+  it("stops the platform on a malformed value", () => {
+    expect(() => loadPlatformSettings({ DATABASE_URL: "postgres://x", MASTER_KEY: "k", COMERCIO_NAMES: "nope" })).toThrow(/COMERCIO_NAMES/);
   });
 });
 

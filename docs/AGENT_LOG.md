@@ -22,6 +22,18 @@ Por qué: <motivo>
 Pendiente: <qué queda para la próxima sesión>
 ```
 
+## 2026-12-02 (noche, 2) — cc/t209-countab
+
+Agente: Claude Code (sesión AgentPay · Dell)
+
+Qué: T209. Tapline se muestra como **Countab** en `countab.com` (`Y-13`): en Shopify, nombre, cuatro productos (título,
+descripción, vendor, URL con redirección, imágenes nuevas), portada, páginas, pie y política; en GoDaddy, A @ →
+23.227.38.65, CNAME www → shops.myshopify.com, TXT shopify_verification; countab.com es el dominio principal.
+`VITRINEE_COMERCIO_NAMES` (nombre público por slug) en `vitrinee-gateway` y `apps/gateway`; `apps/comercios` apunta a
+countab.com. Identificador `tapline`, escrow y cuentas sin cambios.
+Por qué: el usuario quiere mostrar una tienda real e independiente antes de postular. Autorizó DNS, dominio y todo lo demás.
+Pendiente: la variable en Render; la primera compra real en countab.com; revisar el archivo del Tap Pass.
+
 ## 2026-12-02 (noche) — cc/names-pages, cc/names-ux y cc/t208-agentpey-names
 
 Agente: Claude Code (sesión AgentPay · Dell)
