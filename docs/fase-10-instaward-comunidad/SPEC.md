@@ -134,6 +134,16 @@ despliegue en testnet y cada gasto necesitan el OK explícito del usuario. Las h
   - [x] capturas de cada página en claro y oscuro, a 1280 y 390 px, en `evidencia/T207.md`
   - [x] `pnpm check` y `vitrinee:check` en verde
 
+#### T208 · AgentPey Names: un dominio como nombre de pago en Stellar (agregada el 2-dic, a pedido del usuario)
+- **Estimación:** 1 día · **Depende de:** nada
+- **Por qué:** el usuario pidió que `vicente*agentpey.com` funcione en cualquier wallet de Stellar y que cada nombre tenga su página en `agentpey.com/names/<nombre>`
+- **Qué hace:** `stellar.toml` (SEP-1) y federación (SEP-2) en `agentpey.com`, nombres en `apps/web/names.json`; `agentpey.com/names` explica y busca; `agentpey.com/names/<nombre>` es la tarjeta de pago con QR y chequeo en vivo (`Y-12`)
+- **Límites:** no firma ni mueve fondos; sin alta pública de nombres
+- **Hecho cuando:**
+  - [x] una wallet real resuelve el nombre (LOBSTR y Vary, 2-dic)
+  - [x] las dos páginas en producción, revisadas por el usuario ([evidencia](evidencia/T208.md))
+  - [ ] una transferencia de prueba en testnet desde Vary, en el iPhone del usuario, llega a la cuenta del nombre
+
 ### Semana 1 (11–17 nov) · D1
 
 #### T182 · `confirm` en el contrato de escrow
@@ -352,6 +362,7 @@ del organizador.
 |---|---|
 | 2026-11-10 | Fechas corridas: el sprint parte el 11-nov y dura hasta el 10-dic (S1 11–17 nov, S2 18–24, S3 25 nov–2 dic, S4 3–10 dic), según el usuario; el 23-nov era solo la fecha sugerida del formulario |
 | 2026-11-10 | Anexo A reemplazado por el texto exacto enviado: D3 sin asistencia en Stellar (T201 pasa a extra), evidencia de D3 = tótem, lista en vivo y video, semana 4 con video y revisión final con el líder del capítulo, presupuesto de D3 con "3D design and printing", tercer documento de apoyo (`tapline-cl.myshopify.com`). Fecha del 23-nov: sugerida, por confirmar |
+| 2026-12-02 | T208 agregada a pedido del usuario: AgentPey Names, el dominio como nombre de pago en Stellar y una página por nombre (`Y-12`) |
 | 2026-11-11 | T207 agregada a pedido del usuario: todas las páginas con el diseño de las publicaciones, antes de T182, con la portada rehecha y las 13 páginas de una vez (`Y-7`) |
 | 2026-11-10 | **Aprobado** por el usuario, sin cambios en las tareas; `Y-2`, `Y-3` y `Y-6` quedan como se propusieron; el anexo A sigue provisional |
 | 2026-11-10 | Borrador a partir del encargo de la sesión de investigación y de la lectura del código. Respuestas del usuario sobre `confirm`, cuenta por persona, entrega digital y suscripción. Anexo A provisional |
