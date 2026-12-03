@@ -151,8 +151,8 @@ despliegue en testnet y cada gasto necesitan el OK explícito del usuario. Las h
 - **Hecho cuando:**
   - [x] la tienda, sus productos, imágenes y páginas dicen Countab ([evidencia](evidencia/T209.md))
   - [x] `countab.com` es el dominio principal, con TLS; `tapline.agentpey.com` redirige ahí
-  - [ ] el directorio de Vitrinee dice Countab (`VITRINEE_COMERCIO_NAMES` en Render)
-  - [ ] una compra real en countab.com
+  - [x] el directorio de Vitrinee dice Countab (`VITRINEE_COMERCIO_NAMES` en Render)
+  - [x] una compra real en Countab: el Tap Pass, pagado al escrow y descargado (`ord_mx6z7ln559d3561645`, 3-dic)
 
 ### Semana 1 (11–17 nov) · D1
 

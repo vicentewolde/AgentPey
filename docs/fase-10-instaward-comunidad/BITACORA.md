@@ -33,7 +33,7 @@ Pendiente: que Tellus confirme la fecha por escrito. Antes del sprint y fuera de
 | T191 Tapline en Vitrinee con su escrow | ✅ en el directorio, cobra a su escrow `CASIEUGB…ZF3V`, `agentcommerce` igual, `prod:check` 9/9 ([evidencia](evidencia/T191.md)) |
 | T192 a T194 | ⏳ acotadas el 2-dic (`P-27`): una persona simulada se da de alta patrocinada y compra en Tapline; topes de compradores en 20/50 USDC (PR #138) |
 | T208 AgentPey Names | ✅ en producción: `vicente*agentpey.com` resuelve en LOBSTR y Varial, páginas `agentpey.com/names` (PR #151, #153, #154, [evidencia](evidencia/T208.md)); transferencia de prueba desde Varial en testnet, 5 XLM ([`a387d14c…`](https://stellar.expert/explorer/testnet/tx/a387d14c08f6d62a4ecfb127fcd9cbdcf7e1c05ffc1327c4e1d43e909ce498e7)) |
-| T209 Tapline pasa a ser Countab | 👀 la tienda se ve como Countab en `countab.com` ([evidencia](evidencia/T209.md)); falta el nombre en el directorio de Vitrinee (Render) y la primera compra real |
+| T209 Tapline pasa a ser Countab | ✅ Countab en `countab.com`; primera compra real: el Tap Pass, pagado al escrow y descargado (`ord_mx6z7ln559d3561645`, [evidencia](evidencia/T209.md)) |
 | T196 a T204 (tótem, tarjetas NFC, evento) | ❌ descartadas el 2-dic (`P-27`) |
 | T205, T206 | ⏳ cierre de la fase, sin líder de capítulo: lo aprueba el usuario |
 
@@ -217,5 +217,13 @@ podían comprar ahí siguen pudiendo (`Y-13`).
 `countab.com` apunte a Shopify. En el código, una variable nueva, `VITRINEE_COMERCIO_NAMES`, para que Vitrinee muestre
 el nombre nuevo sin tocar la base de datos de producción.
 
-**Falta.** Poner la variable en Render y hacer la primera compra real en `countab.com`.
+**La primera compra (3-dic).** El usuario le compró el Tap Pass a Countab desde claude.ai con su wallet de Varial:
+1,04 USDC retenidos en el escrow de la tienda, recibo anclado en la red y el PDF descargado, idéntico al original
+(`ord_mx6z7ln559d3561645`). Quedó a la vista que el pedido digital todavía pide una dirección y que, sin indicación,
+Claude intenta comprar por el checkout de Shopify en vez de usar AgentPey.
+
+**Lo que se arregló después (3-dic).** La tienda ahora le dice a quien entra cómo comprar: una barra arriba de todas
+las páginas, "Compra con tu asistente de IA · Cómo comprar →", lleva a una página con los pasos (conectar AgentPey,
+pedir el producto, aprobar el pago). Los ocho productos de festival tienen foto y una descripción más completa. Y un
+producto digital, como el Tap Pass, ya no pide dirección de envío (el cambio de código espera su merge).
 

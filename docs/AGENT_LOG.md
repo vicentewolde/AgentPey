@@ -22,6 +22,31 @@ Por qué: <motivo>
 Pendiente: <qué queda para la próxima sesión>
 ```
 
+## 2026-12-03 (2) — cc/digital-no-address y cc/t209-first-purchase
+
+Agente: Claude Code (sesión AgentPay · Dell)
+
+Qué: los tres hallazgos de la primera compra. (1) countab.com orienta a comprar con un asistente: página
+`/pages/como-comprar`, barra de aviso y menú que llevan a ella, "How it works" al día. (2) Un pedido enteramente digital
+se cotiza y paga sin dirección (PR #160: `destination` opcional en MCP, agente y `ucp-stellar`; Vitrinee no la exige si
+todo es digital). (3) Foto nueva, línea "Ideal para…" y "Envío solo dentro de Chile" en los 8 productos de festival, y su
+vendor pasó de Tapline a Countab.
+Por qué: el usuario pidió "arregla los 3 puntos… Ponle fotos a los productos, descripción, todo".
+Pendiente: mergear #159 y #160 (con OK del usuario) y probar una compra digital sin dirección en producción.
+
+## 2026-12-03 — cc/t209-tap-pass, cc/t209-buyer-vicente y cc/t209-first-purchase
+
+Agente: Claude Code (sesión AgentPay · Dell)
+
+Qué: T209 cerrada. `VITRINEE_COMERCIO_NAMES` y `VITRINEE_COMERCIO_DIGITAL_PRODUCTS` en Render; el gateway ahora pasa los
+productos digitales (PR #157); PDF del Tap Pass en Archivos de Shopify y página `countab.com/pages/tap-pass`; la Varial
+del usuario (`GCP3LL3O…KUHL`) es compradora: rail `CAJF6RNI…QZQC` (índice 4; el 3 quedó gastado por un intento fallido),
+15 USDC (PR #158). Primera compra real: `ord_mx6z7ln559d3561645`, Tap Pass, 1,04 USDC retenidos, PDF descargado.
+Por qué: el usuario quería poder decir que hay una tienda real funcionando antes de postular.
+Pendiente: que un pedido digital no pida dirección; orientar en countab.com a comprar con asistente (hoy el checkout de
+Shopify ofrece PayPal sin configurar); fotos de los 8 productos de festival. Ni Claude Code ni Claude en claude.ai
+pagan (`R-11`): el pago lo hace la persona.
+
 ## 2026-12-02 (noche, 2) — cc/t209-countab
 
 Agente: Claude Code (sesión AgentPay · Dell)
