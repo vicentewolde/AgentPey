@@ -142,3 +142,26 @@ ya tiene en Shopify. (c) **Un enlace de un solo uso:** quien pierde el archivo n
 registra una sola vez. **Riesgo que queda:** la URL donde el comercio guarda el archivo es pública si alguien la conoce; la
 tienda nunca la muestra, pero no la protege. Para la credencial del evento en testnet basta; para un archivo de valor haría
 falta un almacenamiento privado.
+
+### Y-12 · AgentPey Names: los nombres viven en un archivo versionado y las páginas solo muestran lo que responde la federación · `Vigente` (2-dic, a pedido del usuario)
+
+**Contexto.** El usuario pidió que `vicente*agentpey.com` funcione como nombre de pago en cualquier wallet de Stellar, y
+después una página por persona en `agentpey.com/names/<nombre>` ("como la cuenta de cada uno"). El nombre del producto lo
+eligió él: **AgentPey Names**.
+
+**Decisión.**
+1. `agentpey.com` publica `/.well-known/stellar.toml` (SEP-1) y `/federation` (SEP-2), abiertos a cualquier origen.
+2. Los nombres están en `apps/web/names.json`, validado con zod al arrancar: agregar a alguien es un cambio revisado del
+   archivo, sin base de datos ni alta pública todavía.
+3. La federación no depende de la red: el nombre entrega una cuenta y la wallet decide si paga en mainnet o en testnet. La
+   cuenta de Vicente (`GBMK…Y7GN`, su wallet de Stellar Passport) existe en las dos.
+4. Las páginas no firman ni mueven fondos. El QR lleva la cuenta sola (lo lee el escáner de cualquier wallet); el botón
+   ofrece además un pedido de pago SEP-7. La tarjeta comprueba en vivo, desde el navegador de quien la abre, el `stellar.toml`,
+   la federación y la cuenta en Horizon de mainnet.
+5. Las páginas están en inglés y usan `/brand/agentpey.css` (`Y-7`).
+
+**Alternativas descartadas.** (a) **Base de datos y alta abierta:** sin verificación de identidad ni moderación sería abrir
+nombres a cualquiera; queda para cuando se defina. (b) **El QR con el pedido SEP-7:** no todos los escáneres de wallet lo leen;
+la cuenta sola sí. (c) **Otro nombre de producto** (Starred, Asterisco y otros, propuestos el 2-dic): el usuario se quedó con
+AgentPey Names.
+

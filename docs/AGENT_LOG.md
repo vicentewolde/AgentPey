@@ -22,6 +22,20 @@ Por qué: <motivo>
 Pendiente: <qué queda para la próxima sesión>
 ```
 
+## 2026-12-02 (noche) — cc/names-pages, cc/names-ux y cc/t208-agentpey-names
+
+Agente: Claude Code (sesión AgentPay · Dell)
+
+Qué: T208, AgentPey Names. `agentpey.com` publica `stellar.toml` y `/federation` (SEP-1, SEP-2; PR #151) con los nombres de
+`apps/web/names.json`; `vicente*agentpey.com` → `GBMK…Y7GN` resuelve en LOBSTR y Varial. Páginas `agentpey.com/names` y
+`/names/<nombre>` (PR #153) y su rediseño tras la revisión del usuario (PR #154). Además, pruebas rotas arregladas (PR #152:
+fechas de `mandate` vencidas el 1-dic, tope patrocinado nuevo). Todo mergeado con OK del usuario. Decisión `Y-12`.
+Por qué: el usuario pidió el nombre de pago para la postulación de Cuenta global y una página por persona.
+Probado: 5 XLM desde Varial (iPhone del usuario, testnet) a `vicente*agentpey.com`, tx `a387d14c…`, 3-dic 00:37 UTC; y 7 XLM, `4b29f4d1…`, 00:38 UTC.
+Pendiente: T192/T194 en pausa a
+pedido del usuario; la rama `cc/t192-alta-patrocinada` (comprador simulado, `buyer:new` y `buyer:shop`) está solo en local,
+sin push. Al matar el servidor local, no usar `pkill -f "tsx src/server.ts"`: mata también la shell del agente.
+
 ## 2026-12-02 — cc/cuenta-panel y cc/fase10-replan
 
 Agente: Claude Code (sesión AgentPay · Dell)
