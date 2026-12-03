@@ -179,6 +179,8 @@ export const VITRINEE_TARGET: AppTarget = {
     COMERCIO_ESCROWS: "VITRINEE_COMERCIO_ESCROWS",
     // T209: the name each store shows the public, by slug (Tapline is shown as Countab).
     COMERCIO_NAMES: "VITRINEE_COMERCIO_NAMES",
+    // T188/T209: each store's digital products by slug, so the download reaches the store (Countab's Tap Pass).
+    COMERCIO_DIGITAL_PRODUCTS: "VITRINEE_COMERCIO_DIGITAL_PRODUCTS",
     // T172 (VT-49): who may pay each store. The accounts a store refuses and how often one account may buy, by slug.
     COMERCIO_BLOCKED_PAYERS: "VITRINEE_COMERCIO_BLOCKED_PAYERS",
     COMERCIO_PAYER_LIMITS: "VITRINEE_COMERCIO_PAYER_LIMITS",
