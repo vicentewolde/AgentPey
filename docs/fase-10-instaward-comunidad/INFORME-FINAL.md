@@ -48,8 +48,7 @@ con su propio escrow. Las compras, todas por Claude con el conector de AgentPey,
 
 Se descartó el 2-dic (`P-27`), junto con las tarjetas NFC y el evento de entrega: no hay tótem, ni lector, ni vista del
 organizador, ni lectura de Luma o Passport, ni video. Era el entregable más grande del presupuesto (USD 1.600 de 4.000).
-**Qué decirle al capítulo sobre ese monto lo decide el autor** (devolverlo, reasignarlo o proponer un reemplazo); este
-informe no lo da por resuelto.
+No hubo desembolso del Instaward, así que no queda un monto que devolver ni reasignar (el autor, 3-dic).
 
 ## Lo que se hizo además, fuera de lo enviado
 
@@ -69,8 +68,7 @@ informe no lo da por resuelto.
 - La operación (credenciales del MCP que vencen, la clave del árbitro vencida) se cae sin aviso: conviene un chequeo que
   avise antes del vencimiento.
 
-## Para el usuario
+## Cierre
 
-- [ ] Revisión final con el líder del capítulo (semana 4 del plan enviado).
-- [ ] Decidir qué se le dice al capítulo sobre el entregable 3 y su monto.
-- [ ] Si se pide una versión en inglés para el capítulo, sale de este informe.
+- [x] Revisión final con el líder del capítulo: hecha (el autor, 3-dic).
+- [x] Versión en inglés para el capítulo: [FINAL-REPORT.md](FINAL-REPORT.md).

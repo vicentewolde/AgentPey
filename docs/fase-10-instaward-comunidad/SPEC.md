@@ -309,7 +309,7 @@ despliegue en testnet y cada gasto necesitan el OK explícito del usuario. Las h
 #### T206 · Informe final y cierre con el capítulo
 - **Estimación:** 4 h · **Depende de:** T205
 - **Hecho cuando:**
-  - [ ] la revisión final con el líder del capítulo (semana 4), el informe final entregado y ESTADO, ROADMAP y la bitácora cierran la fase · *informe escrito ([INFORME-FINAL.md](INFORME-FINAL.md)) y docs cerrados el 3-dic; la revisión con el capítulo la hace el usuario*
+  - [x] la revisión final con el líder del capítulo (semana 4), el informe final entregado y ESTADO, ROADMAP y la bitácora cierran la fase · *revisión hecha por el usuario; informe en [español](INFORME-FINAL.md) y [inglés](FINAL-REPORT.md), 3-dic*
 
 ## 6. Criterios de aceptación de la fase (la evidencia que se prometió)
 

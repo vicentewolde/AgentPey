@@ -42,7 +42,7 @@ anotar en `ESTADO.md` las fechas de vencimiento de credenciales y claves, con un
 | T208 AgentPey Names | ✅ en producción: `vicente*agentpey.com` resuelve en LOBSTR y Varial, páginas `agentpey.com/names` (PR #151, #153, #154, [evidencia](evidencia/T208.md)); transferencia de prueba desde Varial en testnet, 5 XLM ([`a387d14c…`](https://stellar.expert/explorer/testnet/tx/a387d14c08f6d62a4ecfb127fcd9cbdcf7e1c05ffc1327c4e1d43e909ce498e7)) |
 | T209 Tapline pasa a ser Countab | ✅ Countab en `countab.com`; primera compra real: el Tap Pass, pagado al escrow y descargado (`ord_mx6z7ln559d3561645`, [evidencia](evidencia/T209.md)) |
 | T196 a T204 (tótem, tarjetas NFC, evento) | ❌ descartadas el 2-dic (`P-27`) |
-| T205, T206 | ✅ [verificación](evidencia/T205.md) e [informe final](INFORME-FINAL.md), 3-dic; la revisión con el capítulo la hace el usuario |
+| T205, T206 | ✅ [verificación](evidencia/T205.md) e [informe final](INFORME-FINAL.md), 3-dic; revisión con el capítulo hecha; informe también en [inglés](FINAL-REPORT.md) |
 
 ## Bitácora
 
