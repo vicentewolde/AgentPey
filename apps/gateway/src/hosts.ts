@@ -177,6 +177,8 @@ export const VITRINEE_TARGET: AppTarget = {
     SEED_COMERCIO_SLUG: "VITRINEE_SEED_COMERCIO_SLUG",
     // T160 (X-25): each store's purchase-escrow by slug, the platform's switch for charging into it.
     COMERCIO_ESCROWS: "VITRINEE_COMERCIO_ESCROWS",
+    // T209: the name each store shows the public, by slug (Tapline is shown as Countab).
+    COMERCIO_NAMES: "VITRINEE_COMERCIO_NAMES",
     // T172 (VT-49): who may pay each store. The accounts a store refuses and how often one account may buy, by slug.
     COMERCIO_BLOCKED_PAYERS: "VITRINEE_COMERCIO_BLOCKED_PAYERS",
     COMERCIO_PAYER_LIMITS: "VITRINEE_COMERCIO_PAYER_LIMITS",

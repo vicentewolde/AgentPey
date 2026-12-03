@@ -33,6 +33,7 @@ Pendiente: que Tellus confirme la fecha por escrito. Antes del sprint y fuera de
 | T191 Tapline en Vitrinee con su escrow | ✅ en el directorio, cobra a su escrow `CASIEUGB…ZF3V`, `agentcommerce` igual, `prod:check` 9/9 ([evidencia](evidencia/T191.md)) |
 | T192 a T194 | ⏳ acotadas el 2-dic (`P-27`): una persona simulada se da de alta patrocinada y compra en Tapline; topes de compradores en 20/50 USDC (PR #138) |
 | T208 AgentPey Names | ✅ en producción: `vicente*agentpey.com` resuelve en LOBSTR y Varial, páginas `agentpey.com/names` (PR #151, #153, #154, [evidencia](evidencia/T208.md)); transferencia de prueba desde Varial en testnet, 5 XLM ([`a387d14c…`](https://stellar.expert/explorer/testnet/tx/a387d14c08f6d62a4ecfb127fcd9cbdcf7e1c05ffc1327c4e1d43e909ce498e7)) |
+| T209 Tapline pasa a ser Countab | 👀 la tienda se ve como Countab en `countab.com` ([evidencia](evidencia/T209.md)); falta el nombre en el directorio de Vitrinee (Render) y la primera compra real |
 | T196 a T204 (tótem, tarjetas NFC, evento) | ❌ descartadas el 2-dic (`P-27`) |
 | T205, T206 | ⏳ cierre de la fase, sin líder de capítulo: lo aprueba el usuario |
 
@@ -202,4 +203,19 @@ usuario revisó las páginas en vivo: "se ve bien".
 `vicente*agentpey.com` como destinatario y envió 5 XLM. Llegaron a `GBMK…Y7GN` (saldo 22,99 → 27,99 XLM), transacción
 [`a387d14c…`](https://stellar.expert/explorer/testnet/tx/a387d14c08f6d62a4ecfb127fcd9cbdcf7e1c05ffc1327c4e1d43e909ce498e7)
 y repitió con 7 XLM ([`4b29f4d1…`](https://stellar.expert/explorer/testnet/tx/4b29f4d1e8be0f91616a96568208fac767298fe2285c11422e775e57516aafcb)); los dos llegaron ([evidencia](evidencia/T208.md)). T208 queda cumplida.
+
+## 2026-12-02 · T209, Countab
+
+**Qué quedó funcionando.** La tienda que era Tapline ahora se llama **Countab** y vive en su propio dominio,
+`countab.com`. Quien entra ve una tienda independiente: el nombre, los productos, sus fotos, las páginas y la política de
+privacidad dicen Countab, y las direcciones viejas (`tapline.agentpey.com` y las de cada producto) llevan a las nuevas.
+Por dentro es la misma tienda: cobra al mismo escrow y con la misma cuenta, así que los agentes y compradores que ya
+podían comprar ahí siguen pudiendo (`Y-13`).
+
+**Cómo.** Todo desde el Chrome del usuario, con su autorización: en Shopify, el nombre, los cuatro productos propios
+(con imágenes nuevas), la portada, dos páginas, el pie y la política; en GoDaddy, tres registros DNS para que
+`countab.com` apunte a Shopify. En el código, una variable nueva, `VITRINEE_COMERCIO_NAMES`, para que Vitrinee muestre
+el nombre nuevo sin tocar la base de datos de producción.
+
+**Falta.** Poner la variable en Render y hacer la primera compra real en `countab.com`.
 

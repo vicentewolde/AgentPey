@@ -69,6 +69,26 @@ export interface ComercioStore {
   list(): Promise<Comercio[]>;
 }
 
+/**
+ * The store list as the public sees it (T209): each comercio under the name `COMERCIO_NAMES` gives it, else its own.
+ * Everything else, the slug, the accounts and the keys, is the stored record unchanged.
+ */
+export function withPublicNames(store: ComercioStore, names: ReadonlyMap<string, string>): ComercioStore {
+  if (names.size === 0) return store;
+  const rename = (c: Comercio): Comercio => {
+    const name = names.get(c.slug);
+    return name === undefined ? c : { ...c, name };
+  };
+  return {
+    create: (comercio) => store.create(comercio),
+    getBySlug: async (slug) => {
+      const c = await store.getBySlug(slug);
+      return c === undefined ? undefined : rename(c);
+    },
+    list: async () => (await store.list()).map(rename),
+  };
+}
+
 export interface NewComercio {
   slug: string;
   name: string;

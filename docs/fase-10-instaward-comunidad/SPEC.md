@@ -144,6 +144,16 @@ despliegue en testnet y cada gasto necesitan el OK explícito del usuario. Las h
   - [x] las dos páginas en producción, revisadas por el usuario ([evidencia](evidencia/T208.md))
   - [x] una transferencia de prueba en testnet desde Varial, en el iPhone del usuario, llega a la cuenta del nombre (5 XLM, [`a387d14c…`](https://stellar.expert/explorer/testnet/tx/a387d14c08f6d62a4ecfb127fcd9cbdcf7e1c05ffc1327c4e1d43e909ce498e7), 3-dic)
 
+#### T209 · Tapline pasa a ser Countab, una tienda independiente en countab.com (agregada el 2-dic, a pedido del usuario)
+- **Estimación:** 1 día · **Depende de:** T191
+- **Por qué:** para postular, mostrar una tienda real funcionando que se vea independiente; el usuario tiene `countab.com`
+- **Qué hace:** renombra la tienda de Shopify y todo lo que ve el público, conecta `countab.com` como dominio principal y muestra el nombre nuevo en Vitrinee sin cambiar el identificador `tapline`, el escrow ni las cuentas (`Y-13`)
+- **Hecho cuando:**
+  - [x] la tienda, sus productos, imágenes y páginas dicen Countab ([evidencia](evidencia/T209.md))
+  - [x] `countab.com` es el dominio principal, con TLS; `tapline.agentpey.com` redirige ahí
+  - [ ] el directorio de Vitrinee dice Countab (`VITRINEE_COMERCIO_NAMES` en Render)
+  - [ ] una compra real en countab.com
+
 ### Semana 1 (11–17 nov) · D1
 
 #### T182 · `confirm` en el contrato de escrow
@@ -362,6 +372,7 @@ del organizador.
 |---|---|
 | 2026-11-10 | Fechas corridas: el sprint parte el 11-nov y dura hasta el 10-dic (S1 11–17 nov, S2 18–24, S3 25 nov–2 dic, S4 3–10 dic), según el usuario; el 23-nov era solo la fecha sugerida del formulario |
 | 2026-11-10 | Anexo A reemplazado por el texto exacto enviado: D3 sin asistencia en Stellar (T201 pasa a extra), evidencia de D3 = tótem, lista en vivo y video, semana 4 con video y revisión final con el líder del capítulo, presupuesto de D3 con "3D design and printing", tercer documento de apoyo (`tapline-cl.myshopify.com`). Fecha del 23-nov: sugerida, por confirmar |
+| 2026-12-02 | T209 agregada a pedido del usuario: Tapline pasa a ser Countab, en countab.com (`Y-13`) |
 | 2026-12-02 | T208 agregada a pedido del usuario: AgentPey Names, el dominio como nombre de pago en Stellar y una página por nombre (`Y-12`) |
 | 2026-11-11 | T207 agregada a pedido del usuario: todas las páginas con el diseño de las publicaciones, antes de T182, con la portada rehecha y las 13 páginas de una vez (`Y-7`) |
 | 2026-11-10 | **Aprobado** por el usuario, sin cambios en las tareas; `Y-2`, `Y-3` y `Y-6` quedan como se propusieron; el anexo A sigue provisional |
