@@ -22,6 +22,16 @@ Por qué: <motivo>
 Pendiente: <qué queda para la próxima sesión>
 ```
 
+## 2026-12-04 — cc/t210-cuenta-sync: Fase 11 abierta (`P-29`), T210 y T211
+
+- Qué: `apps/web/src/cuenta-sync.ts` (ingreso SEP-53 → token de 30 días, solo su hash; `GET/PUT /api/cuenta/boveda` con
+  la libreta ya cifrada y revisión con 409), conectado en `server.ts`; panel `public/cuenta/index.html` con conectar
+  wallet, traer, juntar y vincular la extensión. La extensión (0.2.0, en `~/agentes/cuenta-global/extension`) sincroniza y
+  tiene "No bloquear al cerrar Chrome".
+- Por qué: el usuario pidió que la libreta esté en la extensión y en el panel sin que AgentPey pueda leerla.
+- Probado: 8 tests nuevos, `pnpm check` en verde, 15/15 de punta a punta en Chrome ([evidencia](fase-11-cuenta-global/evidencia/T210.md)).
+- Falta: OK del usuario para push y merge; después, que cargue la extensión 0.2.0 y la vincule en producción.
+
 ## 2026-12-03 (4) — cc/fase10-cierre: la Fase 10 cerrada (`P-28`)
 
 - **Qué:** compras de Countab completas por Claude (confirmada `a5deb22d…`, física despachada en Shopify #1004, reembolso por
