@@ -83,6 +83,7 @@ import {
   type PolicyRailPayer,
   readRailUsdcBalance,} from "@agentpey/agent";
 
+import { createPostgresCuentaStore, routeCuenta, type CuentaStore } from "./cuenta-sync.js";
 import { readEnv as readEnvFrom, requireEnv, requireSecretKey } from "./env.js";
 import { createPublicDiscovery, handleDiscoverySearch } from "./discovery-route.js";
 import { AUDIT_REQUEST_PATH, createAuditRequestLimiter, createPostgresAuditRequestStore, handleAuditRequest, type AuditRequestStore } from "./audit-requests.js";
@@ -1350,6 +1351,8 @@ function clientAddress(req: IncomingMessage): string {
   return first !== undefined && first !== "" ? first : (req.socket.remoteAddress ?? "unknown");
 }
 
+let cuentaStorePromise: Promise<CuentaStore> | undefined;
+
 const server = createServer((req, res) => {
   void handle(req, res).catch((error: unknown) => {
     logError("unhandled web request error", error, { method: req.method ?? "unknown", path: req.url ?? "", status: 500 });
@@ -1555,6 +1558,23 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   );
   if (lab !== undefined) {
     sendJson(res, lab.status, lab.body);
+    return;
+  }
+
+  // T210: Cuenta global's encrypted notebook, filed under the wallet that signs in (`cuenta-sync.ts`).
+  const cuenta = await routeCuenta(
+    { method: req.method ?? "GET", pathname, authorization: req.headers.authorization, body: () => readJsonBody(req) },
+    {
+      store: async () => {
+        cuentaStorePromise ??= readEnv().then((env) => createPostgresCuentaStore({ connectionString: requireEnv(env, "DATABASE_URL") }));
+        return cuentaStorePromise;
+      },
+      takeChallenge: async (nonce) => (await getWalletSessionStore(await readEnv())).takeChallenge(nonce),
+      challengeMessage,
+    },
+  );
+  if (cuenta !== undefined) {
+    sendJson(res, cuenta.status, cuenta.body, { "cache-control": "no-store" });
     return;
   }
 

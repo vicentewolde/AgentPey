@@ -1074,3 +1074,14 @@ autor y una persona simulada, no cinco miembros de la comunidad, y no hay grabac
 (`fase-10-instaward-comunidad/INFORME-FINAL.md`, en inglés `FINAL-REPORT.md`) lo dice así. La revisión con el líder del
 capítulo está hecha; no hubo desembolso, así que D3 no deja un monto pendiente. **Alternativa descartada:** mantener la fase abierta hasta el 10-dic buscando compradores de la comunidad.
 
+### P-29 · Fase 11: Cuenta global sincroniza su libreta cifrada en agentpey.com, a nombre de la wallet · `Vigente`
+**Fecha:** 2026-12-04 · **Origen:** el usuario ("haz las dos", sobre la sincronía y que no se bloquee al cerrar Chrome; el 3-dic:
+"que nosotros no tenemos sus claves, no las guardamos")
+
+Entra en alcance la Fase 11 ([spec](fase-11-cuenta-global/SPEC.md)): `apps/web` guarda la libreta de Cuenta global ya cifrada
+en el dispositivo, a nombre de la wallet de Stellar que firma el ingreso (SEP-53, el desafío de siempre), con un token de 30
+días del que solo se guarda el hash. El servidor nunca recibe la frase, la llave ni la libreta en claro, y no hay contraseñas
+en ella. Dos copias editadas a la vez se juntan en el cliente; el servidor solo rechaza una escritura sobre una revisión
+vieja. **Alternativas descartadas:** ingreso con correo y contraseña (sería una clave más que AgentPey guarda); guardar la
+libreta sin cifrar para poder mostrarla desde el servidor; una cuenta de Firebase u otro tercero.
+
