@@ -326,11 +326,16 @@ export function openDb(path: string) {
       }
     },
     /** Rows with every term (cleanTerms) at the start of a word, cheapest first; the total counted up to countCap + 1. */
-    searchPrices(terms: readonly string[], limit: number, countCap: number): { total: number; rows: unknown[] } {
-      if (terms.length === 0) return { total: 0, rows: [] };
-      // Each term at the start of a word: "50ml" must not find "150ml".
-      const where = terms.map(() => "(' ' || text) like ?").join(" and ");
-      const args = terms.map((t) => `% ${t}%`);
+    searchPrices(terms: readonly string[], limit: number, countCap: number, domains?: readonly string[]): { total: number; rows: unknown[] } {
+      if (terms.length === 0 || domains?.length === 0) return { total: 0, rows: [] };
+      // Each term at the start of a word: "50ml" must not find "150ml". With domains, only those stores' rows.
+      const only = (domains ?? []).map((d) => d.toLowerCase().replace(/^www\./, ""));
+      const host = "lower(json_extract(data, '$.domain'))";
+      const where = [
+        ...terms.map(() => "(' ' || text) like ?"),
+        ...(domains === undefined ? [] : [`(case when ${host} like 'www.%' then substr(${host}, 5) else ${host} end) in (${only.map(() => "?").join(", ")})`]),
+      ].join(" and ");
+      const args = [...terms.map((t) => `% ${t}%`), ...only];
       const total = Number(db.prepare(`select count(*) n from (select 1 from precios where ${where} limit ?)`).get(...args, countCap + 1)?.n ?? 0);
       const rows = db.prepare(`select data from precios where ${where} order by price, rowid limit ?`).all(...args, limit).map((r) => JSON.parse(String(r.data)) as unknown);
       return { total, rows };

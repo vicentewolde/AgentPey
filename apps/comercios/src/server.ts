@@ -28,7 +28,8 @@ import { GUIDE_ORIGIN, GUIDE_PATH, GUIDE_RUBROS, guideHtml, guidesIndexHtml, IND
 import { brandHtml, brandsIndexHtml } from "./marcas.js";
 import { countedPath, requestIp, VisitCounter, visitor } from "./visitas.js";
 import { productHtml, productsIndexHtml, productUpdated } from "./productos.js";
-import { LIMITED, MAX_BODY, PUBLIC_MCP_PATH, publicMcpHttp, siteLlmsTxt } from "./ias.js";
+import { APP_MCP_PATH, LIMITED, MAX_BODY, PUBLIC_MCP_PATH, publicMcpHttp, siteLlmsTxt } from "./ias.js";
+import { conditionsPage, CONDITIONS_PATH, newPermiso, permisoPage, transition, withAppUtm } from "./permisos.js";
 import { SEARCH_LIMIT, searchHtml, searchJson, searchTerms, type PriceRow } from "./precios.js";
 import { asDomain, POLICY_LIMIT, policiesJson } from "./politicas-publicas.js";
 import { createLlm } from "./llm.js";
@@ -106,6 +107,29 @@ async function cachedSearch(terms: readonly string[]): Promise<{ total: number; 
   rememberSearch(key, found);
   return found;
 }
+/** The ChatGPT app's search: only stores with a confirmed permission (permisos.ts), re-read every minute so a withdrawal takes effect fast. */
+let authorizedCache: { at: number; domains: string[] } | undefined;
+async function appSearch(terms: readonly string[]): Promise<{ total: number; rows: PriceRow[] }> {
+  if (authorizedCache === undefined || Date.now() - authorizedCache.at > 60_000) authorizedCache = { at: Date.now(), domains: await data.authorizedDomains() };
+  const found = await data.searchPrices(terms, SEARCH_LIMIT, authorizedCache.domains);
+  return { total: found.total, rows: found.rows.map((r) => ({ ...r, url: withAppUtm(r.url) })) };
+}
+
+/** Asks to appear in the ChatGPT app, from a quick diagnosis result: saved as pending until the emailed link is opened. */
+async function askPermiso(ip: string, body: { diagnostico?: unknown; email?: unknown; acepto?: unknown }): Promise<{ status: number; body: unknown }> {
+  if (limited(ip)) return { status: 429, body: { error: "Demasiados intentos seguidos; prueba de nuevo en un rato" } };
+  const email = typeof body.email === "string" ? body.email.trim() : "";
+  if (!EMAIL.test(email)) return { status: 400, body: { error: "Ese correo no es válido" } };
+  if (body.acepto !== "si") return { status: 400, body: { error: "Falta aceptar las condiciones" } };
+  const id = typeof body.diagnostico === "string" && /^[a-f0-9]{16}$/.test(body.diagnostico) ? body.diagnostico : undefined;
+  const diagnosis = id === undefined ? undefined : await data.quick(id);
+  if (diagnosis === undefined) return { status: 400, body: { error: "Primero haz el diagnóstico de tu tienda" } };
+  const existing = (await data.permisos()).find((p) => p.domain === diagnosis.domain && p.email.toLowerCase() === email.toLowerCase() && p.status !== "retirado");
+  if (existing !== undefined) return { status: 200, body: { ok: true } };
+  await data.savePermiso(newPermiso(diagnosis.domain, email, diagnosis.id));
+  return { status: 201, body: { ok: true } };
+}
+
 function rememberSearch(key: string, found: { total: number; rows: PriceRow[] }): void {
   if (searchCache.size >= 500) searchCache.delete(searchCache.keys().next().value!);
   searchCache.set(key, found);
@@ -277,6 +301,14 @@ const server = createServer(async (req, res) => {
       res.writeHead(answer.status, answer.headers);
       return res.end(answer.body);
     }
+    // The ChatGPT app's MCP server: same search, only stores that gave permission (permisos.ts).
+    if (path === APP_MCP_PATH || path === `${APP_MCP_PATH}/`) {
+      const ip = clientIp(req);
+      const body = req.method === "POST" ? await readRaw(req, MAX_BODY) : undefined;
+      const answer = await publicMcpHttp({ app: true, search: async (terms) => (searchLimited(ip) ? LIMITED : appSearch(terms)) }, req.method, body);
+      res.writeHead(answer.status, answer.headers);
+      return res.end(answer.body);
+    }
     // The guides: published at agentpey.com/chile (the gateway routes those paths here, GUIDE_ORIGIN).
     const guidePath = path === GUIDE_PATH || path.startsWith(`${GUIDE_PATH}/`);
     if (read && guidePath && isAgentpeySubdomain(req.headers.host)) {
@@ -354,6 +386,27 @@ const server = createServer(async (req, res) => {
         return { store, products: products(store.id).length, score: readiness(store, products(store.id)).score, appear: answers.length === 0 ? "—" : `${answers.filter((a) => a.mentioned).length}/${answers.length}` };
       }));
       return send(res, 200, "text/html; charset=utf-8", indexPage(rows));
+    }
+    if (read && path === CONDITIONS_PATH) return send(res, 200, "text/html; charset=utf-8", conditionsPage());
+    if (req.method === "POST" && path === "/api/permiso") {
+      const out = await askPermiso(clientIp(req), (await readBody(req, 2_000)) as Record<string, unknown>);
+      return json(res, out.status, out.body);
+    }
+    const pmatch = /^\/permiso\/([a-f0-9]{32})(?:\/(confirmar|retirar))?$/.exec(path);
+    if (pmatch) {
+      const permiso = await data.permiso(pmatch[1]!);
+      if (permiso === undefined) return send(res, 404, "text/plain; charset=utf-8", "Enlace desconocido");
+      const noindex = { "x-robots-tag": "noindex", "cache-control": "no-store" };
+      if (req.method === "GET" && pmatch[2] === undefined) return send(res, 200, "text/html; charset=utf-8", permisoPage(permiso), noindex);
+      if (req.method === "POST" && pmatch[2] !== undefined) {
+        const next = transition(permiso, pmatch[2] as "confirmar" | "retirar");
+        if (next !== undefined) {
+          await data.savePermiso(next);
+          authorizedCache = undefined;
+        }
+        res.writeHead(303, { location: `/permiso/${permiso.token}`, ...noindex });
+        return res.end();
+      }
     }
     if (req.method === "GET" && path === "/diagnostico") return send(res, 200, "text/html; charset=utf-8", quickFormPage(engines.map((e) => e.name)));
     if (req.method === "POST" && path === "/api/diagnostico") {
