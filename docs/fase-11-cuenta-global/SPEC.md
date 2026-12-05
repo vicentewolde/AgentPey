@@ -40,8 +40,27 @@ pueda leerla**: el servidor guarda solo el documento cifrado, a nombre de la wal
 - [x] Opción "No bloquear al cerrar Chrome", apagada por defecto. Encendida, la llave queda también en el almacenamiento
   local de la extensión y se usa al abrir Chrome; "Bloquear" la borra igual. Apagada, no queda guardada.
 
+### T212 · Ver la wallet en el panel
+
+- [x] `GET /api/cuenta/wallet` (con la sesión de Cuenta global): saldos y últimos 15 pagos de la wallet de la sesión, leídos
+  de Horizon testnet. Una cuenta que no existe todavía se dice así.
+- [x] Panel: sección "Mi wallet" con saldos y movimientos, cada uno con su link a stellar.expert.
+
+### T213 · Enviar un pago que firma la propia wallet
+
+- [x] `POST /api/cuenta/pago/preparar`: arma la transacción **sin firmar** desde la wallet de la sesión. Destino G… o nombre
+  `alguien*dominio` (SEP-2); XLM o USDC de testnet; nota opcional. Revisa saldo, que el destino exista (o lo crea con al
+  menos 1 XLM) y que acepte USDC.
+- [x] `POST /api/cuenta/pago/enviar`: reenvía a la red solo un sobre firmado con una sola operación de pago o creación de
+  cuenta, cuya fuente es la wallet de la sesión. Cualquier otra cosa se rechaza.
+- [x] Panel: "Revisar" muestra el resumen en palabras; "Firmar en mi wallet y enviar" pide la firma a Varial (Freighter) o
+  xBull, comprueba que sea la misma wallet de la sesión, y muestra el link del pago. LOBSTR no se usa para firmar
+  (firma para mainnet, `T143`).
+- [x] Tests: `cuenta-wallet.test.ts` (6) y la prueba de punta a punta, ahora 19/19.
+- [ ] En producción: el usuario ve su wallet y envía un pago de prueba en testnet firmado con Varial.
+
 ## 3. Qué queda fuera
 
 - Recuperar la libreta sin la frase: no existe, a propósito.
-- Ver la wallet y firmar con Varial (etapa 3), código abierto, página de seguridad y Chrome Web Store (etapa 4).
+- Código abierto, página de seguridad y Chrome Web Store (etapa 4).
 - Mainnet: la wallet solo firma un mensaje; no hay transacciones.

@@ -78,6 +78,12 @@ function bearer(header: string | undefined): string | undefined {
   return match?.[1];
 }
 
+/** The wallet a live Cuenta global session belongs to, or `undefined` (T212's routes use it too). */
+export async function sessionAddress(store: CuentaStore, authorization: string | undefined): Promise<string | undefined> {
+  const token = bearer(authorization);
+  return token === undefined ? undefined : store.addressFor(hashToken(token));
+}
+
 const refuse = (status: number, code: string, message: string): CuentaResponse => ({ status, body: { ok: false, code, message } });
 
 /** Answers the sync's routes, or `undefined` for any other path. */

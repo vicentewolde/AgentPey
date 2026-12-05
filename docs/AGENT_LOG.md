@@ -22,6 +22,15 @@ Por qué: <motivo>
 Pendiente: <qué queda para la próxima sesión>
 ```
 
+## 2026-12-05 — cc/t212-cuenta-wallet: T212 y T213
+
+- Qué: `apps/web/src/cuenta-wallet.ts`: `GET /api/cuenta/wallet` (saldos y pagos de Horizon testnet), `POST
+  /api/cuenta/pago/preparar` (transacción sin firmar desde la wallet de la sesión, destino G… o nombre SEP-2) y `/enviar`
+  (reenvía solo el sobre firmado de un pago de esa misma wallet). Panel: sección "Mi wallet".
+- Por qué: etapa 3 de Cuenta global, elegida por el usuario el 3-dic ("ver y firmar con Varial").
+- Probado: 6 tests nuevos, `pnpm check` en verde, 19/19 de punta a punta, lectura real de Horizon testnet.
+- Falta: OK del usuario para merge; después, un pago de prueba en testnet firmado con su Varial.
+
 ## 2026-12-04 — cc/t210-cuenta-sync: Fase 11 abierta (`P-29`), T210 y T211
 
 - Qué: `apps/web/src/cuenta-sync.ts` (ingreso SEP-53 → token de 30 días, solo su hash; `GET/PUT /api/cuenta/boveda` con
