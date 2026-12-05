@@ -83,7 +83,8 @@ import {
   type PolicyRailPayer,
   readRailUsdcBalance,} from "@agentpey/agent";
 
-import { createPostgresCuentaStore, routeCuenta, type CuentaStore } from "./cuenta-sync.js";
+import { createPostgresCuentaStore, routeCuenta, sessionAddress, type CuentaStore } from "./cuenta-sync.js";
+import { createHorizonLedger, routeCuentaWallet } from "./cuenta-wallet.js";
 import { readEnv as readEnvFrom, requireEnv, requireSecretKey } from "./env.js";
 import { createPublicDiscovery, handleDiscoverySearch } from "./discovery-route.js";
 import { AUDIT_REQUEST_PATH, createAuditRequestLimiter, createPostgresAuditRequestStore, handleAuditRequest, type AuditRequestStore } from "./audit-requests.js";
@@ -1352,6 +1353,7 @@ function clientAddress(req: IncomingMessage): string {
 }
 
 let cuentaStorePromise: Promise<CuentaStore> | undefined;
+let cuentaLedger: ReturnType<typeof createHorizonLedger> | undefined;
 
 const server = createServer((req, res) => {
   void handle(req, res).catch((error: unknown) => {
@@ -1575,6 +1577,21 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   );
   if (cuenta !== undefined) {
     sendJson(res, cuenta.status, cuenta.body, { "cache-control": "no-store" });
+    return;
+  }
+  // T212: the signed-in wallet's balances and payments, and payments it signs itself (`cuenta-wallet.ts`).
+  const cuentaWallet = await routeCuentaWallet(
+    { method: req.method ?? "GET", pathname, authorization: req.headers.authorization, body: () => readJsonBody(req) },
+    {
+      addressFor: async (authorization) => {
+        cuentaStorePromise ??= readEnv().then((env) => createPostgresCuentaStore({ connectionString: requireEnv(env, "DATABASE_URL") }));
+        return sessionAddress(await cuentaStorePromise, authorization);
+      },
+      ledger: (cuentaLedger ??= createHorizonLedger(TESTNET.horizonUrl)),
+    },
+  );
+  if (cuentaWallet !== undefined) {
+    sendJson(res, cuentaWallet.status, cuentaWallet.body, { "cache-control": "no-store" });
     return;
   }
 
