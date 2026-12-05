@@ -17,6 +17,7 @@ import type { Db } from "./db.js";
 import { GuideSchema, type Guide } from "./guia.js";
 import { BrandPageSchema, summarize, type BrandPage, type BrandSummary } from "./marcas.js";
 import { PublicPolicySchema, type PublicPolicy } from "./politicas-publicas.js";
+import { PermisoSchema, type Permiso } from "./permisos.js";
 import { cleanTerms, COUNT_CAP, PriceRowSchema, type PriceRow } from "./precios.js";
 import { ProductGroupSchema, type ProductGroup } from "./productos.js";
 import { VisitRowSchema, type VisitRow } from "./visitas.js";
@@ -60,8 +61,14 @@ export interface PanelStore {
   /** The brand pages (marcas.ts): the index without the offers, and one page with them. */
   brandSummaries(): Promise<BrandSummary[]>;
   brandPage(slug: string): Promise<BrandPage | undefined>;
-  /** The price search (precios.ts): rows containing every term, cheapest first, and how many there are in all. */
-  searchPrices(terms: readonly string[], limit: number): Promise<{ total: number; rows: PriceRow[] }>;
+  /** The price search (precios.ts): rows containing every term, cheapest first, and how many there are in all; only those domains' rows when given (the ChatGPT app). */
+  searchPrices(terms: readonly string[], limit: number, domains?: readonly string[]): Promise<{ total: number; rows: PriceRow[] }>;
+  /** Stores' permissions to appear in the ChatGPT app (permisos.ts). */
+  savePermiso(p: Permiso): Promise<void>;
+  permiso(token: string): Promise<Permiso | undefined>;
+  permisos(): Promise<Permiso[]>;
+  /** Domains with a confirmed permission, not withdrawn. */
+  authorizedDomains(): Promise<string[]>;
   /** Public store policies (politicas-publicas.ts): the store with that domain, or else the ones whose name or domain has every term. */
   findPolicies(domain: string | undefined, terms: readonly string[], limit: number): Promise<PublicPolicy[]>;
   /** Visits of crawlers and assistants (visitas.ts): added to the day's counts; read back from a day on. */
@@ -74,6 +81,7 @@ export interface PanelStore {
 /** Locally the quick diagnoses live in memory: the SQLite file is the CLI's, and they are only a demo there. */
 export function sqliteStore(db: Db): PanelStore {
   const quick = new Map<string, QuickResult>();
+  const permisos = new Map<string, Permiso>();
   return {
     saveQuick: async (r) => void quick.set(r.id, r),
     quick: async (id) => quick.get(id),
@@ -96,8 +104,12 @@ export function sqliteStore(db: Db): PanelStore {
     productGroups: async () => db.productGroups().map((g) => ProductGroupSchema.parse(g)),
     visits: async (since) => db.visits(since).map((r) => VisitRowSchema.parse(r)),
     findPolicies: async (domain, terms, limit) => db.findPublicPolicies(domain, cleanTerms(terms), limit).map((x) => PublicPolicySchema.parse(x)),
-    searchPrices: async (terms, limit) => {
-      const r = db.searchPrices(cleanTerms(terms), limit, COUNT_CAP);
+    savePermiso: async (p) => void permisos.set(p.token, p),
+    permiso: async (token) => permisos.get(token),
+    permisos: async () => [...permisos.values()],
+    authorizedDomains: async () => authorized([...permisos.values()]),
+    searchPrices: async (terms, limit, domains) => {
+      const r = db.searchPrices(cleanTerms(terms), limit, COUNT_CAP, domains);
       return { total: r.total, rows: r.rows.map((x) => PriceRowSchema.parse(x)) };
     },
   };
@@ -109,6 +121,9 @@ export interface Queryable {
 }
 
 export const SCHEMA = "comercios";
+
+const bare = (d: string) => d.toLowerCase().replace(/^www\./, "");
+const authorized = (ps: readonly Permiso[]) => [...new Set(ps.filter((p) => p.status === "confirmado").map((p) => bare(p.domain)))].sort();
 
 /** Idempotent; run by the setup script as the `comercios` role, so the role owns the tables. */
 export const SCHEMA_SQL: readonly string[] = [
@@ -151,6 +166,9 @@ export const SCHEMA_SQL: readonly string[] = [
   `create table if not exists ${SCHEMA}.visitas (
      day date not null, agent text not null, kind text not null, path text not null, n integer not null,
      primary key (day, agent, path))`,
+  `create table if not exists ${SCHEMA}.permisos (
+     token text primary key, domain text not null, status text not null, data jsonb not null, at timestamptz not null)`,
+  `create index if not exists permisos_domain on ${SCHEMA}.permisos (domain, status)`,
   `create table if not exists ${SCHEMA}.ingest_runs (
      seq bigserial primary key, store_id text not null, at timestamptz not null, method text not null,
      count integer not null, notes jsonb not null)`,
@@ -246,13 +264,36 @@ export function pgStore(q: Queryable): PanelStore {
       const { rows } = await q.query(`select data from ${SCHEMA}.marcas where slug = $1`, [slug]);
       return rows[0] === undefined ? undefined : BrandPageSchema.parse(rows[0].data);
     },
-    async searchPrices(raw, limit) {
+    async savePermiso(p) {
+      await q.query(
+        `insert into ${SCHEMA}.permisos (token, domain, status, data, at) values ($1, $2, $3, $4, $5)
+         on conflict (token) do update set status = excluded.status, data = excluded.data`,
+        [p.token, p.domain, p.status, JSON.stringify(p), p.createdAt],
+      );
+    },
+    async permiso(token) {
+      const { rows } = await q.query(`select data from ${SCHEMA}.permisos where token = $1`, [token]);
+      return rows[0] === undefined ? undefined : PermisoSchema.parse(rows[0].data);
+    },
+    async permisos() {
+      const { rows } = await q.query(`select data from ${SCHEMA}.permisos order by at`);
+      return rows.map((r) => PermisoSchema.parse(r.data));
+    },
+    async authorizedDomains() {
+      const { rows } = await q.query(`select data from ${SCHEMA}.permisos where status = 'confirmado'`);
+      return authorized(rows.map((r) => PermisoSchema.parse(r.data)));
+    },
+    async searchPrices(raw, limit, domains) {
       const terms = cleanTerms(raw);
-      if (terms.length === 0) return { total: 0, rows: [] };
+      if (terms.length === 0 || domains?.length === 0) return { total: 0, rows: [] };
       // Letters and digits only (cleanTerms): LIKE sees no wildcard. Each term at the start of a word.
-      const where = terms.map((_, i) => `(' ' || text) like $${i + 1}`).join(" and ");
-      const args = terms.map((t) => `% ${t}%`);
-      const n = terms.length;
+      // With domains (the ChatGPT app), only stores that gave permission.
+      const where = [
+        ...terms.map((_, i) => `(' ' || text) like $${i + 1}`),
+        ...(domains === undefined ? [] : [`regexp_replace(lower(data->>'domain'), '^www[.]', '') = any($${terms.length + 1})`]),
+      ].join(" and ");
+      const args: unknown[] = [...terms.map((t) => `% ${t}%`), ...(domains === undefined ? [] : [domains.map(bare)])];
+      const n = args.length;
       // The count stops at COUNT_CAP + 1, and the jsonb is read only for the rows shown: a broad word stays cheap.
       const counted = await q.query(`select count(*)::int as n from (select 1 from ${SCHEMA}.precios where ${where} limit $${n + 1}) m`, [...args, COUNT_CAP + 1]);
       const { rows } = await q.query(

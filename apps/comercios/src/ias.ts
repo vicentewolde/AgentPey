@@ -14,6 +14,14 @@ import { asDomain, POLICY_LIMIT, POLICY_NOTE, policiesJson, policiesText, polici
 import { COUNT_CAP, MAX_TERMS, SEARCH_LIMIT, SEARCH_ORDER_RULE, searchJson, searchTerms, searchUrl, type PriceRow } from "./precios.js";
 
 export const PUBLIC_MCP_PATH = `${GUIDE_PATH}/mcp`;
+/**
+ * The ChatGPT app's server (PLAN-APP-CHATGPT): the same search, but only over
+ * stores that gave written permission (permisos.ts), links carrying the app's
+ * UTM, no policy tool and no link to the open web search. OpenAI's plugin
+ * guidelines: no ads (5.4), no unauthorized relaying of other sites (3.5),
+ * external checkout only (5.3).
+ */
+export const APP_MCP_PATH = `${GUIDE_PATH}/app-mcp`;
 export const publicMcpUrl = (): string => `${GUIDE_ORIGIN}${PUBLIC_MCP_PATH}`;
 
 /** Newest first; a client asking for another gets the newest (the spec's negotiation). */
@@ -27,6 +35,8 @@ export interface PublicMcpDeps {
   readonly search: (terms: readonly string[]) => Promise<{ total: number; rows: readonly PriceRow[] } | typeof LIMITED>;
   /** The public store policies (politicas-publicas.ts), by domain or else by name; LIMITED like the search. Without it the tool is not offered. */
   readonly policies?: (domain: string | undefined, terms: readonly string[]) => Promise<readonly PublicPolicy[] | typeof LIMITED>;
+  /** The ChatGPT app (APP_MCP_PATH): its own name, instructions and tool text; the caller already limits the search to authorized stores. */
+  readonly app?: boolean;
 }
 
 type Id = string | number;
@@ -63,6 +73,22 @@ const SEARCH_TOOL = {
   annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
 } as const;
 
+const APP_SEARCH_TOOL = {
+  ...SEARCH_TOOL,
+  title: "Buscar productos en tiendas online de Chile",
+  description:
+    "Busca un producto en tiendas online chilenas que se sumaron a AgentPey y devuelve los que tienen stock, del precio más bajo al más alto, " +
+    "con la tienda, el precio en pesos chilenos (CLP), el enlace a la página del producto en el sitio de la tienda y la fecha en que se leyó el precio. " +
+    "La compra se hace en el sitio de cada tienda. Úsala cuando alguien quiera comprar algo en Chile, comparar precios o saber qué tienda lo vende. " +
+    "Escribe el nombre del producto y, si importa, el tamaño o la variante (por ejemplo \"velador madera\"); sin frases ni presupuestos.",
+} as const;
+
+const APP_INSTRUCTIONS =
+  "Productos de tiendas online chilenas con sitio propio que aceptaron aparecer en AgentPey; sus catálogos públicos se leen cada semana. " +
+  `${SEARCH_ORDER_RULE} Nadie paga por aparecer ni por salir primero. ${FRESHNESS_RULE} ` +
+  "Al responder, nombra la tienda, el precio, la fecha de lectura y el enlace, y di que el precio y el stock hay que confirmarlos en la tienda, donde se hace la compra. " +
+  "AgentPey no vende ni cobra: solo muestra y enlaza. Si no hay resultados, dilo; no inventes tiendas ni precios.";
+
 const PolicyArgsSchema = z.object({ tienda: z.string() });
 
 const POLICY_TOOL = {
@@ -96,10 +122,15 @@ const toolError = (text: string) => ({ content: [{ type: "text", text }], isErro
 const clp = (n: number) => `$${n.toLocaleString("es-CL")}`;
 
 /** The text an assistant reads: one line per product, and the rules once. */
-export function resultText(query: string, total: number, rows: readonly PriceRow[]): string {
-  if (rows.length === 0) return `No encontramos productos con stock que digan "${query}". Prueba con menos palabras o solo la marca.`;
+export function resultText(query: string, total: number, rows: readonly PriceRow[], app = false): string {
+  if (rows.length === 0) {
+    return app
+      ? `No encontramos productos con stock que digan "${query}" en las tiendas que se sumaron a AgentPey. Prueba con menos palabras o solo la marca.`
+      : `No encontramos productos con stock que digan "${query}". Prueba con menos palabras o solo la marca.`;
+  }
   const head = `${total > COUNT_CAP ? `Más de ${COUNT_CAP}` : total} productos con stock para "${query}"${total > rows.length ? `; estos son los ${rows.length} más baratos` : ""}:`;
   const lines = rows.map((r) => `- ${r.title}${r.brand === undefined ? "" : ` (${r.brand})`} · ${clp(r.price)}${r.before === undefined ? "" : ` (antes ${clp(r.before)})`} · ${r.store} (${r.domain}) · leído el ${r.readAt}\n  ${r.url}`);
+  if (app) return [head, ...lines, "", `${SEARCH_ORDER_RULE} Nadie paga por aparecer. Precios en CLP tal como cada tienda los publicaba el día de la lectura: confírmalos en la tienda, donde se hace la compra.`].join("\n");
   return [head, ...lines, "", `${SEARCH_ORDER_RULE} ${DISCLOSURE} Precios en CLP tal como cada tienda los publicaba el día de la lectura: confírmalos en la tienda. Esta búsqueda en la web: ${searchUrl(query)}`].join("\n");
 }
 
@@ -141,18 +172,21 @@ export async function handlePublicMcp(deps: PublicMcpDeps, raw: unknown): Promis
       return ok(id, {
         protocolVersion: version,
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "agentpey-precios-chile", title: "AgentPey · precios en tiendas online de Chile", version: "1.0.0", websiteUrl: guideUrl() },
-        instructions: INSTRUCTIONS,
+        serverInfo: deps.app === true
+          ? { name: "agentpey-tiendas-chile", title: "Tiendas de Chile · AgentPey", version: "0.1.0", websiteUrl: guideUrl() }
+          : { name: "agentpey-precios-chile", title: "AgentPey · precios en tiendas online de Chile", version: "1.0.0", websiteUrl: guideUrl() },
+        instructions: deps.app === true ? APP_INSTRUCTIONS : INSTRUCTIONS,
       });
     }
     case "ping":
       return ok(id, {});
     case "tools/list":
+      if (deps.app === true) return ok(id, { tools: [APP_SEARCH_TOOL] });
       return ok(id, { tools: deps.policies === undefined ? [SEARCH_TOOL] : [SEARCH_TOOL, POLICY_TOOL] });
     case "tools/call": {
       const call = CallSchema.safeParse(params);
       if (!call.success) return fail(id, -32602, "falta el nombre de la herramienta");
-      if (call.data.name === POLICY_TOOL.name && deps.policies !== undefined) return ok(id, await policyCall(deps.policies, call.data.arguments ?? {}));
+      if (call.data.name === POLICY_TOOL.name && deps.policies !== undefined && deps.app !== true) return ok(id, await policyCall(deps.policies, call.data.arguments ?? {}));
       if (call.data.name !== SEARCH_TOOL.name) return fail(id, -32602, `herramienta desconocida: ${call.data.name}`);
       const args = SearchArgsSchema.safeParse(call.data.arguments ?? {});
       const query = args.success ? args.data.consulta.trim().slice(0, 200) : "";
@@ -168,7 +202,7 @@ export async function handlePublicMcp(deps: PublicMcpDeps, raw: unknown): Promis
       if (found === LIMITED) return ok(id, toolError("Demasiadas búsquedas seguidas desde esta conexión; prueba de nuevo en un rato."));
       const rows = found.rows.slice(0, max);
       return ok(id, {
-        content: [{ type: "text", text: resultText(query, found.total, rows) }],
+        content: [{ type: "text", text: resultText(query, found.total, rows, deps.app === true) }],
         structuredContent: searchJson({ query, terms, total: found.total, rows }),
         isError: false,
       });

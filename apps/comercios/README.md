@@ -350,3 +350,23 @@ Tests (no network):
 ```bash
 pnpm --filter @agentpey/comercios test
 ```
+
+## The ChatGPT app (stores that said yes)
+
+`agentpey.com/chile/app-mcp` is a second public, read-only MCP server for the
+planned AgentPey app in ChatGPT. It runs the same price search as
+`/chile/mcp`, but only over stores with a confirmed permission, adds the app's
+UTM to every link, and has no policy tool and no link to the open web search
+(OpenAI's plugin guidelines: no ads, no relaying other sites without
+authorization, checkout on the store's own site).
+
+Permissions (`src/permisos.ts`): the quick diagnosis result asks the owner for
+an email and to accept `/condiciones-app`; the request stays pending until the
+link `/permiso/<token>` is opened and confirmed. The same link withdraws it.
+This service sends no email: `npx tsx scripts/permisos.ts --env <.env.local>`
+lists the permissions and writes a draft email per pending one to
+`data/permisos/`, for a person to send (after checking the ones whose address
+is not on the store's domain).
+
+A store appears only if its catalogue is already in the price search (`base
+guia`); a store that is not in the base yet needs `base ingest` first.

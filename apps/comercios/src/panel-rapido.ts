@@ -3,6 +3,7 @@
  * it runs, and the result, which has its own link so it can be sent by email.
  */
 import { esc, page } from "./panel.js";
+import { optInBlock } from "./permisos.js";
 import type { QuickResult } from "./rapido.js";
 
 const ENGINE: Record<string, string> = { claude: "Claude", chatgpt: "ChatGPT", gemini: "Gemini", perplexity: "Perplexity" };
@@ -108,6 +109,7 @@ ${r.checks.length > 0 ? `<section class="ap-card ap-stack"><h2>¿La IA entiende 
 <p>El diagnóstico completo hace 24 preguntas en ChatGPT, Gemini y Claude, revisa tus fichas una por una con IA y te dice qué corregir para que te recomienden. Después medimos las visitas y ventas que te llegan desde la IA.</p>
 <p><a class="ap-btn" href="mailto:${CONTACT}?subject=${subject}&body=${mailBody}">Quiero el diagnóstico completo</a></p>
 <p class="ap-small ap-muted">Las respuestas de las IAs cambian de una vez a otra: esto es una muestra con fecha, no un ranking ni una promesa. <a href="/diagnostico">Hacer otro diagnóstico</a></p>
-</section>`;
+</section>
+${optInBlock(r.id, r.domain)}`;
   return page(`¿La IA recomienda ${r.name}? · AgentPey`, body);
 }

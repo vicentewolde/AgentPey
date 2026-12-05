@@ -49,3 +49,9 @@ Cada pregunta al vendedor es una llamada paga. Con 30 por hora por IP el gasto e
 **Marcas (20-nov):** `agentpey.com/chile/marcas` y `agentpey.com/chile/marcas/<marca>`, una página por marca que venden dos o más tiendas, con los productos más baratos con stock de cada tienda. Salen del mismo `base guia` y suben con el mismo `--guias` (tabla `comercios.marcas`). Después de publicar: `npx tsx src/cli.ts base indexnow` avisa a Bing y a los demás buscadores de IndexNow; la clave es pública y se sirve en `agentpey.com/chile/<clave>.txt`.
 
 El servidor crea la tabla `guias` solo al partir. Sin guías importadas, `/chile` muestra una lista vacía y `/chile/<rubro>` responde 404.
+
+## App de ChatGPT y permisos de tiendas (5-dic, sin desplegar)
+- `agentpey.com/chile/app-mcp`: el MCP de la app. Ya entra por `isGuidePath` del gateway (es un slug), sin tocar el gateway. Solo busca en tiendas con permiso confirmado.
+- `panel.agentpey.com/condiciones-app`, `/api/permiso` y `/permiso/<token>`: el pedido desde el resultado del diagnóstico, la confirmación y el retiro.
+- La tabla `comercios.permisos` la crea el servidor al partir (`migrate`).
+- Los correos de confirmación no salen solos: `npx tsx scripts/permisos.ts --env ~/agentes/AgentPay/.env.local` deja los borradores en `data/permisos/` y una persona los envía.
