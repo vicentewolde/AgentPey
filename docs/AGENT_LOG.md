@@ -9924,3 +9924,10 @@ Pendiente: la primera corrida, sin tope hasta agotar la ventana de 5 h, cuando V
 - Dry run over the local base (read-only, 12-dic): marketplaces dominate every rubro (falabella.com, mercadolibre.cl, paris.cl, ripley.cl); knasta.cl and solotodo.cl as comparators; reclamos.cl as the review site; latercera.com, df.cl, meganoticias.cl, biobiochile.cl as media.
 - Seen along the way, not fixed: duplicate rubro spellings in the base ("Alimentos y Bebidas" / "Alimentos y bebidas", "Salud y Belleza" / "Salud y belleza"…); the lowercase ones have no answers.
 - Tests 237/237; `tsc` only the `base-cli.ts` errors that predate this. Push and merge need Vicente's OK.
+
+## 2026-12-12 — cc/memoria-hijos
+
+- The Render emails of 9 and 12-dic ("exceeded its memory limit"), checked in the dashboard: the service has 2 GB (not the Starter of render.yaml). It idles at about 45%. Since 7-dic it climbs for about 2.5 days to 100%, and Render kills and restarts it (9-dic 22:18, 12-dic 15:32 Chile). There were no deploys between 5 and 12-dic, so something builds up with use. Render only shows the total.
+- `apps/gateway/src/memoria.ts`: every 15 minutes (`GATEWAY_MEMORY_LOG_MS`, 0 turns it off) the gateway logs the resident memory of each child's process tree, read from /proc. Read-only.
+- Next: after a day of logs, find the app that grows and fix the leak there. Vicente's priority: no extra spend, so no plan upgrade.
+- Tests: gateway 47/47 and tsc clean. Tried on the Dell against the real /proc.

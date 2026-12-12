@@ -37,6 +37,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { APP_TARGETS, buildHostMap, missingEnv, resolveTarget, type AppName } from "./hosts.js";
+import { memoryLine, readProcs } from "./memoria.js";
 import { proxyRequest } from "./proxy.js";
 import { spawnApp, waitForLateApp, waitForPort } from "./supervisor.js";
 
@@ -115,6 +116,14 @@ function shutdown(signal: string): void {
   for (const { child } of spawned) child.kill();
   server?.close();
   process.exit();
+}
+// Memory per app every 15 minutes (memoria.ts): Render only shows the whole service's total.
+const MEMORY_LOG_MS = Number(process.env.GATEWAY_MEMORY_LOG_MS ?? 15 * 60_000);
+if (MEMORY_LOG_MS > 0) {
+  setInterval(() => {
+    const line = memoryLine(process.pid, spawned.filter(({ target }) => !exited.has(target.name)).map(({ target, child }) => ({ name: target.name, pid: child.pid })), readProcs());
+    if (line !== undefined) process.stdout.write(`gateway: ${line}\n`);
+  }, MEMORY_LOG_MS).unref();
 }
 process.on("SIGTERM", () => shutdown("SIGTERM"));
 process.on("SIGINT", () => shutdown("SIGINT"));
