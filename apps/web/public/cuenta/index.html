@@ -349,7 +349,7 @@ function cleanBuzon(b){if(!b||typeof b!=="object"||!b.priv||!b.pub)return null;r
 /* Un número de tarjeta, cuenta o línea de crédito en una glosa queda solo con sus últimos 4 dígitos. */
 function maskNums(t){return String(t||"").replace(/\d(?:[ -]?\d){7,}/g,function(m){var d=m.replace(/\D/g,"");return "••••"+d.slice(-4)})}
 function cleanCargo(c){c=c||{};var m=Number(c.monto);return {id:str(c.id,64),fecha:dateStr(c.fecha),glosa:maskNums(str(c.glosa,160)).slice(0,120),monto:isFinite(m)?m:0,moneda:c.moneda==="USD"?"USD":"CLP",cuenta:str(c.cuenta,40)}}
-function joinCargos(x,y){var seen={},out=[];x.concat(y).forEach(function(c){if(c.id&&c.fecha&&!seen[c.id]){seen[c.id]=1;out.push(c)}});return out.sort(function(a,b){return a.fecha<b.fecha?1:-1}).slice(0,3000)}
+function joinCargos(x,y){var seen={},out=[];x.concat(y).forEach(function(c){var k=[c.fecha,c.glosa,c.monto,c.moneda,c.cuenta].join("|");if(c.id&&c.fecha&&!seen[c.id]&&!seen[k]){seen[c.id]=1;seen[k]=1;out.push(c)}});return out.sort(function(a,b){return a.fecha<b.fecha?1:-1}).slice(0,3000)}
 function cleanState(x){x=x&&typeof x==="object"?x:{};return {v:1,buzon:cleanBuzon(x.buzon),cargos:joinCargos(Array.isArray(x.cargos)?x.cargos.map(cleanCargo):[],[]),cuentas:Array.isArray(x.cuentas)?x.cuentas.map(clean):[],medios:Array.isArray(x.medios)?x.medios.map(cleanMedio):[],perfil:cleanPerfil(x.perfil),
   borradas:(Array.isArray(x.borradas)?x.borradas:[]).filter(function(t){return t&&t.id}).map(function(t){return {id:str(t.id,40),at:isoStr(t.at)}})}}
 function merge(a,b){
