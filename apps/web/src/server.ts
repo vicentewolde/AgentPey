@@ -83,6 +83,7 @@ import {
   type PolicyRailPayer,
   readRailUsdcBalance,} from "@agentpey/agent";
 
+import { createPostgresBuzonStore, routeBuzon, type BuzonStore } from "./cuenta-buzon.js";
 import { createPostgresCuentaStore, routeCuenta, sessionAddress, type CuentaStore } from "./cuenta-sync.js";
 import { createHorizonLedger, routeCuentaWallet } from "./cuenta-wallet.js";
 import { readEnv as readEnvFrom, requireEnv, requireSecretKey } from "./env.js";
@@ -1353,6 +1354,7 @@ function clientAddress(req: IncomingMessage): string {
 }
 
 let cuentaStorePromise: Promise<CuentaStore> | undefined;
+let buzonStorePromise: Promise<BuzonStore> | undefined;
 let cuentaLedger: ReturnType<typeof createHorizonLedger> | undefined;
 
 const server = createServer((req, res) => {
@@ -1592,6 +1594,24 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   );
   if (cuentaWallet !== undefined) {
     sendJson(res, cuentaWallet.status, cuentaWallet.body, { "cache-control": "no-store" });
+    return;
+  }
+  // Cuenta global's mailbox: encrypted deliveries from the person's own finance agent (`cuenta-buzon.ts`).
+  const buzon = await routeBuzon(
+    { method: req.method ?? "GET", pathname, authorization: req.headers.authorization, body: () => readJsonBody(req) },
+    {
+      store: async () => {
+        buzonStorePromise ??= readEnv().then((env) => createPostgresBuzonStore({ connectionString: requireEnv(env, "DATABASE_URL") }));
+        return buzonStorePromise;
+      },
+      addressFor: async (authorization) => {
+        cuentaStorePromise ??= readEnv().then((env) => createPostgresCuentaStore({ connectionString: requireEnv(env, "DATABASE_URL") }));
+        return sessionAddress(await cuentaStorePromise, authorization);
+      },
+    },
+  );
+  if (buzon !== undefined) {
+    sendJson(res, buzon.status, buzon.body, { "cache-control": "no-store" });
     return;
   }
 

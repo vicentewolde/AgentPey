@@ -180,6 +180,20 @@ a{color:var(--accent)}
           <button id="extLink" hidden>Vincular la extensión</button>
           <button id="syncOff" hidden>Desconectar</button>
         </div>
+        <details id="bzBox" hidden><summary>Buzón del agente de finanzas</summary>
+          <div style="display:flex;flex-direction:column;gap:10px;margin-top:12px">
+            <p class="muted">Tu agente de finanzas puede dejarte aquí, cifrados, los movimientos nuevos, las deudas de tus tarjetas y los saldos que llegan a tu correo. Los cifra con una llave pública cuya llave privada vive solo dentro de tu libreta: ni el agente ni agentpey.com pueden leer tu libreta ni lo que te deja.</p>
+            <p class="muted" id="bzState"></p>
+            <div class="row"><button class="primary" id="bzOn">Activar buzón</button><button id="bzCheck" hidden>Revisar buzón ahora</button></div>
+            <div id="bzAgents" hidden style="display:flex;flex-direction:column;gap:8px">
+              <label>Tu wallet (dásela a tu agente)<input id="bzWallet" readonly></label>
+              <label>Llave pública del agente (la imprime su script al iniciarse)<input id="bzAgentKey" maxlength="60" autocapitalize="off" spellcheck="false" placeholder="44 caracteres que terminan en ="></label>
+              <div class="row"><button id="bzAddAgent">Autorizar agente</button></div>
+              <div class="list" id="bzAgentList"></div>
+            </div>
+            <p class="err" id="bzErr" hidden></p>
+          </div>
+        </details>
       </div>
     </div>
   </section>
@@ -315,7 +329,10 @@ function cleanMedio(m){m=m||{};var clase=["tarjeta","cuenta","wallet"].indexOf(m
     diaFacturacion:dayN(m.diaFacturacion),diaPago:dayN(m.diaPago),fechaDato:dateStr(m.fechaDato),
     red:["stellar","evm","btc",""].indexOf(m.red)>=0?m.red:"",direccion:str(m.direccion,120).trim(),
     estado:m.estado==="cerrada"?"cerrada":"activa",notas:str(m.notas,300),mod:isoStr(m.mod)}}
-function cleanState(x){x=x&&typeof x==="object"?x:{};return {v:1,cuentas:Array.isArray(x.cuentas)?x.cuentas.map(clean):[],medios:Array.isArray(x.medios)?x.medios.map(cleanMedio):[],perfil:cleanPerfil(x.perfil),
+function cleanBuzon(b){if(!b||typeof b!=="object"||!b.priv||!b.pub)return null;return {priv:b.priv,pub:b.pub,agentes:(Array.isArray(b.agentes)?b.agentes:[]).map(function(x){return str(x,60)}).slice(0,5),mod:isoStr(b.mod)}}
+function cleanCargo(c){c=c||{};var m=Number(c.monto);return {id:str(c.id,64),fecha:dateStr(c.fecha),glosa:str(c.glosa,120),monto:isFinite(m)?m:0,moneda:c.moneda==="USD"?"USD":"CLP",cuenta:str(c.cuenta,40)}}
+function joinCargos(x,y){var seen={},out=[];x.concat(y).forEach(function(c){if(c.id&&c.fecha&&!seen[c.id]){seen[c.id]=1;out.push(c)}});return out.sort(function(a,b){return a.fecha<b.fecha?1:-1}).slice(0,3000)}
+function cleanState(x){x=x&&typeof x==="object"?x:{};return {v:1,buzon:cleanBuzon(x.buzon),cargos:joinCargos(Array.isArray(x.cargos)?x.cargos.map(cleanCargo):[],[]),cuentas:Array.isArray(x.cuentas)?x.cuentas.map(clean):[],medios:Array.isArray(x.medios)?x.medios.map(cleanMedio):[],perfil:cleanPerfil(x.perfil),
   borradas:(Array.isArray(x.borradas)?x.borradas:[]).filter(function(t){return t&&t.id}).map(function(t){return {id:str(t.id,40),at:isoStr(t.at)}})}}
 function merge(a,b){
   a=cleanState(a);b=cleanState(b);var tombs={};
@@ -326,7 +343,8 @@ function merge(a,b){
   var cuentas=join(a.cuentas,b.cuentas),medios=join(a.medios,b.medios);
   var borradas=Object.keys(tombs).map(function(id){return {id:id,at:tombs[id]}}).sort(function(x,y){return x.at<y.at?1:-1}).slice(0,1000);
   var perfil=b.perfil.mod>a.perfil.mod||(!a.perfil.correo&&b.perfil.correo)?b.perfil:a.perfil;
-  return {v:1,cuentas:cuentas,medios:medios,perfil:perfil,borradas:borradas};
+  var buzon=!a.buzon?b.buzon:!b.buzon?a.buzon:(b.buzon.mod>a.buzon.mod?b.buzon:a.buzon);
+  return {v:1,cuentas:cuentas,medios:medios,perfil:perfil,borradas:borradas,buzon:buzon,cargos:joinCargos(a.cargos,b.cargos)};
 }
 function host(u){
   u=str(u,300).trim(); if(!u||/^androidapp:|^iosapp:/.test(u))return "";
@@ -445,14 +463,15 @@ async function cloudSyncOnce(){
       var m=merge(state,rs);changedRemote=JSON.stringify(m)!==JSON.stringify(rs);
       if(JSON.stringify(m)!==JSON.stringify(cleanState(state))){state=m;quietSync=true;await persist();quietSync=false;render()}
     }
-    if(!changedRemote){c.at=nowIso();setCloud(c);syncView();return}
+    if(!changedRemote){c.at=nowIso();setCloud(c);syncView();bzCheck(true);return}
     var put=await apiCall("PUT","/api/cuenta/boveda",c.token,{doc:await localDoc(),rev:rev});
-    if(put.status===200){c.at=nowIso();setCloud(c);syncView();return}
+    if(put.status===200){c.at=nowIso();setCloud(c);syncView();bzCheck(true);return}
     if(put.status!==409){syncView("No se pudo subir ("+put.status+").");return}
   }
 }
 function syncView(error,needJoin){
   if(!canCloud()){$("syncPanel").hidden=true;return}
+  try{bzView()}catch(e){}
   var c=cloud();$("syncPanel").hidden=false;
   $("syncConnect").hidden=!!c;$("syncNowBtn").hidden=!c||!!needJoin;$("syncOff").hidden=!c;$("extLink").hidden=!c||!hasExt;
   $("joinWrap").hidden=!needJoin;$("joinGo").hidden=!needJoin;
@@ -693,6 +712,8 @@ function render(){
     if(m.estado!=="activa"||m.clase!=="tarjeta"||!m.diaPago||!m.deuda)return;var d=daysTo(m.diaPago);
     if(d!==null&&d<=5){var b4=el("button","alert soft","Pago de "+medName(m)+(d===0?" hoy":" en "+d+(d===1?" día":" días"))+": deuda anotada "+m.moneda+" "+fmt(m.deuda,m.moneda));b4.addEventListener("click",function(){openMedio(m.id)});al.appendChild(b4)}
   });
+  if(bzNuevos.length){var b5=el("button","alert soft",bzNuevos.length+(bzNuevos.length===1?" cobro nuevo":" cobros nuevos")+" en los movimientos que llegaron: revisar");
+    b5.addEventListener("click",function(){$("app").hidden=true;$("cobros").hidden=false;found=bzNuevos.slice();$("cobMsg").textContent="Estos cobros llegaron por el buzón y no están en tu libreta. Marca los que quieres anotar.";cobrosView()});al.appendChild(b5)}
   renderMedios();
   var ch=$("chips");ch.textContent="";
   FILTERS.forEach(function(f){var b=el("button","chip",f[1]);b.setAttribute("aria-pressed",String(filter===f[0]));b.addEventListener("click",function(){setFilter(f[0])});ch.appendChild(b)});
@@ -1010,7 +1031,7 @@ $("cobApply").addEventListener("click",function(){
     else{state.cuentas.push(clean(Object.assign({nombre:c.nombre,dominio:c.dominio,origen:"cartola"},data)));nuevas++}
     n++;
   });
-  if(n)persist();found=[];$("cobText").value="";cobrosView();
+  if(n)persist();found=[];$("cobText").value="";cobrosView();bzCobros();
   $("cobMsg").textContent=n?"Anoté "+n+" cobros ("+nuevas+" como cuentas nuevas). Los movimientos no se guardaron.":"No marcaste ningún cobro.";
   render();
 });
@@ -1026,7 +1047,107 @@ function breachOf(a){
   return {fecha:b[0],claves:!!b[1],nombre:b[2]||s};
 }
 
-window.__cg={cleanMedio:cleanMedio,daysTo:daysTo,parseImport:parseImport,clean:clean,monthly:monthly,merge:merge,parseMovs:parseMovs,detectCobros:detectCobros,normGlosa:normGlosa,breachOf:breachOf};
+/* ---------- buzón del agente de finanzas ---------- */
+var BZ_SALT=enc.encode("cuenta-global-buzon-v1");
+function bzErr(t){$("bzErr").textContent=t||"";$("bzErr").hidden=!t}
+function hashId(t){var h1=0x811c9dc5,h2=0x01000193^0x5bd1e995;for(var i=0;i<t.length;i++){var c=t.charCodeAt(i);h1=Math.imul(h1^c,16777619)>>>0;h2=Math.imul(h2^c,2246822507)>>>0}return ("0000000"+h1.toString(16)).slice(-8)+("0000000"+h2.toString(16)).slice(-8)}
+function pubOf(jwk){return {kty:"EC",crv:"P-256",x:jwk.x,y:jwk.y}}
+function bzView(){
+  var c=cloud(),b=state&&state.buzon;$("bzBox").hidden=!c||!key;if(!c||!key)return;
+  $("bzOn").hidden=!!b;$("bzCheck").hidden=!b;$("bzAgents").hidden=!b;$("bzWallet").value=c.address;
+  $("bzState").textContent=b?(b.agentes.length?"Activo, con "+b.agentes.length+(b.agentes.length===1?" agente autorizado.":" agentes autorizados."):"Activo. Falta autorizar a tu agente: pega su llave pública abajo."):"Apagado.";
+  if(b&&bzLast)$("bzState").textContent+=" Última revisión: "+bzLast+".";
+  if(extVersion&&verLt(extVersion,"0.3.1")){$("bzOn").hidden=true;$("bzState").textContent="Actualiza la extensión de Chrome a la 0.3.1 antes de usar el buzón: la versión que tienes no guarda su llave al sincronizar."}
+  var l=$("bzAgentList");l.textContent="";
+  (b?b.agentes:[]).forEach(function(a){var r=el("div","row");r.appendChild(el("span","pill",a.slice(0,10)+"…"+a.slice(-6)));
+    var x=el("button",null,"Quitar");x.addEventListener("click",function(){b.agentes=b.agentes.filter(function(y){return y!==a});b.mod=nowIso();bzSaveConfig()});r.appendChild(x);l.appendChild(r)});
+}
+async function bzSaveConfig(){
+  var c=cloud(),b=state.buzon;if(!c||!b)return;bzErr("");
+  var r=await apiCall("PUT","/api/cuenta/buzon/config",c.token,{pub:b.pub,agentes:b.agentes});
+  if(r.status!==200){bzErr("agentpey.com no guardó el buzón ("+r.status+"). "+(r.body&&r.body.message||""));return}
+  await persist();bzView();
+}
+$("bzOn").addEventListener("click",async function(){
+  this.disabled=true;bzErr("");
+  try{var kp=await crypto.subtle.generateKey({name:"ECDH",namedCurve:"P-256"},true,["deriveBits"]);
+    state.buzon={priv:await crypto.subtle.exportKey("jwk",kp.privateKey),pub:pubOf(await crypto.subtle.exportKey("jwk",kp.publicKey)),agentes:[],mod:nowIso()};
+    await bzSaveConfig();}catch(e){bzErr("No se pudo crear la llave del buzón.")}finally{this.disabled=false}
+});
+$("bzAddAgent").addEventListener("click",function(){
+  var k=$("bzAgentKey").value.trim();
+  if(!/^[A-Za-z0-9+/]{43}=$/.test(k)){bzErr("Esa no parece la llave pública del agente: son 44 caracteres que terminan en =.");return}
+  if(state.buzon.agentes.indexOf(k)<0){if(state.buzon.agentes.length>=5){bzErr("Máximo 5 agentes.");return}state.buzon.agentes.push(k);state.buzon.mod=nowIso()}
+  $("bzAgentKey").value="";bzSaveConfig();
+});
+async function bzVerify(agente,payload,firma){
+  try{var k=await crypto.subtle.importKey("raw",unb64(agente),{name:"Ed25519"},false,["verify"]);return await crypto.subtle.verify({name:"Ed25519"},k,unb64(firma),enc.encode(payload))}
+  catch(e){return null} /* navegador sin Ed25519: queda la verificación del servidor */
+}
+async function bzOpen(p,wallet){
+  var priv=await crypto.subtle.importKey("jwk",state.buzon.priv,{name:"ECDH",namedCurve:"P-256"},false,["deriveBits"]);
+  var epk=await crypto.subtle.importKey("jwk",p.epk,{name:"ECDH",namedCurve:"P-256"},false,[]);
+  var bits=await crypto.subtle.deriveBits({name:"ECDH",public:epk},priv,256);
+  var hk=await crypto.subtle.importKey("raw",bits,"HKDF",false,["deriveKey"]);
+  var aes=await crypto.subtle.deriveKey({name:"HKDF",hash:"SHA-256",salt:BZ_SALT,info:enc.encode(wallet)},hk,{name:"AES-GCM",length:256},false,["decrypt"]);
+  return JSON.parse(dec.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(p.iv)},aes,unb64(p.ct))));
+}
+function findMedio(clase,x){var ms=state.medios||[],u=str(x.ultimos4,30).replace(/\D/g,"").slice(-4),i=str(x.institucion,40).toLowerCase();
+  return ms.filter(function(m){return m.clase===clase&&u&&m.ultimos4===u})[0]||ms.filter(function(m){return m.clase===clase&&!u&&i&&m.institucion.toLowerCase()===i&&(!x.nombre||m.nombre.toLowerCase()===str(x.nombre,60).toLowerCase())})[0]||null}
+function dayOf(d){d=dateStr(d);return d?Number(d.slice(8)):null}
+function bzApply(x){
+  if(!x||typeof x!=="object")return 0;
+  if(x.tipo==="movimientos"&&Array.isArray(x.cargos)){
+    var nuevos=x.cargos.map(function(c){c=cleanCargo(c);c.monto=Math.abs(c.monto);c.id=hashId([c.fecha,c.glosa,c.monto,c.moneda,c.cuenta].join("|"));return c}).filter(function(c){return c.fecha&&c.monto});
+    var antes=(state.cargos||[]).length;state.cargos=joinCargos(state.cargos||[],nuevos);return state.cargos.length-antes;
+  }
+  if(x.tipo==="tarjeta"||x.tipo==="saldo"){
+    var clase=x.tipo==="tarjeta"?"tarjeta":"cuenta",m=findMedio(clase,x),base=m||{clase:clase,institucion:x.institucion,nombre:x.nombre||"",ultimos4:x.ultimos4,tipo:x.tipo==="tarjeta"?"crédito":""};
+    var upd={fechaDato:dateStr(x.fechaDato)||CGtoday(),mod:nowIso()};
+    if(x.tipo==="tarjeta"){if(x.deuda!=null)upd.deuda=x.deuda;if(x.cupo!=null)upd.cupo=x.cupo;if(dayOf(x.fechaPago))upd.diaPago=dayOf(x.fechaPago);if(dayOf(x.fechaFacturacion))upd.diaFacturacion=dayOf(x.fechaFacturacion)}
+    else{if(x.saldo!=null)upd.saldo=x.saldo;if(x.moneda)upd.moneda=x.moneda}
+    var nm=cleanMedio(Object.assign({},base,upd));if(!Array.isArray(state.medios))state.medios=[];
+    if(m)state.medios=state.medios.map(function(y){return y.id===m.id?nm:y});else state.medios.push(nm);return 1;
+  }
+  return 0;
+}
+function CGtoday(){return new Date().toISOString().slice(0,10)}
+/* Con los cargos acumulados: actualiza los cobros ya anotados y cuenta los nuevos por revisar. */
+var bzNuevos=[];
+function bzCobros(){
+  bzNuevos=[];var cs=state.cargos||[];if(!cs.length)return 0;var t=nowIso(),upd=0;
+  detectCobros(cs.map(function(c){return {fecha:c.fecha,glosa:c.glosa,monto:c.monto,moneda:c.moneda,cuenta:c.cuenta}})).forEach(function(c){
+    var a=findAccount(c);
+    if(a&&a.tarjeta==="si"&&a.estado==="activa"){
+      if(c.ultimoCobro>(a.ultimoCobro||"")){var d={monto:c.monto,moneda:c.moneda,ultimoCobro:c.ultimoCobro,mod:t};if(c.ciclo)d.ciclo=c.ciclo;
+        state.cuentas=state.cuentas.map(function(x){return x.id===a.id?clean(Object.assign({},x,d)):x});upd++}
+    }else if(!a)bzNuevos.push(c);
+  });
+  return upd;
+}
+var bzBusy=false,bzLast="";
+async function bzCheck(silent){
+  var c=cloud(),b=state&&state.buzon;if(!c||!b||!key||bzBusy)return;bzBusy=true;
+  try{
+    var r=await apiCall("GET","/api/cuenta/buzon",c.token);if(r.status!==200){if(!silent)bzErr("No pude leer el buzón ("+r.status+").");return}
+    var ids=[],n=0,malas=0;
+    for(var i=0;i<r.body.entregas.length;i++){var it=r.body.entregas[i];
+      try{
+        if(b.agentes.indexOf(it.agente)<0){malas++;continue}
+        if((await bzVerify(it.agente,it.payload,it.firma))===false){malas++;continue}
+        var p=JSON.parse(it.payload);if(p.wallet!==c.address){malas++;continue}
+        var x=await bzOpen(p,c.address);(Array.isArray(x)?x:[x]).forEach(function(y){n+=bzApply(y)});ids.push(it.id);
+      }catch(e){malas++}
+    }
+    var upd=bzCobros();
+    if(ids.length){await persist();render();await apiCall("DELETE","/api/cuenta/buzon",c.token,{ids:ids})}
+    if(ids.length||!silent){bzLast=(ids.length?ids.length+(ids.length===1?" entrega abierta":" entregas abiertas")+(upd?", "+upd+" cobros al día":""):"buzón vacío")+" a las "+new Date().toLocaleTimeString("es-CL",{hour:"2-digit",minute:"2-digit"});setSync("Buzón: "+bzLast);bzView()}
+    if(malas)bzErr(malas+" entregas no se pudieron abrir o no venían de tu agente; quedan en el buzón.");
+  }finally{bzBusy=false}
+}
+$("bzCheck").addEventListener("click",function(){bzCheck(false)});
+
+window.__cg={hashId:hashId,bzApply:bzApply,bzCobros:bzCobros,cleanMedio:cleanMedio,daysTo:daysTo,parseImport:parseImport,clean:clean,monthly:monthly,merge:merge,parseMovs:parseMovs,detectCobros:detectCobros,normGlosa:normGlosa,breachOf:breachOf};
 boot();
 })();
 </script>
