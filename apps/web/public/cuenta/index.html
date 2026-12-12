@@ -349,7 +349,9 @@ function cleanBuzon(b){if(!b||typeof b!=="object"||!b.priv||!b.pub)return null;r
 /* Un número de tarjeta, cuenta o línea de crédito en una glosa queda solo con sus últimos 4 dígitos. */
 function maskNums(t){return String(t||"").replace(/\d(?:[ -]?\d){7,}/g,function(m){var d=m.replace(/\D/g,"");return "••••"+d.slice(-4)})}
 function cleanCargo(c){c=c||{};var m=Number(c.monto);return {id:str(c.id,64),fecha:dateStr(c.fecha),glosa:maskNums(str(c.glosa,160)).slice(0,120),monto:isFinite(m)?m:0,moneda:c.moneda==="USD"?"USD":"CLP",cuenta:str(c.cuenta,40)}}
-function joinCargos(x,y){var seen={},out=[];x.concat(y).forEach(function(c){var k=[c.fecha,c.glosa,c.monto,c.moneda,c.cuenta].join("|");if(c.id&&c.fecha&&!seen[c.id]&&!seen[k]){seen[c.id]=1;seen[k]=1;out.push(c)}});return out.sort(function(a,b){return a.fecha<b.fecha?1:-1}).slice(0,3000)}
+/* Se guardan los cargos de los últimos 13 meses: bastan para ver cobros mensuales y anuales, y la libreta no crece sin fin. */
+function cargosDesde(){var d=new Date();d.setDate(d.getDate()-400);return d.toISOString().slice(0,10)}
+function joinCargos(x,y){var seen={},out=[],desde=cargosDesde();x.concat(y).forEach(function(c){var k=[c.fecha,c.glosa,c.monto,c.moneda,c.cuenta].join("|");if(c.id&&c.fecha&&c.fecha>=desde&&!seen[c.id]&&!seen[k]){seen[c.id]=1;seen[k]=1;out.push(c)}});return out.sort(function(a,b){return a.fecha<b.fecha?1:-1}).slice(0,3000)}
 function cleanState(x){x=x&&typeof x==="object"?x:{};return {v:1,buzon:cleanBuzon(x.buzon),cargos:joinCargos(Array.isArray(x.cargos)?x.cargos.map(cleanCargo):[],[]),cuentas:Array.isArray(x.cuentas)?x.cuentas.map(clean):[],medios:Array.isArray(x.medios)?x.medios.map(cleanMedio):[],perfil:cleanPerfil(x.perfil),
   borradas:(Array.isArray(x.borradas)?x.borradas:[]).filter(function(t){return t&&t.id}).map(function(t){return {id:str(t.id,40),at:isoStr(t.at)}})}}
 function merge(a,b){
@@ -434,9 +436,9 @@ function persist(){
   writing=writing.then(async function(){
     var box=await seal(key,snapshot);
     var doc={v:1,kdf:"PBKDF2-SHA256-"+iter,salt:b64(salt),iv:box.iv,ct:box.ct,at:new Date().toISOString()};
-    if(doc.ct.length>180000)throw new Error("La libreta creció demasiado para guardarse.");
+    if(doc.ct.length>850000)throw new Error("La libreta creció demasiado para guardarse.");
     lastCt=doc.ct; await store.save(doc); setSync("Guardado");
-  }).catch(function(e){setSync("No se pudo guardar. Revisa la conexión y vuelve a intentar.")});
+  }).catch(function(e){setSync("No se pudo guardar"+(e&&e.message?": "+e.message:". Revisa la conexión y vuelve a intentar."))});
   if(!quietSync)cloudSoon();
   return writing;
 }
