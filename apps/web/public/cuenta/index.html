@@ -100,14 +100,17 @@ a{color:var(--accent)}
   <section class="panel" id="gate">
     <h2 id="gateTitle">Conectando…</h2>
     <p class="muted" id="gateMsg">Buscando tu libreta guardada.</p>
+    <div id="pullWrap" hidden style="display:flex;flex-direction:column;gap:6px">
+      <div class="row"><button class="primary" id="pullBtn">Abrir mi libreta con mi wallet</button></div>
+      <p class="muted">Si ya usas la extensión, tu libreta está en la nube cifrada: firma con tu wallet y luego escribe tu frase maestra. Si es primera vez, crea una abajo.</p>
+    </div>
     <form id="gateForm" class="grid2" hidden>
       <label>Frase maestra<input id="pass" type="password" autocomplete="off" required></label>
       <label id="pass2Wrap" hidden>Repite la frase<input id="pass2" type="password" autocomplete="off"></label>
       <div class="row"><button class="primary" id="gateBtn" type="submit">Abrir</button></div>
     </form>
     <p class="err" id="gateErr" hidden></p>
-    <div class="row" id="pullWrap" hidden><button id="pullBtn">Traer mi libreta con mi wallet</button></div>
-    <div class="row" id="extGateWrap" hidden><button class="primary" id="extGateBtn">Vincular la extensión con mi wallet</button>
+    <div class="row" id="extGateWrap" hidden><button id="extGateBtn">Vincular la extensión con mi wallet</button>
       <span class="muted">No hace falta abrir la libreta aquí: la extensión sube la suya, cifrada.</span></div>
     <details id="restoreWrap" hidden><summary>Restaurar un respaldo</summary>
       <p class="muted">Escribe arriba la frase con que se creó el respaldo y luego elige el archivo. Sirve el respaldo del panel o de la extensión.</p>
@@ -443,7 +446,8 @@ $("syncOff").addEventListener("click",async function(){var c=cloud();if(c){try{a
 $("extGateBtn").addEventListener("click",async function(){
   $("gateErr").hidden=true;this.disabled=true;
   try{var c=cloud()||await walletSignIn();window.postMessage({cg:"vincular",token:c.token,address:c.address},location.origin);
-    $("gateTitle").textContent="Extensión vinculada";$("gateMsg").textContent="La extensión sube tu libreta cifrada y se mantiene al día sola. Puedes cerrar esta pestaña.";}
+    $("gateTitle").textContent="Extensión vinculada";$("gateMsg").textContent="La extensión sube tu libreta cifrada y se mantiene al día sola. Para ver tus cuentas y buscar cobros aquí, toca «Abrir mi libreta con mi wallet».";
+    $("extGateWrap").hidden=true;$("gateForm").hidden=true;$("pullWrap").hidden=false;}
   catch(e){gateErr(walletErr(e))}finally{this.disabled=false}
 });
 /* ---------- mi wallet (T212, T213) ---------- */
@@ -532,7 +536,7 @@ function showGate(){
   $("gate").hidden=false;$("app").hidden=true;$("editor").hidden=true;$("importer").hidden=true;$("lockBtn").hidden=true;
   $("gateForm").hidden=false;$("gateErr").hidden=true;$("pass").value="";$("pass2").value="";
   if(existing){$("gateTitle").textContent="Abre tu libreta";$("gateMsg").textContent="Escribe tu frase maestra.";$("pass2Wrap").hidden=true;$("gateBtn").textContent="Abrir"}
-  else{$("gateTitle").textContent="Crea tu libreta";$("gateMsg").textContent="Elige una frase maestra de al menos 12 caracteres. Guárdala en Bitwarden. Si ya tenías una libreta, restaura tu respaldo abajo.";$("pass2Wrap").hidden=false;$("gateBtn").textContent="Crear"}
+  else{$("gateTitle").textContent=canCloud()?"Abre o crea tu libreta":"Crea tu libreta";$("gateMsg").textContent="Elige una frase maestra de al menos 12 caracteres. Guárdala en Bitwarden. Si ya tenías una libreta, restaura tu respaldo abajo.";$("pass2Wrap").hidden=false;$("gateBtn").textContent="Crear"}
   $("restoreWrap").hidden=!!existing;$("restoreFile").value="";$("pullWrap").hidden=!!existing||!canCloud();
   setSync("");
 }
@@ -729,7 +733,7 @@ $("impGo").addEventListener("click",function(){
 var KNOWN=[
   [/NETFLIX/,"Netflix","netflix.com","https://www.netflix.com/cancelplan"],
   [/SPOTIFY/,"Spotify","spotify.com","https://www.spotify.com/account/subscription/"],
-  [/YOUTUBE/,"YouTube Premium","youtube.com","https://www.youtube.com/paid_memberships"],
+  [/YOUTUBE/,"YouTube Premium","youtube.com","https://www.youtube.com/paid_memberships",["google.com"]],
   [/GOOGLE ?\*? ?ONE|GOOGLE STORAGE/,"Google One","one.google.com","https://one.google.com/storage/management"],
   [/GOOGLE ?\*? ?(WORKSPACE|GSUITE)|WORKSPACE/,"Google Workspace","workspace.google.com","https://admin.google.com/ac/billing/subscriptions"],
   [/GOOGLE ?\*? ?CLOUD|GOOGLE CLOUD|GCP/,"Google Cloud","cloud.google.com","https://console.cloud.google.com/billing"],
@@ -738,8 +742,8 @@ var KNOWN=[
   [/DISNEY/,"Disney+","disneyplus.com","https://www.disneyplus.com/account/subscription"],
   [/\bHBO\b|\bMAX ?\.? ?COM\b/,"Max","max.com","https://www.max.com/account"],
   [/PARAMOUNT/,"Paramount+","paramountplus.com","https://www.paramountplus.com/account/"],
-  [/OPENAI|CHATGPT/,"ChatGPT (OpenAI)","openai.com","https://chatgpt.com/#settings/Subscription"],
-  [/ANTHROPIC|CLAUDE ?\.? ?AI/,"Anthropic (Claude)","anthropic.com","https://claude.ai/settings/billing"],
+  [/OPENAI|CHATGPT/,"ChatGPT (OpenAI)","openai.com","https://chatgpt.com/#settings/Subscription",["chatgpt.com"]],
+  [/ANTHROPIC|CLAUDE ?\.? ?AI/,"Anthropic (Claude)","anthropic.com","https://claude.ai/settings/billing",["claude.ai","claude.com"]],
   [/MICROSOFT|MSFT|XBOX/,"Microsoft","microsoft.com","https://account.microsoft.com/services"],
   [/ADOBE/,"Adobe","adobe.com","https://account.adobe.com/plans"],
   [/CANVA/,"Canva","canva.com","https://www.canva.com/settings/billing-and-plans"],
@@ -769,7 +773,8 @@ var KNOWN=[
 var NOT_SUB=/TRASPASO|TRANSFER|\bTEF\b|GIRO|PAGO (DE )?(TARJETA|TC|TJ)|TARJETA DE CREDITO|DEUDA|\bCREDITO\b|ABONO|DEPOSITO|REMUNERAC|INTERES|IMPUESTO|COMISION|CUOTA|AVANCE|SEGURO DESGRAV/;
 function siteOf(h){h=str(h,200).toLowerCase().replace(/^www\./,"");var p=h.split(".");if(p.length<=2)return h;var two=p.slice(-2).join(".");
   if(/^(com|co|org|net|gob|gov|edu|ac)\.[a-z]{2}$/.test(two))return p.slice(-3).join(".");return two}
-function knownBySite(d){if(!d)return null;var s=siteOf(d);for(var i=0;i<KNOWN.length;i++)if(KNOWN[i][2]===s||siteOf(KNOWN[i][2])===s)return KNOWN[i];return null}
+function sitesOf(k){return [siteOf(k[2])].concat(k[4]||[])}
+function knownBySite(d){if(!d)return null;var s=siteOf(d);for(var i=0;i<KNOWN.length;i++)if(sitesOf(KNOWN[i]).indexOf(s)>=0)return KNOWN[i];return null}
 function normGlosa(d){
   return String(d||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toUpperCase()
     .replace(/^(COMPRA|PAGO|CARGO|PAT|PAC|DEBITO AUTOMATICO|COMPRA INTERNACIONAL|COMPRA NACIONAL)\s+/,"")
@@ -792,7 +797,7 @@ function parseMovs(text){
   var h=(rows[0]||[]).map(function(x){return x.normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().trim()});
   function col(re){for(var i=0;i<h.length;i++)if(re.test(h[i]))return i;return -1}
   var iF=col(/^(fecha|date)/),iD=col(/descrip|glosa|detalle|comercio|concepto|description|merchant/),iM=col(/^(monto|importe|amount|valor)/),
-      iC=col(/cargo|debito|giro/),iMon=col(/moneda|currency/);
+      iC=col(/cargo|debito|giro/),iMon=col(/moneda|currency/),iCta=col(/^(cuenta|tarjeta|account|card)$/);
   if(iF<0||iD<0||(iM<0&&iC<0))throw new Error("No encuentro las columnas de fecha, descripción y monto. La primera fila debe tener sus nombres.");
   var out=[];
   rows.slice(1).forEach(function(r){
@@ -802,7 +807,7 @@ function parseMovs(text){
     if(cargo==null&&m!=null&&m>0&&iM>=0&&/cargo/.test(h[iM]))cargo=m;
     if(!cargo)return;
     var mon=iMon>=0&&/usd|dolar/i.test(r[iMon]||"")?"USD":"CLP";
-    out.push({fecha:f,glosa:str(r[iD],120),monto:cargo,moneda:mon});
+    out.push({fecha:f,glosa:str(r[iD],120),monto:cargo,moneda:mon,cuenta:iCta>=0?str(r[iCta],40).trim():""});
   });
   if(!out.length)throw new Error("No encontré cargos en el archivo.");
   return out;
@@ -830,13 +835,16 @@ function detectCobros(movs){
     if(!x.kn&&(!ciclo||!estable||Object.keys(meses).length<2))return;
     res.push({clave:k,nombre:x.kn?x.kn[1]:x.glosa.split(" ").slice(0,3).join(" ").toLowerCase().replace(/(^|\s)\S/g,function(c){return c.toUpperCase()}),
       dominio:x.kn?x.kn[2]:"",monto:last.monto,moneda:last.moneda,ciclo:ciclo,ultimoCobro:last.fecha,veces:it.length,
-      total:it.reduce(function(s,m){return s+(m.moneda===last.moneda?m.monto:0)},0),conocido:!!x.kn});
+      total:it.reduce(function(s,m){return s+(m.moneda===last.moneda?m.monto:0)},0),conocido:!!x.kn,medio:payWith(last.cuenta)});
   });
   return res.sort(function(a,b){return a.ultimoCobro<b.ultimoCobro?1:-1});
 }
+/* Con qué se paga, desde la columna "cuenta" de la cartola: "Chile Visa 2443" -> etiqueta "Chile Visa", últimos 4 "2443". */
+function payWith(cta){cta=str(cta,40).trim();if(!cta)return null;var m=/(\d{4})\s*$/.exec(cta),tc=/visa|master|\bmc\b|amex|tarjeta|\btc\b|black|credito/i.test(cta);
+  return {etiqueta:cta.replace(/\s*\d{4}\s*$/,"").slice(0,40)||cta,ultimos4:m&&tc?m[1]:"",tarjeta:tc}}
 function findAccount(c){
-  var s=c.dominio?siteOf(c.dominio):"",n=c.nombre.toLowerCase().split(" ")[0];
-  return state.cuentas.filter(function(a){return s&&a.dominio&&siteOf(a.dominio)===s})[0]
+  var k=c.dominio?knownBySite(c.dominio):null,ss=k?sitesOf(k):c.dominio?[siteOf(c.dominio)]:[],n=c.nombre.toLowerCase().split(" ")[0];
+  return state.cuentas.filter(function(a){return a.dominio&&ss.indexOf(siteOf(a.dominio))>=0})[0]
       || state.cuentas.filter(function(a){return n.length>=4&&(a.nombre.toLowerCase().indexOf(n)===0||(a.dominio||"").indexOf(n)===0)})[0]||null;
 }
 var found=[];
@@ -848,7 +856,7 @@ function cobrosView(){
     var cb=document.createElement("input");cb.type="checkbox";cb.checked=c.conocido||!!a;cb.dataset.i=i;lab.appendChild(cb);
     var t=el("span","l");t.appendChild(el("span","n",c.nombre));
     t.appendChild(el("span","m",c.moneda+" "+fmt(c.monto,c.moneda)+(c.ciclo==="mensual"?" al mes":c.ciclo==="anual"?" al año":", ciclo por confirmar")+
-      " · "+c.veces+(c.veces===1?" cargo":" cargos")+" · último "+c.ultimoCobro));
+      " · "+c.veces+(c.veces===1?" cargo":" cargos")+" · último "+c.ultimoCobro+(c.medio?" · "+c.medio.etiqueta+(c.medio.ultimos4?" ••"+c.medio.ultimos4:""):"")));
     t.appendChild(el("span","m",a?"Se anota en tu cuenta "+a.nombre:"Se crea como cuenta nueva"));
     lab.appendChild(t);box.appendChild(lab);
   });
@@ -872,6 +880,7 @@ $("cobApply").addEventListener("click",function(){
   Array.prototype.forEach.call($("cobList").querySelectorAll("input[type=checkbox]"),function(cb){
     if(!cb.checked)return;var c=found[Number(cb.dataset.i)],a=findAccount(c),t=nowIso();
     var data={tarjeta:"si",monto:c.monto,moneda:c.moneda,ultimoCobro:c.ultimoCobro,mod:t};if(c.ciclo)data.ciclo=c.ciclo;
+    if(c.medio){data.tarjetaEtiqueta=c.medio.etiqueta;if(c.medio.ultimos4)data.ultimos4=c.medio.ultimos4}
     if(a){state.cuentas=state.cuentas.map(function(x){return x.id===a.id?clean(Object.assign({},x,data,{estado:"activa"})):x})}
     else{state.cuentas.push(clean(Object.assign({nombre:c.nombre,dominio:c.dominio,origen:"cartola"},data)));nuevas++}
     n++;
