@@ -14,6 +14,7 @@ import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 
 import { buyerQuestions, judge, type Engine } from "./diagnostico.js";
+import { answerSources, sourceMap, type SourceGroup } from "./fuentes.js";
 import type { Fetcher } from "./http.js";
 import { ingestStore } from "./ingest/index.js";
 import type { Llm } from "./llm.js";
@@ -25,6 +26,8 @@ export interface QuickAnswer {
   readonly mentioned: boolean;
   readonly cited: boolean;
   readonly others: readonly string[];
+  /** Every site the answer cited, but the store's own and search engines (absent in diagnoses from before 12-dic-2026). */
+  readonly sources?: readonly string[];
   /** Set when the engine failed; the answer then counts as neither yes nor no. */
   readonly error?: string;
 }
@@ -45,6 +48,8 @@ export interface QuickResult {
   readonly questions: readonly { question: string; answers: readonly QuickAnswer[] }[];
   /** Other stores' domains across every answer, most frequent first. */
   readonly instead: readonly { domain: string; count: number }[];
+  /** The same sources grouped by kind, each with a step for the store (absent in older diagnoses). */
+  readonly fuentes?: readonly SourceGroup[];
 }
 
 export class BadUrl extends Error {}
@@ -140,7 +145,7 @@ export async function quickDiagnosis(deps: QuickDeps, id: string, url: URL, rubr
     answers: await Promise.all(deps.engines.map(async (engine): Promise<QuickAnswer> => {
       try {
         const answer = await engine.ask(question);
-        return { engine: engine.name, ...judge(store, answer) };
+        return { engine: engine.name, ...judge(store, answer), sources: answerSources(domain, answer.urls) };
       } catch (error) {
         log(`${domain}: ${engine.name} falló: ${(error as Error).message}`);
         return { engine: engine.name, mentioned: false, cited: false, others: [], error: "no respondió" };
@@ -157,6 +162,7 @@ export async function quickDiagnosis(deps: QuickDeps, id: string, url: URL, rubr
     engines: deps.engines.map((e) => e.name),
     questions: rows,
     instead: [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([d, count]) => ({ domain: d, count })),
+    fuentes: sourceMap(rows.flatMap((r) => r.answers.map((a) => a.sources ?? []))),
   };
 }
 

@@ -4,6 +4,7 @@
  */
 import { esc, page } from "./panel.js";
 import { optInBlock } from "./permisos.js";
+import type { SourceGroup } from "./fuentes.js";
 import type { QuickResult } from "./rapido.js";
 
 const ENGINE: Record<string, string> = { claude: "Claude", chatgpt: "ChatGPT", gemini: "Gemini", perplexity: "Perplexity" };
@@ -94,7 +95,7 @@ export function quickResultPage(r: QuickResult): string {
   <div class="ap-card"><div class="ap-eyebrow">Te recomiendan las IAs</div><div class="k">${named}/${answered.length}</div><p class="ap-muted">${esc(verdict)}${cited > named ? ` En ${cited - named} más usaron tu sitio como fuente, pero no te nombraron.` : ""}</p></div>
   <div class="ap-card"><div class="ap-eyebrow">Catálogo listo para IA</div><div class="k">${r.score === undefined ? "—" : `${r.score}/100`}</div><p class="ap-muted">${r.products > 0 ? `${r.products} productos leídos de tu sitio` : "No pudimos leer tu catálogo desde afuera. Eso también le pasa a las IAs."}</p></div>
 </section>
-${r.instead.length > 0 ? `<section class="ap-card ap-stack"><h2>En tu lugar aparecen</h2><p>${r.instead.map((o) => `<b>${esc(o.domain)}</b> (${o.count})`).join(" · ")}</p><p class="ap-small ap-muted">Sitios que las IAs usaron como fuente al responder.</p></section>` : ""}
+${r.fuentes !== undefined && r.fuentes.length > 0 ? sourcesBlock(r.fuentes) : r.instead.length > 0 ? `<section class="ap-card ap-stack"><h2>En tu lugar aparecen</h2><p>${r.instead.map((o) => `<b>${esc(o.domain)}</b> (${o.count})`).join(" · ")}</p><p class="ap-small ap-muted">Sitios que las IAs usaron como fuente al responder.</p></section>` : ""}
 <section class="ap-card ap-stack"><h2>Las preguntas</h2>
 <p class="ap-muted">Preguntas de compra que haría un cliente, sin nombrar tu tienda, con búsqueda en internet activada.</p>
 <div class="ap-table-wrap"><table><thead><tr><th>Pregunta</th>${r.engines.map((e) => `<th>${esc(engineName(e))}</th>`).join("")}</tr></thead><tbody>
@@ -112,4 +113,14 @@ ${r.checks.length > 0 ? `<section class="ap-card ap-stack"><h2>¿La IA entiende 
 </section>
 ${optInBlock(r.id, r.domain)}`;
   return page(`¿La IA recomienda ${r.name}? · AgentPey`, body);
+}
+
+/** Where the AIs looked instead of the store, grouped by kind, each with one step. */
+export function sourcesBlock(groups: readonly SourceGroup[]): string {
+  return `<section class="ap-card ap-stack"><h2>Dónde buscó la IA en tu lugar</h2>
+<p class="ap-muted">Las IAs recomiendan lo que dicen otros sitios, no solo tu tienda. Estos son los que usaron para responder, y lo que puedes hacer en cada caso.</p>
+${groups.map((g) => `<div class="ap-stack"><h3>${esc(g.label)}</h3>
+<p>${g.hosts.map((h) => `<b>${esc(h.domain)}</b> (${h.count})`).join(" · ")}</p>
+<p class="ap-small">${esc(g.action)}</p></div>`).join("")}
+<p class="ap-small ap-muted">Entre paréntesis, en cuántas respuestas apareció cada sitio. Sin pagar por menciones: lo que sirve es estar de verdad en esos lugares.</p></section>`;
 }

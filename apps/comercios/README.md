@@ -370,3 +370,12 @@ is not on the store's domain).
 
 A store appears only if its catalogue is already in the price search (`base
 guia`); a store that is not in the base yet needs `base ingest` first.
+
+Source map (`src/fuentes.ts`): the quick diagnosis keeps every site each answer
+cited (without the store's own domain, search engines and the assistants) and
+groups them by kind: review and directory sites, media and blogs, price
+comparators, marketplaces, social networks and other stores. The result page
+shows "Dónde buscó la IA en tu lugar", with one step per kind for the store.
+The steps are about free, real presence; none suggests buying links or
+mentions. Diagnoses saved before this change have no sources and keep showing
+the older "En tu lugar aparecen" list.
