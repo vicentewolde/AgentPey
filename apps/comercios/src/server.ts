@@ -157,7 +157,7 @@ function clientIp(req: IncomingMessage): string {
 const engines: Engine[] = [claudeEngine(llm)];
 if ((process.env.OPENAI_API_KEY ?? "") !== "") engines.push(openAiEngine(process.env.OPENAI_API_KEY!));
 if ((process.env.GEMINI_API_KEY ?? "") !== "") engines.push(geminiEngine(process.env.GEMINI_API_KEY!));
-const quickLimits = new QuickLimits(Number(process.env.DIAG_PER_IP_PER_DAY ?? 3), Number(process.env.DIAG_PER_DAY ?? 20));
+const quickLimits = new QuickLimits(Number(process.env.DIAG_PER_IP_PER_DAY ?? 3), Number(process.env.DIAG_PER_DAY ?? 50));
 const quickJobs = new Map<string, { estado: "corriendo" | "error"; paso: string; error?: string }>();
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i;
 

@@ -55,3 +55,8 @@ El servidor crea la tabla `guias` solo al partir. Sin guías importadas, `/chile
 - `panel.agentpey.com/condiciones-app`, `/api/permiso` y `/permiso/<token>`: el pedido desde el resultado del diagnóstico, la confirmación y el retiro.
 - La tabla `comercios.permisos` la crea el servidor al partir (`migrate`).
 - Los correos de confirmación no salen solos: `npx tsx scripts/permisos.ts --env ~/agentes/AgentPay/.env.local` deja los borradores en `data/permisos/` y una persona los envía.
+
+## Tope del diagnóstico gratis
+- **Por defecto:** 50 diagnósticos al día en total, y 3 por IP al día. Se subió de 20 a 50 el 12-dic-2026, con el OK de Vicente, por los posts del 13 al 19-dic.
+- **Para cambiarlo sin tocar el código:** en Render, `COMERCIOS_DIAG_PER_DAY` y `COMERCIOS_DIAG_PER_IP_PER_DAY`.
+- **Gasto:** cada diagnóstico usa la API de pago de AgentPey. Un dominio repetido reutiliza su resultado reciente y no vuelve a gastar.
