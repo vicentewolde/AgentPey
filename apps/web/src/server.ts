@@ -84,6 +84,7 @@ import {
   readRailUsdcBalance,} from "@agentpey/agent";
 
 import { createPostgresBuzonStore, routeBuzon, type BuzonStore } from "./cuenta-buzon.js";
+import { routeCripto } from "./cuenta-cripto.js";
 import { createPostgresCuentaStore, routeCuenta, sessionAddress, type CuentaStore } from "./cuenta-sync.js";
 import { createHorizonLedger, routeCuentaWallet } from "./cuenta-wallet.js";
 import { readEnv as readEnvFrom, requireEnv, requireSecretKey } from "./env.js";
@@ -1612,6 +1613,20 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   );
   if (buzon !== undefined) {
     sendJson(res, buzon.status, buzon.body, { "cache-control": "no-store" });
+    return;
+  }
+  // Cuenta global's read-only crypto balances and CLP prices, asked to public sources on the panel's behalf (`cuenta-cripto.ts`).
+  const cripto = await routeCripto(
+    { method: req.method ?? "GET", pathname, authorization: req.headers.authorization, body: () => readJsonBody(req) },
+    {
+      addressFor: async (authorization) => {
+        cuentaStorePromise ??= readEnv().then((env) => createPostgresCuentaStore({ connectionString: requireEnv(env, "DATABASE_URL") }));
+        return sessionAddress(await cuentaStorePromise, authorization);
+      },
+    },
+  );
+  if (cripto !== undefined) {
+    sendJson(res, cripto.status, cripto.body, { "cache-control": "no-store" });
     return;
   }
 

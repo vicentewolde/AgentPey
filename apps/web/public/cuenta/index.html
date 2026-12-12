@@ -87,6 +87,12 @@ textarea{min-height:110px;font-family:var(--mono);font-size:.8rem}
 .cob .l{display:flex;flex-direction:column;gap:2px;min-width:0}
 .cob .n{font-weight:600}
 .cob .m{font-size:.8rem;color:var(--muted)}
+.bars{display:flex;flex-direction:column;gap:6px}
+.bar{display:grid;grid-template-columns:64px 1fr auto;gap:8px;align-items:center;font-size:.8rem}
+.bar i{display:block;height:10px;border-radius:4px;background:var(--accent);min-width:2px}
+.bar span:last-child{font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.pago{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:8px 2px;font-size:.9rem}
+.pago b{font-family:var(--mono);font-weight:500;white-space:nowrap}
 a{color:var(--accent)}
 </style>
 
@@ -128,6 +134,16 @@ a{color:var(--accent)}
         <div class="stat"><b id="sUsd">0</b><span>USD al mes, anotado</span></div>
       </div>
       <div class="alerts" id="alerts"></div>
+      <div class="panel" id="resumen" hidden>
+        <div class="row"><h2 style="flex:1">Resumen</h2><button id="criptoBtn" hidden>Actualizar cripto</button></div>
+        <div class="stats" id="resStats"></div>
+        <p class="muted" id="resNota"></p>
+        <h2 id="pagosT">Próximos pagos, 30 días</h2>
+        <div id="pagos"></div>
+        <h2 id="gastoT">Gasto por mes</h2>
+        <div class="bars" id="gasto"></div>
+        <p class="muted" id="gastoTop"></p>
+      </div>
       <div class="panel" id="mediosPanel">
         <div class="row"><h2 style="flex:1">Tarjetas y cuentas</h2><button id="medAdd">Agregar</button></div>
         <div class="stats" id="medStats"></div>
@@ -498,7 +514,7 @@ window.addEventListener("message",function(e){
 try{window.postMessage({cg:"hola"},location.origin)}catch(e){}
 $("syncConnect").addEventListener("click",async function(){
   $("syncErr").hidden=true;this.disabled=true;
-  try{await walletSignIn();syncView();await cloudSync();walletView();if(location.hash==="#vincular"&&hasExt)$("extLink").click()}
+  try{await walletSignIn();syncView();await cloudSync();walletView();loadPrecios().then(criptoRefresh);if(location.hash==="#vincular"&&hasExt)$("extLink").click()}
   catch(e){syncView(walletErr(e))}finally{this.disabled=false}
 });
 $("syncNowBtn").addEventListener("click",function(){setSync("Sincronizando…");cloudSync().then(function(){setSync("")})});
@@ -628,7 +644,7 @@ function enterApp(){
   $("pass").value="";$("pass2").value="";
   $("gate").hidden=true;$("app").hidden=false;$("lockBtn").hidden=false;
   if(unwatch)unwatch();unwatch=store.watch(onRemote);
-  syncView();cloudSoon(0);walletView();
+  syncView();cloudSoon(0);walletView();loadPrecios().then(function(){if(!criptoDone)criptoRefresh()});
   $("where").textContent=store.kind==="nube"?"Guardada cifrada en tu espacio privado de esta página. Se sincroniza entre tus dispositivos.":"Guardada cifrada solo en este navegador. Descarga un respaldo de vez en cuando.";
   render();
 }
@@ -714,7 +730,7 @@ function render(){
   });
   if(bzNuevos.length){var b5=el("button","alert soft",bzNuevos.length+(bzNuevos.length===1?" cobro nuevo":" cobros nuevos")+" en los movimientos que llegaron: revisar");
     b5.addEventListener("click",function(){$("app").hidden=true;$("cobros").hidden=false;found=bzNuevos.slice();$("cobMsg").textContent="Estos cobros llegaron por el buzón y no están en tu libreta. Marca los que quieres anotar.";cobrosView()});al.appendChild(b5)}
-  renderMedios();
+  renderMedios();renderResumen();
   var ch=$("chips");ch.textContent="";
   FILTERS.forEach(function(f){var b=el("button","chip",f[1]);b.setAttribute("aria-pressed",String(filter===f[0]));b.addEventListener("click",function(){setFilter(f[0])});ch.appendChild(b)});
 
@@ -1047,6 +1063,57 @@ function breachOf(a){
   return {fecha:b[0],claves:!!b[1],nombre:b[2]||s};
 }
 
+/* ---------- resumen: patrimonio, próximos pagos y gasto por mes ---------- */
+var precios=null,criptoCache={},criptoDone=false,MESES=["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
+function toCLP(n,mon){if(n==null||!isFinite(n))return null;mon=String(mon||"CLP").toUpperCase();if(mon==="CLP")return n;var p=precios&&precios[mon==="USDC"?"USDC":mon];return p?n*p:null}
+function walletCLP(m){var ss=criptoCache[m.id]||(m.saldo!=null?[{activo:m.moneda,monto:m.saldo}]:[]),t=0,ok=ss.length>0;ss.forEach(function(x){var v=toCLP(x.monto,x.activo);if(v==null)ok=false;else t+=v});return ok?t:null}
+async function loadPrecios(){var c=cloud();if(!c)return;try{var r=await apiCall("GET","/api/cuenta/precios",c.token);if(r.status===200){precios=r.body.clp;renderResumen()}}catch(e){}}
+async function criptoRefresh(){
+  var c=cloud();if(!c)return;var ws=(state.medios||[]).filter(function(m){return m.clase==="wallet"&&m.estado==="activa"&&m.red&&m.direccion}),t=nowIso(),n=0;
+  for(var i=0;i<ws.length;i++){var m=ws[i];
+    try{var r=await apiCall("POST","/api/cuenta/cripto",c.token,{red:m.red,direccion:m.direccion});
+      if(r.status===200){criptoCache[m.id]=r.body.saldos;var nat=r.body.saldos[0]||{activo:{stellar:"XLM",evm:"ETH",btc:"BTC"}[m.red],monto:0};
+        if(m.saldo!==nat.monto||m.moneda!==nat.activo){state.medios=state.medios.map(function(x){return x.id===m.id?cleanMedio(Object.assign({},x,{saldo:nat.monto,moneda:nat.activo,fechaDato:CGtoday(),mod:t})):x});n++}}}catch(e){}
+  }
+  if(n)persist();criptoDone=true;render();
+}
+function nextDate(last,ciclo){if(!last)return null;var d=new Date(last+"T12:00:00"),t=new Date();t.setHours(0,0,0,0);var g=0;
+  while(d<t&&g++<400){if(ciclo==="anual")d.setFullYear(d.getFullYear()+1);else d.setMonth(d.getMonth()+1)}return d}
+function payDate(day){var n=daysTo(day);if(n==null)return null;var d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()+n);return d}
+function dShort(d){return String(d.getDate()).padStart(2,"0")+" "+MESES[d.getMonth()]}
+function renderResumen(){
+  var ms=(state.medios||[]).filter(function(m){return m.estado==="activa"}),cs=state.cargos||[];
+  var cuentasCLP=0,cripto=0,deuda=0,sinValor=0,hay=false,fechas=[];
+  ms.forEach(function(m){
+    if(m.clase==="cuenta"&&m.saldo!=null){var v=toCLP(m.saldo,m.moneda);if(v==null)sinValor++;else{cuentasCLP+=v;hay=true}if(m.fechaDato)fechas.push(m.fechaDato)}
+    if(m.clase==="wallet"){var w=walletCLP(m);if(w==null){if(m.saldo!=null||criptoCache[m.id])sinValor++}else{cripto+=w;hay=true}}
+    if(m.clase==="tarjeta"&&m.deuda!=null){var dd=toCLP(m.deuda,m.moneda);if(dd==null)sinValor++;else{deuda+=dd;hay=true}if(m.fechaDato)fechas.push(m.fechaDato)}
+  });
+  var pagos=[],lim=new Date();lim.setDate(lim.getDate()+30);
+  ms.forEach(function(m){if(m.clase==="tarjeta"&&m.deuda&&m.diaPago){var d=payDate(m.diaPago);if(d&&d<=lim)pagos.push({d:d,n:medName(m),m:m.deuda,mon:m.moneda})}});
+  state.cuentas.forEach(function(a){if(a.estado!=="activa"||!a.monto||!a.ultimoCobro||(a.ciclo!=="mensual"&&a.ciclo!=="anual"))return;var d=nextDate(a.ultimoCobro,a.ciclo);if(d&&d<=lim)pagos.push({d:d,n:a.nombre,m:a.monto,mon:a.moneda})});
+  pagos.sort(function(x,y){return x.d-y.d});
+  var meses={};cs.forEach(function(c){var k=c.fecha.slice(0,7);(meses[k]=meses[k]||{CLP:0,USD:0,g:{}})[c.moneda]+=c.monto;var gl=normGlosa(c.glosa).split(" ").slice(0,2).join(" ");meses[k].g[gl]=(meses[k].g[gl]||0)+(toCLP(c.monto,c.moneda)||0)});
+  var ks=Object.keys(meses).sort().slice(-6);
+  $("resumen").hidden=!hay&&!pagos.length&&!ks.length;if($("resumen").hidden)return;
+  $("criptoBtn").hidden=!cloud()||!ms.some(function(m){return m.clase==="wallet"&&m.direccion});
+  var st=$("resStats");st.textContent="";
+  function stat(v,t){var d=el("div","stat");d.appendChild(el("b",null,v));d.appendChild(el("span",null,t));st.appendChild(d)}
+  stat(fmt(cuentasCLP+cripto-deuda,"CLP"),"CLP de patrimonio neto, anotado");stat(fmt(cuentasCLP,"CLP"),"CLP en cuentas");
+  stat(fmt(cripto,"CLP"),"CLP en cripto"+(precios?"":" (sin precios)"));stat(fmt(deuda,"CLP"),"CLP de deuda en tarjetas");
+  fechas.sort();$("resNota").textContent="Suma solo lo que está anotado"+(fechas.length?", con datos desde el "+fechas[0]:"")+"."+(sinValor?" "+sinValor+" saldos sin valorizar en pesos.":"")+(precios?" Precios cripto de CoinGecko.":"");
+  var pg=$("pagos");pg.textContent="";$("pagosT").hidden=!pagos.length;
+  pagos.forEach(function(x){var r=el("div","pago");r.appendChild(el("span",null,dShort(x.d)+" · "+x.n));r.appendChild(el("b",null,x.mon+" "+fmt(x.m,x.mon)));pg.appendChild(r)});
+  var gs=$("gasto");gs.textContent="";$("gastoT").hidden=!ks.length;$("gastoTop").textContent="";
+  var tot=ks.map(function(k){var m=meses[k],u=toCLP(m.USD,"USD");return m.CLP+(u||0)}),mx=Math.max.apply(null,tot.concat([1]));
+  ks.forEach(function(k,i){var m=meses[k],r=el("div","bar"),lab=MESES[Number(k.slice(5))-1]+" "+k.slice(2,4);
+    r.appendChild(el("span",null,lab));var b=el("i");b.style.width=Math.round(100*tot[i]/mx)+"%";var w=el("span");w.appendChild(b);r.appendChild(w);
+    r.appendChild(el("span",null,"$"+fmt(m.CLP,"CLP")+(m.USD?" + US$"+fmt(m.USD,"USD"):"")));gs.appendChild(r)});
+  if(ks.length){var last=meses[ks[ks.length-1]].g,top=Object.keys(last).sort(function(a,b){return last[b]-last[a]}).slice(0,3);
+    if(top.length)$("gastoTop").textContent="Donde más gastaste en "+MESES[Number(ks[ks.length-1].slice(5))-1]+": "+top.map(function(t){return t.toLowerCase()+" ($"+fmt(last[t],"CLP")+")"}).join(", ")+"."}
+}
+$("criptoBtn").addEventListener("click",function(){this.disabled=true;var b=this;criptoRefresh().finally(function(){b.disabled=false})});
+
 /* ---------- buzón del agente de finanzas ---------- */
 var BZ_SALT=enc.encode("cuenta-global-buzon-v1");
 function bzErr(t){$("bzErr").textContent=t||"";$("bzErr").hidden=!t}
@@ -1141,13 +1208,13 @@ async function bzCheck(silent){
     }
     var upd=bzCobros();
     if(ids.length){await persist();render();await apiCall("DELETE","/api/cuenta/buzon",c.token,{ids:ids})}
-    if(ids.length||!silent){bzLast=(ids.length?ids.length+(ids.length===1?" entrega abierta":" entregas abiertas")+(upd?", "+upd+" cobros al día":""):"buzón vacío")+" a las "+new Date().toLocaleTimeString("es-CL",{hour:"2-digit",minute:"2-digit"});setSync("Buzón: "+bzLast);bzView()}
+    if(ids.length||!silent){bzLast=(ids.length?ids.length+(ids.length===1?" entrega abierta":" entregas abiertas")+(upd?", "+upd+" cobros al día":""):"buzón vacío")+" a las "+new Date().toLocaleTimeString("es-CL",{hour:"2-digit",minute:"2-digit",hour12:false});setSync("Buzón: "+bzLast);bzView()}
     if(malas)bzErr(malas+" entregas no se pudieron abrir o no venían de tu agente; quedan en el buzón.");
   }finally{bzBusy=false}
 }
 $("bzCheck").addEventListener("click",function(){bzCheck(false)});
 
-window.__cg={hashId:hashId,bzApply:bzApply,bzCobros:bzCobros,cleanMedio:cleanMedio,daysTo:daysTo,parseImport:parseImport,clean:clean,monthly:monthly,merge:merge,parseMovs:parseMovs,detectCobros:detectCobros,normGlosa:normGlosa,breachOf:breachOf};
+window.__cg={nextDate:nextDate,toCLP:toCLP,hashId:hashId,bzApply:bzApply,bzCobros:bzCobros,cleanMedio:cleanMedio,daysTo:daysTo,parseImport:parseImport,clean:clean,monthly:monthly,merge:merge,parseMovs:parseMovs,detectCobros:detectCobros,normGlosa:normGlosa,breachOf:breachOf};
 boot();
 })();
 </script>
