@@ -70,5 +70,7 @@ describe("quickDiagnosis", () => {
     expect(r.questions[0]!.answers[0]).toMatchObject({ engine: "claude", mentioned: true, cited: true });
     expect(r.questions[0]!.answers[1]).toMatchObject({ engine: "gemini", error: "no respondió" });
     expect(r.instead).toEqual([{ domain: "petco.cl", count: 2 }]);
+    expect(r.questions[0]!.answers[0]!.sources).toEqual(["petco.cl"]);
+    expect(r.fuentes).toEqual([expect.objectContaining({ kind: "tienda", hosts: [{ domain: "petco.cl", count: 2 }] })]);
   });
 });
