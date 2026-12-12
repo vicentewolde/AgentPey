@@ -128,6 +128,12 @@ a{color:var(--accent)}
         <div class="stat"><b id="sUsd">0</b><span>USD al mes, anotado</span></div>
       </div>
       <div class="alerts" id="alerts"></div>
+      <div class="panel" id="mediosPanel">
+        <div class="row"><h2 style="flex:1">Tarjetas y cuentas</h2><button id="medAdd">Agregar</button></div>
+        <div class="stats" id="medStats"></div>
+        <p class="err" id="medOld" hidden>Tu extensión de Chrome es anterior a la 0.3.0 y, al sincronizar, no guarda tarjetas ni cuentas. Actualízala antes de agregarlas aquí.</p>
+        <div class="list" id="medList"></div>
+      </div>
       <div class="row">
         <button class="primary" id="addBtn">Agregar cuenta</button>
         <button id="cobBtn">Buscar cobros en mi cartola</button>
@@ -214,6 +220,31 @@ a{color:var(--accent)}
     <div class="row"><button class="primary" id="impGo">Importar</button><button id="impClose">Cerrar</button></div>
   </section>
 
+  <section class="panel" id="medEditor" hidden>
+    <h2 id="medTitle">Tarjeta o cuenta</h2>
+    <form id="medForm" class="grid2">
+      <label>Qué es<select id="mClase"><option value="tarjeta">Tarjeta</option><option value="cuenta">Cuenta de banco o billetera</option><option value="wallet">Wallet cripto</option></select></label>
+      <label>Banco o empresa<input id="mInst" maxlength="40" placeholder="BCI"></label>
+      <label>Nombre<input id="mNombre" maxlength="60" placeholder="Mastercard Black"></label>
+      <label>Tipo<input id="mTipo" maxlength="20" placeholder="crédito, débito, corriente, vista…"></label>
+      <label data-c="tarjeta cuenta">Últimos 4 dígitos<input id="mUlt4" inputmode="numeric" maxlength="4"></label>
+      <label>Moneda o activo<input id="mMoneda" maxlength="12" placeholder="CLP"></label>
+      <label data-c="tarjeta">Cupo<input id="mCupo" type="number" min="0" step="any"></label>
+      <label data-c="tarjeta">Deuda<input id="mDeuda" type="number" min="0" step="any"></label>
+      <label data-c="cuenta wallet">Saldo<input id="mSaldo" type="number" step="any"></label>
+      <label data-c="tarjeta">Día de facturación<input id="mFact" type="number" min="1" max="31"></label>
+      <label data-c="tarjeta">Día de pago<input id="mPago" type="number" min="1" max="31"></label>
+      <label>Dato al día<input id="mFecha" type="date"></label>
+      <label data-c="wallet">Red<select id="mRed"><option value="">—</option><option value="stellar">Stellar</option><option value="evm">Ethereum y compatibles</option><option value="btc">Bitcoin</option></select></label>
+      <label data-c="wallet" style="grid-column:1/-1">Dirección pública<input id="mDir" maxlength="120" autocapitalize="off" spellcheck="false"></label>
+      <label>Estado<select id="mEstado"><option value="activa">Activa</option><option value="cerrada">Cerrada</option></select></label>
+      <label style="grid-column:1/-1">Notas<input id="mNotas" maxlength="300"></label>
+    </form>
+    <p class="muted">Aquí nunca van números completos de tarjeta o cuenta, CVV, claves ni la frase secreta de una wallet: solo los últimos 4 dígitos y la dirección pública.</p>
+    <p class="err" id="medErr" hidden></p>
+    <div class="row"><button class="primary" id="medSave">Guardar</button><button id="medCancel">Cancelar</button><button class="danger" id="medDel">Eliminar</button></div>
+  </section>
+
   <section class="panel" id="cobros" hidden>
     <h2>Buscar cobros en tu cartola</h2>
     <p class="muted">Descarga de tu banco los movimientos de la tarjeta o la cuenta en .csv (o cópialos desde Excel) y elígelos aquí. Se leen en este dispositivo y no se guardan ni se envían: de cada cobro solo se anota el comercio, el monto, cada cuánto cobra y la fecha del último.</p>
@@ -273,16 +304,29 @@ function nowIso(){return new Date().toISOString()}
 /* Misma regla que la extensión (lib/vault.js): por cuenta gana la editada más tarde; una borrada no vuelve si no se editó
    después. Los datos personales (perfil, los llena la extensión) también por fecha. */
 function cleanPerfil(p){p=p||{};return {nombre:str(p.nombre,60).trim(),apellido:str(p.apellido,60).trim(),correo:str(p.correo,120).trim(),alias:p.alias!==false,mod:isoStr(p.mod)}}
-function cleanState(x){x=x&&typeof x==="object"?x:{};return {v:1,cuentas:Array.isArray(x.cuentas)?x.cuentas.map(clean):[],perfil:cleanPerfil(x.perfil),
+/* Tarjetas, cuentas de banco y wallets (mismo formato que la extensión 0.3.0). Nunca números completos. */
+function numOrNull(v){var n=Number(v);return (v===null||v===""||v===undefined||!isFinite(n))?null:n}
+function dayN(v){var n=parseInt(v,10);return n>=1&&n<=31?n:null}
+function cleanMedio(m){m=m||{};var clase=["tarjeta","cuenta","wallet"].indexOf(m.clase)>=0?m.clase:"tarjeta";
+  return {id:str(m.id,40)||(Date.now().toString(36)+Math.random().toString(36).slice(2,8)),clase:clase,
+    institucion:str(m.institucion,40).trim(),nombre:str(m.nombre,60).trim(),tipo:str(m.tipo,20).trim(),
+    ultimos4:str(m.ultimos4,30).replace(/\D/g,"").slice(-4),moneda:str(m.moneda,12).trim()||"CLP",
+    cupo:numOrNull(m.cupo),deuda:numOrNull(m.deuda),saldo:numOrNull(m.saldo),
+    diaFacturacion:dayN(m.diaFacturacion),diaPago:dayN(m.diaPago),fechaDato:dateStr(m.fechaDato),
+    red:["stellar","evm","btc",""].indexOf(m.red)>=0?m.red:"",direccion:str(m.direccion,120).trim(),
+    estado:m.estado==="cerrada"?"cerrada":"activa",notas:str(m.notas,300),mod:isoStr(m.mod)}}
+function cleanState(x){x=x&&typeof x==="object"?x:{};return {v:1,cuentas:Array.isArray(x.cuentas)?x.cuentas.map(clean):[],medios:Array.isArray(x.medios)?x.medios.map(cleanMedio):[],perfil:cleanPerfil(x.perfil),
   borradas:(Array.isArray(x.borradas)?x.borradas:[]).filter(function(t){return t&&t.id}).map(function(t){return {id:str(t.id,40),at:isoStr(t.at)}})}}
 function merge(a,b){
-  a=cleanState(a);b=cleanState(b);var tombs={},items={},order=[];
+  a=cleanState(a);b=cleanState(b);var tombs={};
   a.borradas.concat(b.borradas).forEach(function(t){if(!tombs[t.id]||t.at>tombs[t.id])tombs[t.id]=t.at});
-  a.cuentas.concat(b.cuentas).forEach(function(c){if(!items[c.id]){items[c.id]=c;order.push(c.id)}else if(c.mod>items[c.id].mod)items[c.id]=c});
-  var cuentas=order.map(function(id){return items[id]}).filter(function(c){return !(tombs[c.id]&&tombs[c.id]>=c.mod)});
+  function join(x,y){var items={},order=[];
+    x.concat(y).forEach(function(c){if(!items[c.id]){items[c.id]=c;order.push(c.id)}else if(c.mod>items[c.id].mod)items[c.id]=c});
+    return order.map(function(id){return items[id]}).filter(function(c){return !(tombs[c.id]&&tombs[c.id]>=c.mod)})}
+  var cuentas=join(a.cuentas,b.cuentas),medios=join(a.medios,b.medios);
   var borradas=Object.keys(tombs).map(function(id){return {id:id,at:tombs[id]}}).sort(function(x,y){return x.at<y.at?1:-1}).slice(0,1000);
   var perfil=b.perfil.mod>a.perfil.mod||(!a.perfil.correo&&b.perfil.correo)?b.perfil:a.perfil;
-  return {v:1,cuentas:cuentas,perfil:perfil,borradas:borradas};
+  return {v:1,cuentas:cuentas,medios:medios,perfil:perfil,borradas:borradas};
 }
 function host(u){
   u=str(u,300).trim(); if(!u||/^androidapp:|^iosapp:/.test(u))return "";
@@ -429,7 +473,7 @@ async function joinWithPhrase(){
 }
 window.addEventListener("message",function(e){
   if(e.source!==window||e.origin!==location.origin||!e.data)return;
-  if(e.data.cg==="extension"){hasExt=true;if(key)syncView();else $("extGateWrap").hidden=!canCloud()}
+  if(e.data.cg==="extension"){hasExt=true;extVersion=String(e.data.version||"");if(key)renderMedios();if(key)syncView();else $("extGateWrap").hidden=!canCloud()}
   if(e.data.cg==="vinculada")setSync(e.data.ok?"Extensión vinculada: se sincroniza sola.":"La extensión no aceptó el vínculo.");
 });
 try{window.postMessage({cg:"hola"},location.origin)}catch(e){}
@@ -533,7 +577,7 @@ async function boot(){
   showGate();
 }
 function showGate(){
-  $("gate").hidden=false;$("app").hidden=true;$("editor").hidden=true;$("importer").hidden=true;$("lockBtn").hidden=true;
+  $("gate").hidden=false;$("app").hidden=true;$("editor").hidden=true;$("importer").hidden=true;$("medEditor").hidden=true;$("cobros").hidden=true;$("lockBtn").hidden=true;
   $("gateForm").hidden=false;$("gateErr").hidden=true;$("pass").value="";$("pass2").value="";
   if(existing){$("gateTitle").textContent="Abre tu libreta";$("gateMsg").textContent="Escribe tu frase maestra.";$("pass2Wrap").hidden=true;$("gateBtn").textContent="Abrir"}
   else{$("gateTitle").textContent=canCloud()?"Abre o crea tu libreta":"Crea tu libreta";$("gateMsg").textContent="Elige una frase maestra de al menos 12 caracteres. Guárdala en Bitwarden. Si ya tenías una libreta, restaura tu respaldo abajo.";$("pass2Wrap").hidden=false;$("gateBtn").textContent="Crear"}
@@ -645,6 +689,11 @@ function render(){
     b3.addEventListener("click",function(){openEditor(a.id)});al.appendChild(b3);
   });
 
+  (state.medios||[]).forEach(function(m){
+    if(m.estado!=="activa"||m.clase!=="tarjeta"||!m.diaPago||!m.deuda)return;var d=daysTo(m.diaPago);
+    if(d!==null&&d<=5){var b4=el("button","alert soft","Pago de "+medName(m)+(d===0?" hoy":" en "+d+(d===1?" día":" días"))+": deuda anotada "+m.moneda+" "+fmt(m.deuda,m.moneda));b4.addEventListener("click",function(){openMedio(m.id)});al.appendChild(b4)}
+  });
+  renderMedios();
   var ch=$("chips");ch.textContent="";
   FILTERS.forEach(function(f){var b=el("button","chip",f[1]);b.setAttribute("aria-pressed",String(filter===f[0]));b.addEventListener("click",function(){setFilter(f[0])});ch.appendChild(b)});
 
@@ -666,6 +715,73 @@ function render(){
 }
 function setFilter(f){filter=f;render()}
 $("q").addEventListener("input",render);
+
+/* ---------- tarjetas y cuentas ---------- */
+var extVersion="";
+function verLt(a,b){a=a.split(".").map(Number);b=b.split(".").map(Number);for(var i=0;i<3;i++){if((a[i]||0)!==(b[i]||0))return (a[i]||0)<(b[i]||0)}return false}
+function oldExt(){return !!extVersion&&verLt(extVersion,"0.3.0")}
+/* Días hasta el próximo día de pago del mes. */
+function daysTo(d){if(!d)return null;var t=new Date(),y=t.getFullYear(),m=t.getMonth(),dt=new Date(y,m,Math.min(d,new Date(y,m+1,0).getDate()));
+  t.setHours(0,0,0,0);if(dt<t)dt=new Date(y,m+1,Math.min(d,new Date(y,m+2,0).getDate()));return Math.round((dt-t)/864e5)}
+function medName(m){return [m.institucion,m.nombre].filter(Boolean).join(" ")+(m.ultimos4?" ••"+m.ultimos4:"")||"Sin nombre"}
+function renderMedios(){
+  var ms=(state.medios||[]).filter(function(m){return m.estado==="activa"}),cards=ms.filter(function(m){return m.clase==="tarjeta"}),accs=ms.filter(function(m){return m.clase!=="tarjeta"});
+  $("medOld").hidden=!oldExt();$("medAdd").disabled=oldExt();
+  var st=$("medStats");st.textContent="";
+  function stat(v,t){var d=el("div","stat");d.appendChild(el("b",null,v));d.appendChild(el("span",null,t));st.appendChild(d)}
+  stat(fmt(cards.reduce(function(s,m){return s+(m.moneda==="CLP"&&m.deuda?m.deuda:0)},0),"CLP"),"CLP de deuda en tarjetas");
+  stat(fmt(cards.reduce(function(s,m){return s+(m.moneda==="CLP"&&m.cupo!=null?Math.max(0,m.cupo-(m.deuda||0)):0)},0),"CLP"),"CLP de cupo disponible");
+  stat(fmt(accs.reduce(function(s,m){return s+(m.moneda==="CLP"&&m.saldo?m.saldo:0)},0),"CLP"),"CLP en cuentas");
+  stat(String(ms.length),"tarjetas y cuentas");
+  var list=$("medList");list.textContent="";
+  if(!(state.medios||[]).length){list.appendChild(el("div","empty","Agrega tus tarjetas y cuentas: solo banco, nombre y últimos 4 dígitos. También puedes importarlas."));return}
+  (state.medios||[]).slice().sort(function(a,b){return (a.estado>b.estado)-(a.estado<b.estado)||a.clase.localeCompare(b.clase)||medName(a).localeCompare(medName(b),"es")}).forEach(function(m){
+    var b=el("button","acct"),l=el("span","l"),r=el("span","r");
+    l.appendChild(el("span","n",medName(m)));
+    var info=[m.clase==="tarjeta"?"Tarjeta"+(m.tipo?" de "+m.tipo:""):m.clase==="wallet"?"Wallet "+({stellar:"Stellar",evm:"Ethereum",btc:"Bitcoin"}[m.red]||""):(m.tipo?"Cuenta "+m.tipo:"Cuenta")];
+    if(m.diaPago)info.push("paga el "+m.diaPago);if(m.fechaDato)info.push("dato al "+m.fechaDato);
+    l.appendChild(el("span","m",info.join(" · ")));
+    if(m.clase==="tarjeta"&&m.deuda!=null)r.appendChild(el("span","pill charge","Deuda "+fmt(m.deuda,m.moneda)));
+    if(m.clase==="tarjeta"&&m.cupo!=null)r.appendChild(el("span","pill","Cupo "+fmt(m.cupo,m.moneda)));
+    if(m.clase!=="tarjeta"&&m.saldo!=null)r.appendChild(el("span","pill off",m.moneda+" "+(m.moneda==="CLP"||m.moneda==="USD"?fmt(m.saldo,m.moneda):num(m.saldo))));
+    if(m.estado==="cerrada")r.appendChild(el("span","pill","Cerrada"));
+    b.appendChild(l);b.appendChild(r);b.addEventListener("click",function(){openMedio(m.id)});list.appendChild(b);
+  });
+}
+var medEditing=null,medDelArmed=false;
+function medShow(){var c=$("mClase").value;Array.prototype.forEach.call($("medForm").querySelectorAll("label[data-c]"),function(l){l.hidden=l.dataset.c.split(" ").indexOf(c)<0})}
+$("mClase").addEventListener("change",medShow);
+function openMedio(id){
+  var m=id?(state.medios||[]).filter(function(x){return x.id===id})[0]:null;medEditing=m?m.id:null;medDelArmed=false;
+  $("medDel").textContent="Eliminar";$("medDel").hidden=!m;$("medErr").hidden=true;$("medTitle").textContent=m?"Editar":"Nueva tarjeta o cuenta";
+  m=m||cleanMedio({});
+  $("mClase").value=m.clase;$("mInst").value=m.institucion;$("mNombre").value=m.nombre;$("mTipo").value=m.tipo;$("mUlt4").value=m.ultimos4;$("mMoneda").value=m.moneda;
+  $("mCupo").value=m.cupo==null?"":m.cupo;$("mDeuda").value=m.deuda==null?"":m.deuda;$("mSaldo").value=m.saldo==null?"":m.saldo;
+  $("mFact").value=m.diaFacturacion||"";$("mPago").value=m.diaPago||"";$("mFecha").value=m.fechaDato;$("mRed").value=m.red;$("mDir").value=m.direccion;
+  $("mEstado").value=m.estado;$("mNotas").value=m.notas;medShow();
+  $("app").hidden=true;$("medEditor").hidden=false;$("medEditor").scrollIntoView();
+}
+function closeMedio(){$("medEditor").hidden=true;$("app").hidden=false}
+$("medAdd").addEventListener("click",function(){openMedio(null)});
+$("medCancel").addEventListener("click",closeMedio);
+$("medSave").addEventListener("click",function(){
+  var raw=[$("mUlt4").value,$("mNotas").value,$("mNombre").value,$("mInst").value].join(" ").replace(/[\s-]/g,"");
+  if(/\d{9,}/.test(raw)){$("medErr").textContent="Eso parece un número completo de tarjeta o cuenta. Anota solo los últimos 4 dígitos.";$("medErr").hidden=false;return}
+  if(/^\w+(\s+\w+){11,23}$/.test($("mNotas").value.trim())){$("medErr").textContent="Eso parece una frase secreta de wallet. Nunca la anotes aquí.";$("medErr").hidden=false;return}
+  var m=cleanMedio({id:medEditing||undefined,clase:$("mClase").value,institucion:$("mInst").value,nombre:$("mNombre").value,tipo:$("mTipo").value,ultimos4:$("mUlt4").value,
+    moneda:$("mMoneda").value,cupo:$("mCupo").value,deuda:$("mDeuda").value,saldo:$("mSaldo").value,diaFacturacion:$("mFact").value,diaPago:$("mPago").value,
+    fechaDato:$("mFecha").value,red:$("mRed").value,direccion:$("mDir").value,estado:$("mEstado").value,notas:$("mNotas").value,mod:nowIso()});
+  if(!m.institucion&&!m.nombre){$("medErr").textContent="Falta el banco o el nombre.";$("medErr").hidden=false;return}
+  if(!Array.isArray(state.medios))state.medios=[];
+  if(medEditing)state.medios=state.medios.map(function(x){return x.id===medEditing?m:x});else state.medios.push(m);
+  persist();closeMedio();render();
+});
+$("medDel").addEventListener("click",function(){
+  if(!medDelArmed){medDelArmed=true;$("medDel").textContent="Confirmar: eliminar";return}
+  state.medios=(state.medios||[]).filter(function(x){return x.id!==medEditing});
+  if(!Array.isArray(state.borradas))state.borradas=[];state.borradas.unshift({id:medEditing,at:nowIso()});
+  persist();closeMedio();render();
+});
 
 /* ---------- editor ---------- */
 var editing=null, delArmed=false;
@@ -715,6 +831,15 @@ $("addBtn").addEventListener("click",function(){openEditor(null)});
 $("impBtn").addEventListener("click",function(){$("app").hidden=true;$("importer").hidden=false;$("impMsg").textContent="";$("impText").value="";$("impFile").value=""});
 $("impClose").addEventListener("click",function(){$("importer").hidden=true;$("app").hidden=false});
 function doImport(text){
+  var j=null;try{j=JSON.parse(String(text||"").trim())}catch(e){}
+  if(j&&Array.isArray(j.medios)){
+    if(oldExt()){$("impMsg").textContent="Actualiza la extensión a la 0.3.0 antes de importar tarjetas y cuentas.";return}
+    if(!Array.isArray(state.medios))state.medios=[];
+    var hk={};state.medios.forEach(function(m){hk[m.clase+"|"+m.institucion.toLowerCase()+"|"+(m.ultimos4||m.nombre.toLowerCase())]=1});
+    var ad=0,sk=0;j.medios.forEach(function(x){var m=cleanMedio(Object.assign({},x,{id:undefined,mod:nowIso()}));var k=m.clase+"|"+m.institucion.toLowerCase()+"|"+(m.ultimos4||m.nombre.toLowerCase());
+      if(hk[k]){sk++;return}hk[k]=1;state.medios.push(m);ad++});
+    if(ad)persist();render();$("impMsg").textContent="Se agregaron "+ad+" tarjetas y cuentas. "+sk+" ya estaban.";if(!Array.isArray(j.cuentas))return;
+  }
   var items;try{items=parseImport(text)}catch(e){$("impMsg").textContent=e.message;return}
   var have={};state.cuentas.forEach(function(a){have[keyOf(a)]=1});
   var added=0,skipped=0;
@@ -901,7 +1026,7 @@ function breachOf(a){
   return {fecha:b[0],claves:!!b[1],nombre:b[2]||s};
 }
 
-window.__cg={parseImport:parseImport,clean:clean,monthly:monthly,merge:merge,parseMovs:parseMovs,detectCobros:detectCobros,normGlosa:normGlosa,breachOf:breachOf};
+window.__cg={cleanMedio:cleanMedio,daysTo:daysTo,parseImport:parseImport,clean:clean,monthly:monthly,merge:merge,parseMovs:parseMovs,detectCobros:detectCobros,normGlosa:normGlosa,breachOf:breachOf};
 boot();
 })();
 </script>
