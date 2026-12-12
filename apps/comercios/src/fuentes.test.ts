@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { answerSources, sourceKind, sourceMap } from "./fuentes.js";
+import { answerSources, rubroPresence, siteOf, sourceKind, sourceMap } from "./fuentes.js";
 import { sourcesBlock } from "./panel-rapido.js";
 
 describe("the source map", () => {
@@ -16,6 +16,27 @@ describe("the source map", () => {
       "https://felinus.cl/p/1", "https://tienda.felinus.cl/x", "https://www.google.com/search?q=x", "https://maps.google.com/?cid=1",
       "https://chatgpt.com/x", "https://petco.cl/a", "https://www.petco.cl/b", "no es url",
     ])).toEqual(["maps.google.com", "petco.cl"]);
+  });
+
+  it.each([
+    ["listado.mercadolibre.cl", "mercadolibre.cl"], ["articulo.mercadolibre.com.co", "mercadolibre.com.co"], ["www.bbc.co.uk", "bbc.co.uk"],
+    ["petco.cl", "petco.cl"], ["maps.google.com", "maps.google.com"], ["a.b.tienda.cl", "tienda.cl"],
+  ])("counts %s as the site %s", (host, site) => expect(siteOf(host)).toBe(site));
+
+  it("counts the subdomains of one site as that site, once per answer", () => {
+    expect(sourceMap([answerSources("x.cl", ["https://listado.mercadolibre.cl/a", "https://articulo.mercadolibre.cl/b"])])).toEqual([
+      expect.objectContaining({ kind: "marketplace", hosts: [{ domain: "mercadolibre.cl", count: 1 }] }),
+    ]);
+  });
+
+  it("builds a rubro's presence from all its answers, leaving out stores and the rubro's own sites", () => {
+    const groups = rubroPresence([
+      { urls: ["https://www.falabella.com/x", "https://petco.cl/y", "https://reclamos.cl/z"] },
+      { urls: ["https://falabella.com/w", "https://tienda.felinus.cl/v"] },
+    ], ["felinus.cl", "www.petco.cl"]);
+    expect(groups.map((g) => g.kind)).toEqual(["resenas", "marketplace"]);
+    expect(groups[1]!.hosts).toEqual([{ domain: "falabella.com", count: 2 }]);
+    expect(groups.every((g) => g.short.length > 0)).toBe(true);
   });
 
   it("groups by kind, counts each site once per answer and orders where a small store can act first", () => {

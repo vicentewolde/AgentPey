@@ -9917,3 +9917,10 @@ Pendiente: la primera corrida, sin tope hasta agotar la ventana de 5 h, cuando V
 - `QuickAnswer.sources` and `QuickResult.fuentes` are optional: diagnoses saved before keep the older "En tu lugar aparecen" block. The classification is a fixed list of known Chilean and global hosts plus a "blog/noticias" heuristic; everything else counts as another store.
 - Tests: 228/228 in `apps/comercios`; `tsc` errors only the ones that predate this branch in `base-cli.ts`.
 - Pending: push and merge need Vicente's OK; then a real diagnosis in production to see the block with real answers.
+
+## 2026-12-12 — cc/presencia-rubro
+
+- Source map follow-ups, at Vicente's request: subdomains now count as their site (`siteOf`: `listado.mercadolibre.cl` → `mercadolibre.cl`, `mercadolibre.com.co` kept apart); and presence by rubro (`rubroPresence`): across all of a rubro's answers in the base, the non-store sites the AI cited, by kind. Shown in the one-page report (`presenceBox`), in the first fix (`improvements`) and per rubro in `resumen.md`.
+- Dry run over the local base (read-only, 12-dic): marketplaces dominate every rubro (falabella.com, mercadolibre.cl, paris.cl, ripley.cl); knasta.cl and solotodo.cl as comparators; reclamos.cl as the review site; latercera.com, df.cl, meganoticias.cl, biobiochile.cl as media.
+- Seen along the way, not fixed: duplicate rubro spellings in the base ("Alimentos y Bebidas" / "Alimentos y bebidas", "Salud y Belleza" / "Salud y belleza"…); the lowercase ones have no answers.
+- Tests 237/237; `tsc` only the `base-cli.ts` errors that predate this. Push and merge need Vicente's OK.

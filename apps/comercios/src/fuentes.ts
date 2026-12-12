@@ -24,36 +24,54 @@ const KNOWN: readonly [RegExp, SourceKind][] = [
 /** Search engines and the like: where the assistant searched, not a source to be present in. */
 const IGNORED = /(^|\.)(google|bing|duckduckgo|yahoo|brave|search|gstatic|googleusercontent|bit|t)\.[a-z.]+$|(^|\.)(openai|chatgpt|anthropic|claude|perplexity)\.[a-z]+$/;
 
+/** Second-level suffixes under which a site has three labels (mercadolibre.com.co, bbc.co.uk). */
+const TWO_LEVEL = /\.(com|co|net|org|gob|gov|edu|ac)\.[a-z]{2}$/;
+
+/** The site a host belongs to: "listado.mercadolibre.cl" → "mercadolibre.cl", "articulo.mercadolibre.com.co" → "mercadolibre.com.co". */
+export function siteOf(host: string): string {
+  const h = host.toLowerCase().replace(/^www\./, "");
+  if (GOOGLE_REVIEWS.test(h)) return h;
+  const labels = h.split(".");
+  const keep = TWO_LEVEL.test(h) ? 3 : 2;
+  return labels.length <= keep ? h : labels.slice(-keep).join(".");
+}
+
 export function sourceKind(host: string): SourceKind {
   const h = host.toLowerCase().replace(/^www\./, "");
   for (const [re, kind] of KNOWN) if (re.test(h)) return kind;
   return "tienda";
 }
 
-export const KIND_TEXT: Record<SourceKind, { label: string; action: string }> = {
+export const KIND_TEXT: Record<SourceKind, { label: string; action: string; short: string }> = {
   marketplace: {
     label: "Marketplaces",
     action: "La IA manda a comprar ahí. Si ya vendes en alguno, que tu tienda use el mismo nombre en todas partes; si no, evalúa publicar tus productos más buscados.",
+    short: "mismo nombre de tienda en todas partes, o publicar ahí lo más buscado",
   },
   comparador: {
     label: "Comparadores de precio",
     action: "La IA compara precios ahí. Revisa si tu tienda puede aparecer con su catálogo y precios al día.",
+    short: "aparecer con catálogo y precios al día",
   },
   resenas: {
     label: "Reseñas y directorios",
     action: "Ten un perfil completo con tu sitio y pídele reseñas reales a tus clientes, también en tu Perfil de Empresa de Google.",
+    short: "perfil completo y reseñas reales de clientes",
   },
   medio: {
     label: "Medios, blogs y guías",
     action: "La IA repite lo que dicen. Una nota, una lista o una guía donde aparezca tu tienda pesa en sus respuestas: ofréceles un dato o una guía útil, sin pagar por la mención.",
+    short: "una nota, lista o guía donde aparezca tu tienda, sin pagar por la mención",
   },
   redes: {
     label: "Redes y videos",
     action: "La IA usa videos y publicaciones. Que tus perfiles enlacen a tu sitio y que tus videos digan el nombre de tu tienda y de tus productos.",
+    short: "perfiles que enlacen a tu sitio y videos que nombren tu tienda",
   },
   tienda: {
     label: "Otras tiendas",
     action: "Tu competencia directa. Mira qué muestran sus fichas (precio, stock, despacho) que la IA sí entiende.",
+    short: "ver qué muestran sus fichas que la IA entiende",
   },
 };
 
@@ -64,6 +82,8 @@ export interface SourceGroup {
   readonly kind: SourceKind;
   readonly label: string;
   readonly action: string;
+  /** The step in a few words, for the one-page report. */
+  readonly short: string;
   /** Hosts of this kind and how many answers cited each, most cited first. */
   readonly hosts: readonly { domain: string; count: number }[];
 }
@@ -81,7 +101,7 @@ export function answerSources(storeDomain: string, urls: readonly string[]): str
     }
     if (host === own || host.endsWith(`.${own}`)) continue;
     if (IGNORED.test(host) && !GOOGLE_REVIEWS.test(host)) continue;
-    hosts.add(host);
+    hosts.add(siteOf(host));
   }
   return [...hosts];
 }
@@ -100,4 +120,15 @@ export function sourceMap(answers: readonly (readonly string[])[], perGroup = 6)
     ...KIND_TEXT[kind],
     hosts: byKind.get(kind)!.sort((a, b) => b.count - a.count || a.domain.localeCompare(b.domain)).slice(0, perGroup),
   }));
+}
+
+/**
+ * Where a store of a rubro should be present: the sites (not stores) that the
+ * AI cited across every answer of the rubro, its stores' questions and the
+ * general ones. Counted once per answer; the rubro's own stores left out.
+ */
+export function rubroPresence(answers: readonly { readonly urls: readonly string[] }[], storeDomains: readonly string[], perGroup = 4): SourceGroup[] {
+  const own = new Set(storeDomains.map(siteOf));
+  const sources = answers.map((a) => answerSources("", a.urls).filter((h) => !own.has(h)));
+  return sourceMap(sources, perGroup).filter((g) => g.kind !== "tienda");
 }

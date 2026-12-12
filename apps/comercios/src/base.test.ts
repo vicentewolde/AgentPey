@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { compare, cyberRubro, findEmails, galleryName, mailableEmail, parseBlackFriday, parseBlackFridayGallery, parseCyber, presence, segmentOf, type StoreInput, type Tienda } from "./base.js";
-import { correoTexto, csvIndex, fichaHtml, improvements, resumenMd } from "./ficha.js";
+import { correoTexto, csvIndex, fichaHtml, improvements, presenceBox, resumenMd } from "./ficha.js";
 import { cliError, UsageLimitError } from "./llm.js";
 import { readiness } from "./readiness.js";
 import type { Product } from "./model.js";
@@ -123,6 +123,14 @@ describe("the comparison by rubro and the sheet", () => {
     expect(ra.example?.instead).toContain("beta.cl");
     expect(ra.rubroShare[0]!.id).toBe("b");
     expect(results.find((r) => r.id === "b")!.score).toBeUndefined();
+  });
+
+  it("tells the rubro where to be present: sites the AI cited, not the rubro's stores", () => {
+    expect(ra.rubroFuentes).toEqual([expect.objectContaining({ kind: "marketplace", hosts: [{ domain: "falabella.com", count: 1 }] })]);
+    expect(presenceBox(ra)).toContain("Dónde estar en mascotas");
+    expect(presenceBox(ra)).toContain("falabella.com");
+    expect(presenceBox(ra)).not.toContain("beta.cl");
+    expect(presenceBox({ ...ra, rubroFuentes: [] })).toBe("");
   });
 
   it("writes a sheet with inline styles, the score, the dated-sample warning and the fixes", () => {

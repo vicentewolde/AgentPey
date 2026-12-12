@@ -10,6 +10,7 @@
 import { z } from "zod";
 
 import { hostOf, judge, type EngineAnswer } from "./diagnostico.js";
+import { rubroPresence, type SourceGroup } from "./fuentes.js";
 import type { Platform, Store } from "./model.js";
 import type { Readiness } from "./readiness.js";
 
@@ -354,6 +355,8 @@ export interface StoreResult {
   /** In every answer of the rubro (all its stores' questions), how often each store of the rubro is named. */
   readonly rubroShare: readonly { id: string; name: string; mentioned: number }[];
   readonly rubroAnswers: number;
+  /** Where a store of the rubro should be present: review sites, media, comparators, marketplaces and networks the AI cited across the rubro's answers. */
+  readonly rubroFuentes: readonly SourceGroup[];
   readonly rubroAvgScore: number | undefined;
   readonly rubroBest: { name: string; score: number } | undefined;
   readonly rubroStores: number;
@@ -421,7 +424,7 @@ export function compare(inputs: readonly StoreInput[], general: ReadonlyMap<stri
   const byRubro = new Map<string, StoreInput[]>();
   for (const i of inputs) byRubro.set(i.tienda.rubro, [...(byRubro.get(i.tienda.rubro) ?? []), i]);
   // Per rubro, computed once: every store's name is checked against every answer of the rubro.
-  const cache = new Map<string, { rubroAnswers: StoredAnswer[]; rubroShare: { id: string; name: string; mentioned: number }[]; rated: { name: string; rate: number }[]; rates: number[] }>();
+  const cache = new Map<string, { rubroAnswers: StoredAnswer[]; rubroShare: { id: string; name: string; mentioned: number }[]; rated: { name: string; rate: number }[]; rates: number[]; rubroFuentes: SourceGroup[] }>();
   const rubroStats = (rubro: string, peers: readonly StoreInput[]) => {
     const hit = cache.get(rubro);
     if (hit !== undefined) return hit;
@@ -429,7 +432,9 @@ export function compare(inputs: readonly StoreInput[], general: ReadonlyMap<stri
     const rubroShare = peers.map((p) => ({ id: p.tienda.id, name: p.tienda.name, mentioned: rubroAnswers.filter((a) => presence(p.store, a).mentioned).length }))
       .sort((a, b) => b.mentioned - a.mentioned);
     const own = peers.filter((p) => p.answers.length > 0).map((p) => ({ name: p.tienda.name, n: p.answers.length, rate: p.answers.filter((a) => presence(p.store, a).mentioned).length / p.answers.length }));
-    const out = { rubroAnswers, rubroShare, rated: own.filter((x) => x.n >= 4).map(({ name, rate }) => ({ name, rate })).sort((a, b) => b.rate - a.rate), rates: own.map((x) => x.rate) };
+    const domains = peers.map((p) => p.tienda.domain ?? hostOf(p.store.origin) ?? "").filter((d) => d !== "");
+    const rubroFuentes = rubroPresence([...rubroAnswers, ...(general.get(rubro) ?? [])], domains);
+    const out = { rubroAnswers, rubroShare, rubroFuentes, rated: own.filter((x) => x.n >= 4).map(({ name, rate }) => ({ name, rate })).sort((a, b) => b.rate - a.rate), rates: own.map((x) => x.rate) };
     cache.set(rubro, out);
     return out;
   };
@@ -445,7 +450,7 @@ export function compare(inputs: readonly StoreInput[], general: ReadonlyMap<stri
       if (v.mentioned) e.mentioned++;
     }
     const peers = byRubro.get(i.tienda.rubro) ?? [i];
-    const { rubroAnswers, rubroShare, rated, rates } = rubroStats(i.tienda.rubro, peers);
+    const { rubroAnswers, rubroShare, rubroFuentes, rated, rates } = rubroStats(i.tienda.rubro, peers);
     const scored = peers.filter((p) => p.readiness !== undefined && p.products > 0);
     const best = [...scored].sort((a, b) => b.readiness!.score - a.readiness!.score)[0];
     const bestRate = rated[0];
@@ -473,7 +478,7 @@ export function compare(inputs: readonly StoreInput[], general: ReadonlyMap<stri
       byEngine,
       sources: [...sources.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([d, count]) => ({ domain: d, count })),
       instead: [...instead.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([d, count]) => ({ domain: d, count })),
-      rubroShare, rubroAnswers: rubroAnswers.length,
+      rubroShare, rubroAnswers: rubroAnswers.length, rubroFuentes,
       rubroAvgScore: scored.length === 0 ? undefined : Math.round(scored.reduce((a, p) => a + p.readiness!.score, 0) / scored.length),
       rubroBest: best === undefined ? undefined : { name: best.tienda.name, score: best.readiness!.score },
       rubroStores: peers.length,
