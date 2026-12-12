@@ -17,7 +17,35 @@ export const SOURCES = {
   evmRpc: "https://ethereum-rpc.publicnode.com",
   mempool: "https://mempool.space/api",
   prices: "https://api.coingecko.com/api/v3/simple/price?ids=stellar,ethereum,bitcoin,usd-coin&vs_currencies=clp",
+  /** Fallback when CoinGecko rate-limits the server's shared IP: units of each currency per 1 USD. */
+  pricesFallback: "https://api.coinbase.com/v2/exchange-rates?currency=USD",
 } as const;
+
+/** CLP prices from CoinGecko, or from Coinbase's USD rates when CoinGecko does not answer. */
+async function fetchPrices(f: typeof fetch): Promise<{ clp: Record<string, number>; fuente: string }> {
+  try {
+    const r = await getJson(f, SOURCES.prices);
+    const b = r.body as Record<string, { clp?: number }> | null;
+    if (r.status !== 200 || b === null) throw new Error(String(r.status));
+    const clp: Record<string, number> = {};
+    for (const [k, id] of [["XLM", "stellar"], ["ETH", "ethereum"], ["BTC", "bitcoin"], ["USDC", "usd-coin"]] as const) {
+      const v = b[id]?.clp;
+      if (typeof v === "number") clp[k] = v;
+    }
+    if (clp.XLM === undefined) throw new Error("incomplete");
+    if (clp.USDC !== undefined) clp.USD = clp.USDC;
+    return { clp, fuente: "CoinGecko" };
+  } catch {
+    const r = await getJson(f, SOURCES.pricesFallback);
+    const rates = (r.body as { data?: { rates?: Record<string, string> } } | null)?.data?.rates;
+    const perUsd = (k: string) => Number(rates?.[k]);
+    const clpUsd = perUsd("CLP");
+    if (r.status !== 200 || !(clpUsd > 0)) throw new Error(`coinbase ${r.status}`);
+    const clp: Record<string, number> = { USD: clpUsd };
+    for (const k of ["XLM", "ETH", "BTC", "USDC"]) if (perUsd(k) > 0) clp[k] = Math.round((clpUsd / perUsd(k)) * 100) / 100;
+    return { clp, fuente: "Coinbase" };
+  }
+}
 
 const querySchema = z.object({ red: z.enum(["stellar", "evm", "btc"]), direccion: z.string().min(20).max(100) }).strict();
 const EVM = /^0x[0-9a-fA-F]{40}$/;
@@ -83,7 +111,7 @@ export async function balancesOf(f: typeof fetch, red: "stellar" | "evm" | "btc"
   return [{ activo: "BTC", monto: s === undefined ? 0 : (s.funded_txo_sum - s.spent_txo_sum) / 1e8 }];
 }
 
-let priceCache: { at: number; clp: Record<string, number> } | undefined;
+let priceCache: { at: number; clp: Record<string, number>; fuente: string } | undefined;
 
 /** Answers the crypto routes, or `undefined` for any other path. */
 export async function routeCripto(request: CriptoRequest, deps: CriptoDeps): Promise<CriptoResponse | undefined> {
@@ -95,22 +123,12 @@ export async function routeCripto(request: CriptoRequest, deps: CriptoDeps): Pro
   if (request.pathname === "/api/cuenta/precios" && request.method === "GET") {
     if (priceCache === undefined || now() - priceCache.at > PRICE_TTL_MS) {
       try {
-        const r = await getJson(f, SOURCES.prices);
-        const b = r.body as Record<string, { clp?: number }> | null;
-        if (r.status !== 200 || b === null) throw new Error(String(r.status));
-        const pick = (id: string) => (typeof b[id]?.clp === "number" ? b[id]!.clp! : null);
-        const clp: Record<string, number> = {};
-        for (const [k, id] of [["XLM", "stellar"], ["ETH", "ethereum"], ["BTC", "bitcoin"], ["USDC", "usd-coin"]] as const) {
-          const v = pick(id);
-          if (v !== null) clp[k] = v;
-        }
-        if (clp.USDC !== undefined) clp.USD = clp.USDC;
-        priceCache = { at: now(), clp };
+        priceCache = { at: now(), ...(await fetchPrices(f)) };
       } catch {
         if (priceCache === undefined) return refuse(502, "Upstream", "no pude leer los precios; intenta en un rato");
       }
     }
-    return { status: 200, body: { ok: true, clp: priceCache.clp, at: new Date(priceCache.at).toISOString(), fuente: "CoinGecko" } };
+    return { status: 200, body: { ok: true, clp: priceCache.clp, at: new Date(priceCache.at).toISOString(), fuente: priceCache.fuente } };
   }
 
   if (request.pathname === "/api/cuenta/cripto" && request.method === "POST") {
