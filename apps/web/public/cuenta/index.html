@@ -346,7 +346,9 @@ function cleanMedio(m){m=m||{};var clase=["tarjeta","cuenta","wallet"].indexOf(m
     red:["stellar","evm","btc",""].indexOf(m.red)>=0?m.red:"",direccion:str(m.direccion,120).trim(),
     estado:m.estado==="cerrada"?"cerrada":"activa",notas:str(m.notas,300),mod:isoStr(m.mod)}}
 function cleanBuzon(b){if(!b||typeof b!=="object"||!b.priv||!b.pub)return null;return {priv:b.priv,pub:b.pub,agentes:(Array.isArray(b.agentes)?b.agentes:[]).map(function(x){return str(x,60)}).slice(0,5),mod:isoStr(b.mod)}}
-function cleanCargo(c){c=c||{};var m=Number(c.monto);return {id:str(c.id,64),fecha:dateStr(c.fecha),glosa:str(c.glosa,120),monto:isFinite(m)?m:0,moneda:c.moneda==="USD"?"USD":"CLP",cuenta:str(c.cuenta,40)}}
+/* Un número de tarjeta, cuenta o línea de crédito en una glosa queda solo con sus últimos 4 dígitos. */
+function maskNums(t){return String(t||"").replace(/\d(?:[ -]?\d){7,}/g,function(m){var d=m.replace(/\D/g,"");return "••••"+d.slice(-4)})}
+function cleanCargo(c){c=c||{};var m=Number(c.monto);return {id:str(c.id,64),fecha:dateStr(c.fecha),glosa:maskNums(str(c.glosa,160)).slice(0,120),monto:isFinite(m)?m:0,moneda:c.moneda==="USD"?"USD":"CLP",cuenta:str(c.cuenta,40)}}
 function joinCargos(x,y){var seen={},out=[];x.concat(y).forEach(function(c){if(c.id&&c.fecha&&!seen[c.id]){seen[c.id]=1;out.push(c)}});return out.sort(function(a,b){return a.fecha<b.fecha?1:-1}).slice(0,3000)}
 function cleanState(x){x=x&&typeof x==="object"?x:{};return {v:1,buzon:cleanBuzon(x.buzon),cargos:joinCargos(Array.isArray(x.cargos)?x.cargos.map(cleanCargo):[],[]),cuentas:Array.isArray(x.cuentas)?x.cuentas.map(clean):[],medios:Array.isArray(x.medios)?x.medios.map(cleanMedio):[],perfil:cleanPerfil(x.perfil),
   borradas:(Array.isArray(x.borradas)?x.borradas:[]).filter(function(t){return t&&t.id}).map(function(t){return {id:str(t.id,40),at:isoStr(t.at)}})}}
@@ -475,8 +477,9 @@ async function cloudSyncOnce(){
     var remote=got.body.doc,rev=got.body.rev||0,changedRemote=true;
     if(remote){
       if(remote.salt!==b64(salt)||iterOf(remote)!==iter){syncView("",true);return}
-      var rs;try{rs=cleanState(await unseal(key,remote))}catch(e){syncView("La copia de la nube no abre con tu frase.");return}
-      var m=merge(state,rs);changedRemote=JSON.stringify(m)!==JSON.stringify(rs);
+      var rs,rsRaw;try{rsRaw=await unseal(key,remote);rs=cleanState(rsRaw)}catch(e){syncView("La copia de la nube no abre con tu frase.");return}
+      /* Se compara con la copia tal como está en la nube: si allá quedó algo sin normalizar (p. ej. un número sin enmascarar), se reemplaza. */
+      var m=merge(state,rs);changedRemote=JSON.stringify(m)!==JSON.stringify(rsRaw);
       if(JSON.stringify(m)!==JSON.stringify(cleanState(state))){state=m;quietSync=true;await persist();quietSync=false;render()}
     }
     if(!changedRemote){c.at=nowIso();setCloud(c);syncView();bzCheck(true);return}
@@ -642,6 +645,8 @@ $("gateForm").addEventListener("submit",async function(ev){
 });
 function enterApp(){
   $("pass").value="";$("pass2").value="";
+  /* Normaliza al abrir (por ejemplo, enmascara números largos en glosas antiguas) y guarda si cambió algo. */
+  try{var cs0=cleanState(state);if(JSON.stringify(cs0.cargos)!==JSON.stringify(state.cargos||[])){state=Object.assign({},state,{cargos:cs0.cargos});setTimeout(function(){persist()},0)}}catch(e){}
   $("gate").hidden=true;$("app").hidden=false;$("lockBtn").hidden=false;
   if(unwatch)unwatch();unwatch=store.watch(onRemote);
   syncView();cloudSoon(0);walletView();loadPrecios().then(function(){if(!criptoDone)criptoRefresh()});
@@ -718,6 +723,7 @@ function render(){
   var noLog=act.filter(function(a){return cobra(a)&&!a.ultimoIngreso}).length, rev=act.filter(needsReview).length;
   if(noLog){var b1=el("button","alert soft",noLog+" cuentas cobran y no tienen anotado tu último ingreso");b1.addEventListener("click",function(){setFilter("cobran")});al.appendChild(b1)}
   if(rev){var b2=el("button","alert soft",rev+" cuentas con datos de cobro por completar");b2.addEventListener("click",function(){setFilter("revisar")});al.appendChild(b2)}
+  if(extVersion&&verLt(extVersion,"0.3.2")){var bx=el("button","alert","Actualiza la extensión de Chrome a la 0.3.2: la tuya puede volver a subir números sin enmascarar.");al.appendChild(bx)}
   act.forEach(function(a){
     var br=breachOf(a);if(!br)return;
     var b3=el("button","alert","Filtración en "+br.nombre+" ("+br.fecha.slice(0,7)+")"+(br.claves?": se filtraron claves. Cambia la tuya en Bitwarden":": revisa tu cuenta"));
@@ -1214,7 +1220,7 @@ async function bzCheck(silent){
 }
 $("bzCheck").addEventListener("click",function(){bzCheck(false)});
 
-window.__cg={nextDate:nextDate,toCLP:toCLP,hashId:hashId,bzApply:bzApply,bzCobros:bzCobros,cleanMedio:cleanMedio,daysTo:daysTo,parseImport:parseImport,clean:clean,monthly:monthly,merge:merge,parseMovs:parseMovs,detectCobros:detectCobros,normGlosa:normGlosa,breachOf:breachOf};
+window.__cg={maskNums:maskNums,cleanCargo:cleanCargo,nextDate:nextDate,toCLP:toCLP,hashId:hashId,bzApply:bzApply,bzCobros:bzCobros,cleanMedio:cleanMedio,daysTo:daysTo,parseImport:parseImport,clean:clean,monthly:monthly,merge:merge,parseMovs:parseMovs,detectCobros:detectCobros,normGlosa:normGlosa,breachOf:breachOf};
 boot();
 })();
 </script>
