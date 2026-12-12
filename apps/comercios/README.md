@@ -379,3 +379,11 @@ shows "Dónde buscó la IA en tu lugar", with one step per kind for the store.
 The steps are about free, real presence; none suggests buying links or
 mentions. Diagnoses saved before this change have no sources and keep showing
 the older "En tu lugar aparecen" list.
+
+Presence by rubro (`rubroPresence` in `src/fuentes.ts`): across every answer of
+a rubro in the base (its stores' questions and the general ones), the sites
+that are not stores and that the AI cited, grouped by kind. `compare` adds it to
+each store as `rubroFuentes`. The one-page report shows it as "Dónde estar en
+<rubro>", the first fix names the top kind, and `resumen.md` lists it per
+rubro. Subdomains count as their site (`siteOf`): listado.mercadolibre.cl is
+mercadolibre.cl.

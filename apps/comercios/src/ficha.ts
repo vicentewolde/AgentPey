@@ -37,7 +37,9 @@ export function improvements(r: StoreResult): string[] {
   const out = r.weakest.filter((w) => w.pass < 0.8).map((w) => `${FIX[w.key] ?? w.label} Hoy lo cumple el ${Math.round(w.pass * 100)}% de tus productos.`);
   if (r.products === 0) out.unshift("No encontramos en tu sitio datos de producto legibles por máquina (nombre, precio, stock). Los asistentes de IA usan esos datos para recomendar productos: hay que publicarlos (datos estructurados en cada ficha, o un feed de productos).");
   if (r.answers > 0 && r.mentioned < r.answers / 2) {
-    if (r.sources.length > 0) out.push(`Estar en los sitios que la IA usó como fuente en tu rubro: ${r.sources.slice(0, 3).map((x) => x.domain).join(", ")}.`);
+    const where = r.rubroFuentes[0];
+    if (where !== undefined) out.push(`Estar donde la IA busca en tu rubro. ${where.label}: ${where.hosts.slice(0, 3).map((x) => x.domain).join(", ")}; ${where.short}.`);
+    else if (r.sources.length > 0) out.push(`Estar en los sitios que la IA usó como fuente en tu rubro: ${r.sources.slice(0, 3).map((x) => x.domain).join(", ")}.`);
     out.push("Enviar tu catálogo a ChatGPT como feed de productos (OpenAI ya recibe feeds de tiendas) para que pueda mostrar tus productos con precio y stock.");
     out.push("Páginas de producto que respondan lo que pregunta el comprador (despacho a regiones, garantía, cuotas), que la IA pueda citar.");
   }
@@ -166,6 +168,8 @@ export function resumenMd(results: readonly StoreResult[], tiendas: readonly Tie
       const ours = rs.filter((r) => r.general.mentioned > 0).map((r) => `${r.name} (${r.general.mentioned})`);
       lines.push(`Preguntas generales del rubro (${g.answers}, sin nombrar tiendas): la IA mandó a ${g.top.slice(0, 8).map((x) => `${x.domain} (${x.count})`).join(", ")}. Pymes de la base que aparecieron: ${ours.join(", ") || "ninguna"}.`, ``);
     }
+    const where = rs[0]?.rubroFuentes ?? [];
+    if (where.length > 0) lines.push(`Dónde estar en el rubro (sitios que la IA citó en sus respuestas, sin contar tiendas): ${where.map((g) => `${g.label}: ${g.hosts.map((x) => `${x.domain} (${x.count})`).join(", ")}`).join(" · ")}.`, ``);
     lines.push(`| Tienda | Plataforma | Productos | Puntaje | Aparece |`, `|---|---|---|---|---|`);
     for (const r of [...rs].sort((a, b) => (b.score ?? -1) - (a.score ?? -1))) lines.push(`| ${r.name} | ${r.platform} | ${r.products} | ${r.score ?? "sin leer"} | ${r.answers ? `${r.mentioned}/${r.answers}` : "sin diagnóstico"} |`);
     lines.push(``);
@@ -203,6 +207,13 @@ const BAR_COLORS = { own: "#d9480f", avg: "#9a948a", best: "#2b2a27" };
 
 function bars(rows: readonly { label: string; value: number; max: number; text: string; color: string }[]): string {
   return rows.map((b) => `<div class="bar"><span class="bl">${esc(b.label)}</span><span class="bt"><span style="width:${Math.max(2, Math.round((100 * b.value) / (b.max || 1)))}%;background:${b.color}"></span></span><span class="bv">${esc(b.text)}</span></div>`).join("");
+}
+
+/** Where a store of the rubro should be present, from the AI's sources across the rubro: three kinds at most, each with its step. */
+export function presenceBox(r: StoreResult): string {
+  const groups = r.rubroFuentes.slice(0, 3);
+  if (groups.length === 0) return "";
+  return `<div class="box" style="margin-top:10px"><h2>Dónde estar en ${esc(r.rubro.toLowerCase())}</h2><table>${groups.map((g) => `<tr><td><b>${esc(g.label)}</b>: ${g.hosts.slice(0, 3).map((x) => esc(x.domain)).join(", ")}<br><span class="muted" style="margin:0">${esc(g.short)}</span></td></tr>`).join("")}</table><p class="muted">Sitios que la IA citó al responder preguntas de compra de tu rubro, sin contar tiendas. Estar de verdad en ellos, sin pagar por menciones.</p></div>`;
 }
 
 const passColor = (p: number) => (p >= 0.9 ? "#2f7d32" : p >= 0.6 ? "#b7791f" : "#c0392b");
@@ -258,6 +269,7 @@ ${ex ? `<div class="quote"><b>Una respuesta real.</b> Pregunta: “${esc(cut(ex.
 <div class="box"><h2>Quién aparece en tu lugar</h2>${instead.length === 0 ? `<p class="muted">Sin datos en esta muestra.</p>` : bars(instead.map((x) => ({ label: x.domain, value: x.count, max: maxInstead, text: `${x.count} resp.`, color: BAR_COLORS.avg })))}${r.general.answers > 0 ? `<p class="muted" style="color:#1d1d1b"><b>Preguntas generales de ${esc(r.rubro.toLowerCase())}</b> (sin pensar en ninguna tienda): ${r.general.mentioned === 0 ? `tu sitio no apareció en ninguna de ${r.general.answers}` : `tu sitio apareció en ${r.general.mentioned} de ${r.general.answers}`}. Los más recomendados: ${r.general.top.slice(0, 5).map((x) => `${esc(x.domain)} (${x.count})`).join(", ")}.</p>` : ""}${r.sources.length > 0 ? `<p class="muted">Sitios que la IA usó como fuente: ${r.sources.slice(0, 4).map((x) => esc(x.domain)).join(", ")}.</p>` : ""}</div>
 <div class="box"><h2>Tu catálogo, punto por punto</h2>${checks.length === 0 ? `<p class="muted">Sin catálogo leído.</p>` : `<table>${checks.map((c) => `<tr><td>${esc(c.label)}</td><td class="p" style="color:${passColor(c.pass)}">${Math.round(100 * c.pass)}%</td></tr>`).join("")}</table><p class="muted">% de tus productos que cumple cada punto.</p>`}</div>
 </div>
+${presenceBox(r)}
 <div class="box" style="margin-top:10px"><h2>Lo primero que arreglaría</h2><ol>${fixes.map((f) => `<li>${esc(f)}</li>`).join("")}</ol></div>
 <div class="cta"><div><b>¿Lo revisamos juntos en 15 minutos?</b><br>Te mostramos las respuestas completas, medimos cada semana y corregimos el catálogo contigo.</div><div style="text-align:right;white-space:nowrap">Vicente Wolde<br><a href="mailto:vicente@agentpey.com">vicente@agentpey.com</a><br>agentpey.com</div></div>
 <footer>Cómo lo medimos: preguntas de compra que haría un comprador chileno de este rubro, hechas a asistentes de IA con búsqueda web (${Object.keys(r.byEngine).map(engineName).join(" y ") || "—"}) el ${esc(period)}. "Te recomienda" = la respuesta escribe tu dominio o enlaza una página de tu sitio. El puntaje del catálogo revisa tus productos públicos en 10 puntos. Las respuestas de la IA cambian de una vez a otra: es una muestra con fecha, no un ranking.${r.repeated > 0 ? ` Repetimos ${r.repeated} preguntas a otra hora: en ${r.changed} cambió el resultado.` : ""} Datos públicos de tu sitio; no usamos información privada.</footer>
