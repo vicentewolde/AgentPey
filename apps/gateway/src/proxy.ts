@@ -33,12 +33,20 @@ export function proxyRequest(req: IncomingMessage, res: ServerResponse, target: 
     { host: target.host, port: target.port, path: req.url, method: req.method, headers: req.headers },
     (upstreamRes) => {
       res.writeHead(upstreamRes.statusCode ?? 502, upstreamRes.headers);
+      upstreamRes.on("error", () => res.destroy());
       upstreamRes.pipe(res);
     },
   );
   upstream.on("error", () => {
+    if (res.destroyed) return;
     if (!res.headersSent) res.writeHead(502, { "content-type": "text/plain; charset=utf-8" });
     res.end("bad gateway: the internal service did not answer\n");
+  });
+  // The client went away before the answer ended (a closed tab, a dropped
+  // stream): `pipe` only unhooks, so without this the upstream request, its
+  // socket and whatever it already buffered stayed alive in the gateway.
+  res.on("close", () => {
+    if (!res.writableFinished) upstream.destroy();
   });
   req.pipe(upstream);
 }

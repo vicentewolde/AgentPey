@@ -56,6 +56,8 @@ describe("proxyRequest", () => {
   let gateway: Server | undefined;
 
   afterEach(async () => {
+    upstream?.closeAllConnections();
+    gateway?.closeAllConnections();
     if (upstream !== undefined) await close(upstream);
     if (gateway !== undefined) await close(gateway);
     upstream = undefined;
@@ -107,5 +109,36 @@ describe("proxyRequest", () => {
 
     const result = await requestWithHost(gatewayPort, { host: "agentpey.com" });
     expect(result.status).toBe(502);
+  });
+
+  it("closes the upstream request when the client goes away before the response ends", async () => {
+    let upstreamClosed: () => void = () => {};
+    const closed = new Promise<void>((resolve) => (upstreamClosed = resolve));
+    upstream = createServer((req, res) => {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write("data: first\n\n");
+      const tick = setInterval(() => res.write("data: more\n\n"), 10);
+      res.on("close", () => {
+        clearInterval(tick);
+        upstreamClosed();
+      });
+    });
+    const upstreamPort = await listen(upstream);
+    gateway = createServer((req, res) => proxyRequest(req, res, { host: "127.0.0.1", port: upstreamPort }));
+    const gatewayPort = await listen(gateway);
+
+    await new Promise<void>((resolve, reject) => {
+      const req = httpRequest({ host: "127.0.0.1", port: gatewayPort, path: "/sse", headers: { host: "mcp.agentpey.com" } }, (res) => {
+        res.once("data", () => {
+          req.destroy();
+          resolve();
+        });
+      });
+      req.on("error", () => {});
+      req.on("timeout", reject);
+      req.end();
+    });
+    const result = await Promise.race([closed.then(() => "closed"), new Promise((r) => setTimeout(() => r("still open"), 1000))]);
+    expect(result).toBe("closed");
   });
 });
