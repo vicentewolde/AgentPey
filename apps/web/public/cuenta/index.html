@@ -76,6 +76,9 @@ input,select,textarea{width:100%;border:0;background:var(--fill-2);border-radius
 input:focus,select:focus,textarea:focus{outline:none;background:var(--surface);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 35%,transparent)}
 input[type=checkbox]{width:22px;min-height:22px;height:22px;accent-color:var(--accent);box-shadow:none;padding:0}
 input[type=file]{padding:9px;font-size:.88rem}
+.pw{position:relative;display:block}
+.pw input{padding-right:84px}
+.pw button{position:absolute;right:5px;top:50%;transform:translateY(-50%);padding:6px 12px;font-size:.82rem;min-height:0;background:transparent}
 label{display:flex;flex-direction:column;gap:6px;font-size:.8rem;font-weight:600;color:var(--muted);min-width:0;letter-spacing:0}
 .panel{background:var(--surface);border-radius:var(--r);padding:20px;display:flex;flex-direction:column;gap:14px;box-shadow:var(--shadow)}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
@@ -195,8 +198,8 @@ section.panel{scroll-margin-top:84px}
       <p class="muted">Si ya usas la extensión, tu libreta está en la nube cifrada: firma con tu wallet y luego escribe tu frase maestra. Si es primera vez, crea una abajo.</p>
     </div>
     <form id="gateForm" class="grid2" hidden>
-      <label>Frase maestra<input id="pass" type="password" autocomplete="off" required></label>
-      <label id="pass2Wrap" hidden>Repite la frase<input id="pass2" type="password" autocomplete="off"></label>
+      <label>Frase maestra<span class="pw"><input id="pass" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" required><button type="button" class="ver" aria-controls="pass" aria-pressed="false">Ver</button></span></label>
+      <label id="pass2Wrap" hidden>Repite la frase<span class="pw"><input id="pass2" type="password" autocomplete="off" autocapitalize="none" spellcheck="false"><button type="button" class="ver" aria-controls="pass2" aria-pressed="false">Ver</button></span></label>
       <div class="row"><button class="primary" id="gateBtn" type="submit">Abrir</button></div>
     </form>
     <p class="err" id="gateErr" hidden></p>
@@ -294,7 +297,7 @@ section.panel{scroll-margin-top:84px}
         <h2>Sincronizar con tu wallet</h2>
         <p class="muted" id="syncTxt">Guarda una copia cifrada en agentpey.com, a nombre de tu wallet de Stellar. Así la abres en otro equipo y la extensión de Chrome queda al día. AgentPey no puede leerla: se abre solo con tu frase maestra, que nunca sale de este dispositivo.</p>
         <div id="joinWrap" hidden>
-          <label>Frase de la libreta de la nube<input id="joinPass" type="password" autocomplete="off"></label>
+          <label>Frase de la libreta de la nube<span class="pw"><input id="joinPass" type="password" autocomplete="off" autocapitalize="none" spellcheck="false"><button type="button" class="ver" aria-controls="joinPass" aria-pressed="false">Ver</button></span></label>
           <p class="muted">En la nube hay una libreta creada en otro equipo. Con su frase se juntan las dos; desde ahí esta usa esa frase.</p>
         </div>
         <p class="err" id="syncErr" hidden></p>
@@ -401,6 +404,10 @@ section.panel{scroll-margin-top:84px}
 (function(){
 "use strict";
 var $=function(id){return document.getElementById(id)};
+/* "Ver" muestra la frase como texto: así funcionan los atajos de teclado (reemplazos de texto), que el teclado no aplica en campos de contraseña. */
+function pwShow(b,on){var i=$(b.getAttribute("aria-controls"));i.type=on?"text":"password";b.textContent=on?"Ocultar":"Ver";b.setAttribute("aria-pressed",on?"true":"false")}
+function pwHide(){document.querySelectorAll("button.ver").forEach(function(b){pwShow(b,false)})}
+document.addEventListener("click",function(ev){var b=ev.target.closest&&ev.target.closest("button.ver");if(!b)return;var on=$(b.getAttribute("aria-controls")).type==="password";pwShow(b,on);$(b.getAttribute("aria-controls")).focus()});
 var enc=new TextEncoder(), dec=new TextDecoder();
 function b64(u8){var s="";for(var i=0;i<u8.length;i++)s+=String.fromCharCode(u8[i]);return btoa(s)}
 function unb64(s){var b=atob(s),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
@@ -616,7 +623,7 @@ async function joinWithPhrase(){
   var d=got.body.doc,it=iterOf(d);if(!it){syncView("No reconozco el cifrado de la copia de la nube.",true);return}
   var s2=unb64(d.salt),k2=await deriveKey($("joinPass").value,s2,it),rs;
   try{rs=cleanState(await unseal(k2,d))}catch(e){syncView("Esa frase no abre la copia de la nube.",true);return}
-  $("joinPass").value="";
+  $("joinPass").value="";pwHide();
   state=merge(state,rs);salt=s2;key=k2;iter=it;quietSync=true;await persist();quietSync=false;render();
   var put=await apiCall("PUT","/api/cuenta/boveda",c.token,{doc:await localDoc(),rev:got.body.rev});
   if(put.status===200){c.at=nowIso();setCloud(c);syncView()}else cloudSoon(0);
@@ -728,7 +735,7 @@ async function boot(){
 }
 function showGate(){
   $("gate").hidden=false;$("app").hidden=true;$("editor").hidden=true;$("importer").hidden=true;$("medEditor").hidden=true;$("cobros").hidden=true;$("lockBtn").hidden=true;
-  $("gateForm").hidden=false;$("gateErr").hidden=true;$("pass").value="";$("pass2").value="";
+  $("gateForm").hidden=false;$("gateErr").hidden=true;$("pass").value="";$("pass2").value="";pwHide();
   if(existing){$("gateTitle").textContent="Abre tu libreta";$("gateMsg").textContent="Escribe tu frase maestra.";$("pass2Wrap").hidden=true;$("gateBtn").textContent="Abrir"}
   else{$("gateTitle").textContent=canCloud()?"Abre o crea tu libreta":"Crea tu libreta";$("gateMsg").textContent="Elige una frase maestra de al menos 12 caracteres. Guárdala en Bitwarden. Si ya tenías una libreta, restaura tu respaldo abajo.";$("pass2Wrap").hidden=false;$("gateBtn").textContent="Crear"}
   $("restoreWrap").hidden=!!existing;$("restoreFile").value="";$("pullWrap").hidden=!!existing||!canCloud();
@@ -756,7 +763,7 @@ $("gateForm").addEventListener("submit",async function(ev){
   }finally{$("gateBtn").disabled=false}
 });
 function enterApp(){
-  $("pass").value="";$("pass2").value="";
+  $("pass").value="";$("pass2").value="";pwHide();
   /* Normaliza al abrir (por ejemplo, enmascara números largos en glosas antiguas) y guarda si cambió algo. */
   try{var cs0=cleanState(state);if(JSON.stringify(cs0.cargos)!==JSON.stringify(state.cargos||[])){state=Object.assign({},state,{cargos:cs0.cargos});setTimeout(function(){persist()},0)}}catch(e){}
   $("gate").hidden=true;$("app").hidden=false;$("lockBtn").hidden=false;
