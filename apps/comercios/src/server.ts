@@ -26,6 +26,7 @@ import type { Analysis } from "./entender.js";
 import { llmsTxt, openAiFeed } from "./feeds.js";
 import { GUIDE_ORIGIN, GUIDE_PATH, GUIDE_RUBROS, guideHtml, guidesIndexHtml, INDEXNOW_KEY, robotsTxt, sitemapXml } from "./guia.js";
 import { brandHtml, brandsIndexHtml } from "./marcas.js";
+import { STUDY_SLUG, STUDY_UPDATED, studyHtml } from "./estudio.js";
 import { countedPath, requestIp, VisitCounter, visitor } from "./visitas.js";
 import { productHtml, productsIndexHtml, productUpdated } from "./productos.js";
 import { APP_MCP_PATH, LIMITED, MAX_BODY, PUBLIC_MCP_PATH, publicMcpHttp, siteLlmsTxt } from "./ias.js";
@@ -318,7 +319,7 @@ const server = createServer(async (req, res) => {
     }
     if (read && path === `${GUIDE_PATH}/sitemap.xml`) {
       const products = (await data.productGroups()).map((g) => ({ slug: g.slug, updatedAt: productUpdated(g) }));
-      return send(res, 200, "application/xml; charset=utf-8", sitemapXml(await data.guides(), await data.brandSummaries(), products), publicPage);
+      return send(res, 200, "application/xml; charset=utf-8", sitemapXml(await data.guides(), await data.brandSummaries(), products, [{ slug: STUDY_SLUG, updatedAt: STUDY_UPDATED }]), publicPage);
     }
     // The same product across stores (productos.ts).
     if (read && (path === `${GUIDE_PATH}/productos` || path === `${GUIDE_PATH}/productos/`)) {
@@ -370,6 +371,8 @@ const server = createServer(async (req, res) => {
       const found = await data.findPolicies(domain, terms, POLICY_LIMIT);
       return send(res, 200, "application/json; charset=utf-8", JSON.stringify(policiesJson(q, found)), headers);
     }
+    // The AI study (estudio.ts), a fixed page, before the guide slugs.
+    if (read && (path === `${GUIDE_PATH}/${STUDY_SLUG}` || path === `${GUIDE_PATH}/${STUDY_SLUG}/`)) return send(res, 200, "text/html; charset=utf-8", studyHtml(), publicPage);
     const g = new RegExp(`^${GUIDE_PATH}/([a-z0-9-]+)/?$`).exec(path);
     if (read && g) {
       const guides = await data.guides();
