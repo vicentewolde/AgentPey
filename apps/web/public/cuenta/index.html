@@ -19,81 +19,165 @@
 </head>
 <body>
 <style>
-/* Libreta de cuentas: una columna angosta pensada para el teléfono; resumen arriba, lista debajo. */
+/* Cuenta global · estilo AgentPey ("Apple"): fondo niebla, tarjetas blancas, tinta casi negra, un solo azul.
+   Tipografía del sistema (SF en Apple). Pestañas: barra inferior en el teléfono, control segmentado en pantallas anchas. */
 :root{
-  --bg:#f2f4f8; --surface:#ffffff; --line:#d9dee8; --fg:#131c33; --muted:#5b6680;
-  --accent:#2f4bd8; --accent-fg:#ffffff; --charge:#9a5b00; --charge-bg:#fdf1d8;
-  --alert:#b3261e; --alert-bg:#fde8e6; --ok:#17694a; --ok-bg:#e1f3ea;
-  --sans:"Figtree",system-ui,-apple-system,"Segoe UI",sans-serif;
-  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  --bg:#f5f5f7; --surface:#ffffff; --surface-2:#fbfbfd; --fill:rgba(118,118,128,.12); --fill-2:rgba(118,118,128,.08);
+  --line:#d2d2d7; --sep:rgba(60,60,67,.14); --fg:#1d1d1f; --muted:#6e6e73;
+  --accent:#176bff; --accent-fg:#ffffff; --accent-soft:#e8f0ff; --link:#0a5bd9;
+  --charge:#a35200; --charge-bg:#fff3e0; --alert:#c4122f; --alert-bg:#fdecee; --ok:#1a7f45; --ok-bg:#e8f6ee;
+  --bar-bg:rgba(245,245,247,.78); --shadow:0 1px 1px rgba(0,0,0,.03),0 8px 28px rgba(0,0,0,.05);
+  --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Segoe UI",system-ui,sans-serif;
+  --display:-apple-system,BlinkMacSystemFont,"SF Pro Display","Inter Tight","Inter","Segoe UI",system-ui,sans-serif;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
+  --r:18px; --r-sm:12px; --pill:980px; color-scheme:light;
 }
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
-  --bg:#0f1320; --surface:#181d2e; --line:#2b3350; --fg:#e9ecf5; --muted:#9aa4c0;
-  --accent:#8ea0ff; --accent-fg:#0f1320; --charge:#f2c14e; --charge-bg:#3a2e10;
-  --alert:#ff8a80; --alert-bg:#3d1a18; --ok:#7fd6ad; --ok-bg:#143326; color-scheme:dark } }
+  --bg:#000000; --surface:#1c1c1e; --surface-2:#2c2c2e; --fill:rgba(118,118,128,.24); --fill-2:rgba(118,118,128,.16);
+  --line:#38383a; --sep:rgba(84,84,88,.6); --fg:#f5f5f7; --muted:#98989d;
+  --accent:#2997ff; --accent-fg:#000000; --accent-soft:#0d2547; --link:#2997ff;
+  --charge:#ffb340; --charge-bg:#3a2a0c; --alert:#ff6961; --alert-bg:#3a1414; --ok:#30d158; --ok-bg:#0f2a19;
+  --bar-bg:rgba(22,22,23,.78); --shadow:none; color-scheme:dark } }
 :root[data-theme="dark"]{
-  --bg:#0f1320; --surface:#181d2e; --line:#2b3350; --fg:#e9ecf5; --muted:#9aa4c0;
-  --accent:#8ea0ff; --accent-fg:#0f1320; --charge:#f2c14e; --charge-bg:#3a2e10;
-  --alert:#ff8a80; --alert-bg:#3d1a18; --ok:#7fd6ad; --ok-bg:#143326; color-scheme:dark }
+  --bg:#000000; --surface:#1c1c1e; --surface-2:#2c2c2e; --fill:rgba(118,118,128,.24); --fill-2:rgba(118,118,128,.16);
+  --line:#38383a; --sep:rgba(84,84,88,.6); --fg:#f5f5f7; --muted:#98989d;
+  --accent:#2997ff; --accent-fg:#000000; --accent-soft:#0d2547; --link:#2997ff;
+  --charge:#ffb340; --charge-bg:#3a2a0c; --alert:#ff6961; --alert-bg:#3a1414; --ok:#30d158; --ok-bg:#0f2a19;
+  --bar-bg:rgba(22,22,23,.78); --shadow:none; color-scheme:dark }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:16px;line-height:1.45}
-.wrap{max-width:720px;margin:0 auto;padding-block:20px 48px;
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:17px;line-height:1.47;letter-spacing:-.012em;
+  -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+body.con-tabs{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+.wrap{max-width:760px;margin:0 auto;padding-block:0 48px;
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
-  display:flex;flex-direction:column;gap:18px}
-header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-h1{font-size:1.5rem;font-weight:700;margin:0;letter-spacing:-.01em;flex:1;min-width:0}
-h2{font-size:1.05rem;margin:0;font-weight:600;text-wrap:balance}
+  display:flex;flex-direction:column;gap:16px}
+header{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  margin:0 calc(-1 * max(16px,env(safe-area-inset-left,0px)));padding:14px max(16px,env(safe-area-inset-left,0px)) 12px;
+  background:var(--bar-bg);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-bottom:.5px solid var(--sep)}
+h1{font-family:var(--display);font-size:1.45rem;font-weight:700;margin:0;letter-spacing:-.025em;flex:1;min-width:0}
+h2{font-family:var(--display);font-size:1.2rem;margin:0;font-weight:600;letter-spacing:-.02em;text-wrap:balance}
 p{margin:0}
-.muted{color:var(--muted);font-size:.9rem}
-.sync{font-size:.8rem;color:var(--muted)}
-button,select,input,textarea{font:inherit;color:inherit}
-button{cursor:pointer;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:9px 14px;font-weight:600}
-button.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
-button.danger{color:var(--alert);border-color:var(--alert)}
-button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-input,select,textarea{width:100%;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:9px 10px}
-label{display:flex;flex-direction:column;gap:4px;font-size:.85rem;font-weight:600;color:var(--muted);min-width:0}
-.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:14px}
-.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
-.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.muted{color:var(--muted);font-size:.9rem;line-height:1.4}
+.sync{font-size:.78rem;color:var(--muted)}
+a{color:var(--link);text-decoration:none}
+a:hover{text-decoration:underline;text-underline-offset:3px}
+button,select,input,textarea{font:inherit;color:inherit;letter-spacing:inherit}
+button{cursor:pointer;border:0;background:var(--fill);color:var(--accent);border-radius:var(--pill);padding:9px 18px;font-size:.94rem;font-weight:600;
+  transition:transform .12s ease,opacity .12s ease,background-color .2s ease;-webkit-tap-highlight-color:transparent}
+button:active{transform:scale(.97);opacity:.85}
+button:disabled{opacity:.4;cursor:default;transform:none}
+button.primary{background:var(--accent);color:var(--accent-fg)}
+button.danger{background:var(--alert-bg);color:var(--alert)}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 45%,transparent);outline-offset:2px}
+input,select,textarea{width:100%;border:0;background:var(--fill-2);border-radius:var(--r-sm);padding:11px 13px;min-height:44px;font-size:1rem;
+  box-shadow:inset 0 0 0 .5px var(--sep);transition:box-shadow .15s ease,background-color .15s ease}
+input:focus,select:focus,textarea:focus{outline:none;background:var(--surface);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 35%,transparent)}
+input[type=checkbox]{width:22px;min-height:22px;height:22px;accent-color:var(--accent);box-shadow:none;padding:0}
+input[type=file]{padding:9px;font-size:.88rem}
+label{display:flex;flex-direction:column;gap:6px;font-size:.8rem;font-weight:600;color:var(--muted);min-width:0;letter-spacing:0}
+.panel{background:var(--surface);border-radius:var(--r);padding:20px;display:flex;flex-direction:column;gap:14px;box-shadow:var(--shadow)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .err{color:var(--alert);font-weight:600;font-size:.9rem}
-.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
-@media(min-width:560px){.stats{grid-template-columns:repeat(4,1fr)}}
-.stat{border-top:2px solid var(--fg);padding-top:8px;min-width:0}
-.stat b{display:block;font-family:var(--mono);font-size:1.15rem;font-weight:500;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.stat span{font-size:.8rem;color:var(--muted)}
-.alerts{display:flex;flex-direction:column;gap:6px}
-.alert{background:var(--alert-bg);color:var(--alert);border:0;text-align:left;border-radius:8px;padding:9px 12px;font-weight:600;font-size:.9rem}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+@media(min-width:600px){.stats{grid-template-columns:repeat(4,1fr)}}
+.stat{min-width:0;background:var(--fill-2);border-radius:14px;padding:12px 14px}
+.panel .stat{background:var(--fill-2)}
+.stat b{display:block;font-family:var(--display);font-size:1.3rem;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.stat span{font-size:.78rem;color:var(--muted);line-height:1.3;display:block;margin-top:2px}
+#resStats .stat:first-child{grid-column:1/-1;background:transparent;padding:4px 0 8px}
+#resStats .stat:first-child b{font-size:clamp(2.2rem,9vw,3rem);letter-spacing:-.035em;line-height:1.05}
+#resStats .stat:first-child span{font-size:.9rem}
+.alerts{display:flex;flex-direction:column;gap:8px}
+.alerts:empty{display:none}
+.alert{display:flex;gap:10px;align-items:flex-start;background:var(--alert-bg);color:var(--alert);text-align:left;border-radius:14px;padding:12px 14px;font-weight:600;font-size:.9rem;line-height:1.35}
+.alert::before{content:"";flex:0 0 8px;height:8px;border-radius:50%;background:currentColor;margin-top:6px}
 .alert.soft{background:var(--charge-bg);color:var(--charge)}
-.chips{display:flex;gap:6px;flex-wrap:wrap}
-.chip{border-radius:999px;padding:5px 12px;font-size:.85rem;font-weight:600}
-.chip[aria-pressed="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
-.list{display:flex;flex-direction:column;border-top:1px solid var(--line)}
-.acct{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;padding:12px 2px;font-weight:400;width:100%}
+.chips{display:flex;gap:4px;flex-wrap:wrap;background:var(--fill-2);padding:3px;border-radius:var(--pill);width:max-content;max-width:100%}
+.chip{border-radius:var(--pill);padding:6px 14px;font-size:.85rem;font-weight:600;background:transparent;color:var(--fg)}
+.chip[aria-pressed="true"]{background:var(--surface);color:var(--fg);box-shadow:0 1px 3px rgba(0,0,0,.12),0 0 0 .5px var(--sep)}
+.list{display:flex;flex-direction:column;background:var(--surface);border-radius:var(--r);overflow:hidden;box-shadow:var(--shadow)}
+.panel .list{background:transparent;border-radius:0;box-shadow:none;margin:0 -4px}
+.acct{position:relative;display:flex;gap:12px;align-items:center;justify-content:space-between;text-align:left;border:0;border-radius:0;background:transparent;
+  padding:13px 34px 13px 16px;font-weight:400;width:100%;color:var(--fg);font-size:1rem}
+.acct:active{transform:none;background:var(--fill-2)}
+.acct::after{content:"";position:absolute;right:16px;top:50%;width:7px;height:7px;border-right:2px solid var(--muted);border-top:2px solid var(--muted);transform:translateY(-50%) rotate(45deg);opacity:.5}
+.acct + .acct::before{content:"";position:absolute;top:0;left:16px;right:0;border-top:.5px solid var(--sep)}
+.panel .acct{padding-left:4px}
+.panel .acct + .acct::before{left:4px}
 .acct .l{min-width:0;display:flex;flex-direction:column;gap:2px}
-.acct .n{font-weight:600;overflow-wrap:anywhere}
-.acct .d{font-family:var(--mono);font-size:.78rem;color:var(--muted);overflow-wrap:anywhere}
-.acct .m{font-size:.8rem;color:var(--muted)}
-.acct .r{display:flex;flex-direction:column;gap:4px;align-items:flex-end;flex-shrink:0;max-width:46%}
-.pill{font-family:var(--mono);font-size:.75rem;border-radius:6px;padding:2px 7px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.acct .n{font-weight:600;overflow-wrap:anywhere;letter-spacing:-.015em}
+.acct .d{font-size:.8rem;color:var(--muted);overflow-wrap:anywhere}
+.acct .m{font-size:.78rem;color:var(--muted)}
+.acct .r{display:flex;flex-direction:column;gap:4px;align-items:flex-end;flex-shrink:0;max-width:48%}
+.pill{font-size:.76rem;font-weight:600;border-radius:var(--pill);padding:3px 9px;font-variant-numeric:tabular-nums;white-space:nowrap;background:var(--fill-2);color:var(--muted)}
 .pill.charge{background:var(--charge-bg);color:var(--charge)}
 .pill.q{background:var(--alert-bg);color:var(--alert)}
 .pill.off{background:var(--ok-bg);color:var(--ok)}
-.empty{padding:28px 8px;text-align:center;color:var(--muted)}
-textarea{min-height:110px;font-family:var(--mono);font-size:.8rem}
-.cob{flex-direction:row;align-items:flex-start;gap:10px;color:var(--fg);font-weight:400;font-size:.95rem;border-bottom:1px solid var(--line);padding:10px 2px}
-.cob input{width:auto;margin-top:4px}
+.empty{padding:32px 16px;text-align:center;color:var(--muted);font-size:.95rem}
+textarea{min-height:120px;font-family:var(--mono);font-size:.8rem}
+details>summary{cursor:pointer;list-style:none;font-weight:600;color:var(--accent);display:flex;align-items:center;gap:8px;padding:4px 0}
+details>summary::-webkit-details-marker{display:none}
+details>summary::before{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .2s ease}
+details[open]>summary::before{transform:rotate(45deg)}
+.cob{flex-direction:row;align-items:flex-start;gap:12px;color:var(--fg);font-weight:400;font-size:.95rem;border-bottom:.5px solid var(--sep);padding:12px 2px;letter-spacing:-.01em}
+.cob input{margin-top:2px}
 .cob .l{display:flex;flex-direction:column;gap:2px;min-width:0}
 .cob .n{font-weight:600}
 .cob .m{font-size:.8rem;color:var(--muted)}
-.bars{display:flex;flex-direction:column;gap:6px}
-.bar{display:grid;grid-template-columns:64px 1fr auto;gap:8px;align-items:center;font-size:.8rem}
-.bar i{display:block;height:10px;border-radius:4px;background:var(--accent);min-width:2px}
-.bar span:last-child{font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
-.pago{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:8px 2px;font-size:.9rem}
-.pago b{font-family:var(--mono);font-weight:500;white-space:nowrap}
-a{color:var(--accent)}
+.bars{display:flex;flex-direction:column;gap:8px}
+.bar{display:grid;grid-template-columns:52px 1fr auto;gap:10px;align-items:center;font-size:.82rem}
+.bar span:first-child{color:var(--muted)}
+.bar i{display:block;height:8px;border-radius:var(--pill);background:var(--accent);min-width:3px}
+.bar span:nth-child(2){background:var(--fill-2);border-radius:var(--pill);overflow:hidden}
+.bar span:last-child{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
+.pago{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;font-size:.95rem}
+.pago + .pago{border-top:.5px solid var(--sep)}
+.pago b{font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.seccion{font-family:var(--display);font-size:1.7rem;font-weight:700;letter-spacing:-.03em;margin:8px 2px -4px}
+.vacio{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+/* pestañas */
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(4,1fr);
+  padding:6px max(8px,env(safe-area-inset-left,0px)) calc(6px + env(safe-area-inset-bottom,0px));
+  background:var(--bar-bg);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-top:.5px solid var(--sep)}
+.tabbar button{display:flex;flex-direction:column;align-items:center;gap:2px;background:transparent;color:var(--muted);border-radius:12px;padding:6px 2px;font-size:.68rem;font-weight:600;letter-spacing:0}
+.tabbar button svg{width:24px;height:24px}
+.tabbar button[aria-selected="true"]{color:var(--accent)}
+@media(min-width:760px){
+  body.con-tabs{padding-bottom:0}
+  .tabbar{position:sticky;top:62px;bottom:auto;left:auto;right:auto;z-index:15;display:flex;gap:2px;width:max-content;margin:0 auto;
+    padding:3px;border:0;border-radius:var(--pill);background:var(--fill)}
+  .tabbar button{flex-direction:row;gap:6px;font-size:.88rem;padding:7px 16px;border-radius:var(--pill);color:var(--fg)}
+  .tabbar button svg{width:17px;height:17px}
+  .tabbar button[aria-selected="true"]{background:var(--surface);color:var(--fg);box-shadow:0 1px 3px rgba(0,0,0,.12),0 0 0 .5px var(--sep)}
+}
+.tab{display:flex;flex-direction:column;gap:16px}
+#gate{max-width:440px;width:100%;margin:8vh auto 0;align-items:stretch;text-align:left;padding:28px}
+#gate::before{content:"";width:56px;height:56px;border-radius:16px;background:var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='10' width='16' height='11' rx='2.5'/%3E%3Cpath d='M8 10V7a4 4 0 0 1 8 0v3'/%3E%3C/svg%3E") center/28px no-repeat}
+#gate h2{font-size:1.6rem;letter-spacing:-.03em}
+#gate .grid2{grid-template-columns:1fr}
+#gate .grid2 .row button{width:100%}
+#gate #pullWrap .row button,#gate #extGateWrap button{width:100%}
+h2.sub{font-size:1.05rem;color:var(--muted);font-weight:600;margin:4px 4px -6px;letter-spacing:-.01em}
+.alerts:empty + *{margin-top:0}
+#resStats{grid-template-columns:1fr;gap:0}
+#resStats .stat{display:flex;justify-content:space-between;align-items:baseline;gap:12px;background:transparent;border-radius:0;padding:11px 0}
+#resStats .stat + .stat{border-top:.5px solid var(--sep)}
+#resStats .stat:not(:first-child) b{order:2;font-size:1.05rem}
+#resStats .stat:not(:first-child) span{order:1;font-size:.95rem;color:var(--fg);margin:0}
+#resStats .stat:first-child{display:block;padding:0 0 10px}
+.chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.chips::-webkit-scrollbar{display:none}
+.chip{white-space:nowrap;flex:0 0 auto}
+section.panel{scroll-margin-top:84px}
+#editor>.row:last-child,#medEditor>.row:last-child,#cobros>.row:last-child,#importer>.row:last-child{position:sticky;bottom:0;z-index:5;margin:0 -20px -20px;padding:12px 20px calc(12px + env(safe-area-inset-bottom,0px));
+  background:var(--bar-bg);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-top:.5px solid var(--sep);border-radius:0 0 var(--r) var(--r)}
+#editor>.row:last-child,#medEditor>.row:last-child{flex-wrap:nowrap;gap:6px}
+#editor>.row:last-child button,#medEditor>.row:last-child button{padding:9px 13px;font-size:.88rem;white-space:nowrap}
+#editor>.row:last-child .danger,#medEditor>.row:last-child .danger{margin-left:auto}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
 </style>
 
 <div class="wrap">
@@ -125,17 +209,18 @@ a{color:var(--accent)}
     <p class="muted">Tu libreta se cifra en este dispositivo con la frase maestra antes de guardarse. La frase no se guarda en ningún lado. Si la pierdes, la libreta no se puede recuperar. Aquí no van contraseñas ni números completos de tarjeta.</p>
   </section>
 
+  <nav class="tabbar" id="tabbar" role="tablist" aria-label="Secciones" hidden>
+    <button role="tab" data-t="inicio" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/></svg>Inicio</button>
+    <button role="tab" data-t="cuentas" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r=".9" fill="currentColor"/><circle cx="4" cy="12" r=".9" fill="currentColor"/><circle cx="4" cy="18" r=".9" fill="currentColor"/></svg>Cuentas</button>
+    <button role="tab" data-t="tarjetas" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h4"/></svg>Tarjetas</button>
+    <button role="tab" data-t="ajustes" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>Ajustes</button>
+  </nav>
+
   <section id="app" hidden>
     <div class="wrap" style="padding:0">
-      <div class="stats">
-        <div class="stat"><b id="sTotal">0</b><span>cuentas</span></div>
-        <div class="stat"><b id="sCobran">0</b><span>con cobro o tarjeta</span></div>
-        <div class="stat"><b id="sClp">0</b><span>CLP al mes, anotado</span></div>
-        <div class="stat"><b id="sUsd">0</b><span>USD al mes, anotado</span></div>
-      </div>
-      <div class="alerts" id="alerts"></div>
+      <div class="tab" data-tab="inicio">
       <div class="panel" id="resumen" hidden>
-        <div class="row"><h2 style="flex:1">Resumen</h2><button id="criptoBtn" hidden>Actualizar cripto</button></div>
+        <div class="row"><h2 style="flex:1">Patrimonio</h2><button id="criptoBtn" hidden>Actualizar cripto</button></div>
         <div class="stats" id="resStats"></div>
         <p class="muted" id="resNota"></p>
         <h2 id="pagosT">Próximos pagos, 30 días</h2>
@@ -144,22 +229,46 @@ a{color:var(--accent)}
         <div class="bars" id="gasto"></div>
         <p class="muted" id="gastoTop"></p>
       </div>
-      <div class="panel" id="mediosPanel">
-        <div class="row"><h2 style="flex:1">Tarjetas y cuentas</h2><button id="medAdd">Agregar</button></div>
-        <div class="stats" id="medStats"></div>
-        <p class="err" id="medOld" hidden>Tu extensión de Chrome es anterior a la 0.3.0 y, al sincronizar, no guarda tarjetas ni cuentas. Actualízala antes de agregarlas aquí.</p>
-        <div class="list" id="medList"></div>
+      <h2 class="sub" id="avisosT">Avisos</h2>
+      <div class="alerts" id="alerts"></div>
+      <div class="panel vacio" id="inicioVacio" hidden>
+        <h2>Tu resumen aparece aquí</h2>
+        <p class="muted">Agrega tus tarjetas y cuentas, o busca los cobros en tu cartola, para ver tu patrimonio, tus próximos pagos y tu gasto por mes.</p>
+        <div class="row"><button class="primary" data-ir="tarjetas">Agregar tarjetas</button><button data-ir="cuentas">Ver cuentas</button></div>
+      </div>
+      </div>
+      <div class="tab" data-tab="cuentas" hidden>
+      <h2 class="seccion">Cuentas</h2>
+      <div class="stats">
+        <div class="stat"><b id="sTotal">0</b><span>cuentas</span></div>
+        <div class="stat"><b id="sCobran">0</b><span>con cobro o tarjeta</span></div>
+        <div class="stat"><b id="sClp">0</b><span>CLP al mes, anotado</span></div>
+        <div class="stat"><b id="sUsd">0</b><span>USD al mes, anotado</span></div>
       </div>
       <div class="row">
         <button class="primary" id="addBtn">Agregar cuenta</button>
-        <button id="cobBtn">Buscar cobros en mi cartola</button>
-        <button id="impBtn">Importar</button>
-        <button id="bakBtn">Descargar respaldo</button>
+        <button id="cobBtn">Cobros de mi cartola</button>
       </div>
       <input id="q" type="search" placeholder="Buscar por nombre o sitio" aria-label="Buscar">
       <div class="chips" id="chips"></div>
       <div class="list" id="list"></div>
-      <p class="muted" id="where"></p>
+      </div>
+      <div class="tab" data-tab="tarjetas" hidden>
+      <h2 class="seccion">Tarjetas y cuentas</h2>
+      <div class="panel" id="mediosPanel">
+        <div class="row" style="justify-content:space-between"><p class="muted" style="flex:1;min-width:160px">Solo banco, nombre y últimos 4 dígitos. Las wallets, con su dirección pública.</p><button class="primary" id="medAdd">Agregar</button></div>
+        <div class="stats" id="medStats"></div>
+        <p class="err" id="medOld" hidden>Tu extensión de Chrome es anterior a la 0.3.0 y, al sincronizar, no guarda tarjetas ni cuentas. Actualízala antes de agregarlas aquí.</p>
+        <div class="list" id="medList"></div>
+      </div>
+      </div>
+      <div class="tab" data-tab="ajustes" hidden>
+      <h2 class="seccion">Ajustes</h2>
+      <div class="panel">
+        <h2>Tus datos</h2>
+        <p class="muted" id="where"></p>
+        <div class="row"><button id="impBtn">Importar</button><button id="bakBtn">Descargar respaldo</button></div>
+      </div>
       <div class="panel" id="walletPanel" hidden>
         <div class="row"><h2 style="flex:1">Mi wallet <span class="muted" id="wAddr"></span></h2><button id="wRefresh">Actualizar</button></div>
         <p class="muted">Stellar testnet. Se lee de la red; los pagos los firmas tú en tu wallet y AgentPey nunca tiene tu llave.</p>
@@ -210,6 +319,7 @@ a{color:var(--accent)}
             <p class="err" id="bzErr" hidden></p>
           </div>
         </details>
+      </div>
       </div>
     </div>
   </section>
@@ -739,6 +849,7 @@ function render(){
   if(bzNuevos.length){var b5=el("button","alert soft",bzNuevos.length+(bzNuevos.length===1?" cobro nuevo":" cobros nuevos")+" en los movimientos que llegaron: revisar");
     b5.addEventListener("click",function(){$("app").hidden=true;$("cobros").hidden=false;found=bzNuevos.slice();$("cobMsg").textContent="Estos cobros llegaron por el buzón y no están en tu libreta. Marca los que quieres anotar.";cobrosView()});al.appendChild(b5)}
   renderMedios();renderResumen();
+  $("avisosT").hidden=!al.children.length;
   var ch=$("chips");ch.textContent="";
   FILTERS.forEach(function(f){var b=el("button","chip",f[1]);b.setAttribute("aria-pressed",String(filter===f[0]));b.addEventListener("click",function(){setFilter(f[0])});ch.appendChild(b)});
 
@@ -758,7 +869,19 @@ function render(){
     b.appendChild(l);b.appendChild(r);b.addEventListener("click",function(){openEditor(a.id)});list.appendChild(b);
   });
 }
-function setFilter(f){filter=f;render()}
+function setFilter(f){filter=f;if(curTab!=="cuentas")setTab("cuentas");render()}
+/* ---------- pestañas ---------- */
+var curTab="inicio";try{curTab=localStorage.getItem("cg_tab")||"inicio"}catch(e){}
+function setTab(t){
+  if(["inicio","cuentas","tarjetas","ajustes"].indexOf(t)<0)t="inicio";curTab=t;try{localStorage.setItem("cg_tab",t)}catch(e){}
+  Array.prototype.forEach.call(document.querySelectorAll(".tab"),function(x){x.hidden=x.dataset.tab!==t});
+  Array.prototype.forEach.call(document.querySelectorAll("#tabbar button"),function(b){b.setAttribute("aria-selected",String(b.dataset.t===t))});
+  window.scrollTo(0,0);
+}
+Array.prototype.forEach.call(document.querySelectorAll("#tabbar button"),function(b){b.addEventListener("click",function(){setTab(b.dataset.t)})});
+Array.prototype.forEach.call(document.querySelectorAll("[data-ir]"),function(b){b.addEventListener("click",function(){setTab(b.dataset.ir)})});
+new MutationObserver(function(){var on=!$("app").hidden;$("tabbar").hidden=!on;document.body.classList.toggle("con-tabs",on)}).observe($("app"),{attributes:true,attributeFilter:["hidden"]});
+setTab(curTab);
 $("q").addEventListener("input",render);
 
 /* ---------- tarjetas y cuentas ---------- */
@@ -1103,7 +1226,7 @@ function renderResumen(){
   pagos.sort(function(x,y){return x.d-y.d});
   var meses={};cs.forEach(function(c){var k=c.fecha.slice(0,7);(meses[k]=meses[k]||{CLP:0,USD:0,g:{}})[c.moneda]+=c.monto;var gl=normGlosa(c.glosa).split(" ").slice(0,2).join(" ");meses[k].g[gl]=(meses[k].g[gl]||0)+(toCLP(c.monto,c.moneda)||0)});
   var ks=Object.keys(meses).sort().slice(-6);
-  $("resumen").hidden=!hay&&!pagos.length&&!ks.length;if($("resumen").hidden)return;
+  $("resumen").hidden=!hay&&!pagos.length&&!ks.length;$("inicioVacio").hidden=!$("resumen").hidden;if($("resumen").hidden)return;
   $("criptoBtn").hidden=!cloud()||!ms.some(function(m){return m.clase==="wallet"&&m.direccion});
   var st=$("resStats");st.textContent="";
   function stat(v,t){var d=el("div","stat");d.appendChild(el("b",null,v));d.appendChild(el("span",null,t));st.appendChild(d)}
@@ -1120,7 +1243,7 @@ function renderResumen(){
   if(ks.length){var last=meses[ks[ks.length-1]].g,top=Object.keys(last).sort(function(a,b){return last[b]-last[a]}).slice(0,3);
     if(top.length)$("gastoTop").textContent="Donde más gastaste en "+MESES[Number(ks[ks.length-1].slice(5))-1]+": "+top.map(function(t){return t.toLowerCase()+" ($"+fmt(last[t],"CLP")+")"}).join(", ")+"."}
 }
-$("criptoBtn").addEventListener("click",function(){this.disabled=true;var b=this;criptoRefresh().finally(function(){b.disabled=false})});
+$("criptoBtn").addEventListener("click",function(){this.disabled=true;var b=this;loadPrecios().then(criptoRefresh).finally(function(){b.disabled=false})});
 
 /* ---------- buzón del agente de finanzas ---------- */
 var BZ_SALT=enc.encode("cuenta-global-buzon-v1");
