@@ -863,9 +863,9 @@ function render(){
     var d=days(a.ultimoIngreso);
     if(d!==null&&d>60){var b=el("button","alert","Sin uso hace "+d+" días y cobrando: "+a.nombre);b.addEventListener("click",function(){openEditor(a.id)});al.appendChild(b)}
   });
-  var noLog=act.filter(function(a){return cobra(a)&&!a.ultimoIngreso}).length, rev=act.filter(needsReview).length;
+  var noLog=act.filter(function(a){return cobra(a)&&!a.ultimoIngreso}).length, rev=act.filter(function(a){return a.tarjeta==="si"&&(a.monto==null||!a.ciclo)}).length;
   if(noLog){var b1=el("button","alert soft",noLog+" cuentas cobran y no tienen anotado tu último ingreso");b1.addEventListener("click",function(){setFilter("cobran")});al.appendChild(b1)}
-  if(rev){var b2=el("button","alert soft",rev+" cuentas con datos de cobro por completar");b2.addEventListener("click",function(){setFilter("revisar")});al.appendChild(b2)}
+  if(rev){var b2=el("button","alert soft",rev+(rev===1?" cuenta con tarjeta y sin monto o ciclo":" cuentas con tarjeta y sin monto o ciclo"));b2.addEventListener("click",function(){setFilter("revisar")});al.appendChild(b2)}
   if(extVersion&&verLt(extVersion,"0.3.2")){var bx=el("button","alert","Actualiza la extensión de Chrome a la 0.3.2: la tuya puede volver a subir números sin enmascarar.");al.appendChild(bx)}
   act.forEach(function(a){
     var br=breachOf(a);if(!br)return;
