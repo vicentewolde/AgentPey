@@ -115,6 +115,11 @@
   .caret { display: inline-block; width: 2px; height: 1.1em; margin-left: 2px; vertical-align: -0.15em; background: currentColor; }
 
   /* three questions */
+  .team { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; max-width: 760px; margin: 44px auto 0; }
+  .team .ap-card { text-align: center; }
+  .team .role { margin: 6px 0 0; font-weight: 600; }
+  .team p { margin: 12px auto 0; max-width: 34ch; }
+  @media (max-width: 640px) { .team { grid-template-columns: 1fr; } }
   .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; margin-top: 44px; }
   .three .ap-card { display: grid; justify-items: center; align-content: start; text-align: center; }
   .three h3 { text-wrap: balance; }
@@ -372,7 +377,16 @@
     </div>
   </section>
 
-  <!-- 8. Free demo -->
+  <!-- 8. Team -->
+  <section class="scene center" id="equipo" aria-labelledby="t-equipo">
+    <h2 class="mid rv" id="t-equipo">Quiénes somos.</h2>
+    <p class="ap-sub lede rv">Dos hermanos que quieren que las pymes chilenas vendan cuando sus clientes le preguntan a una <span class="ap-grad">IA</span>.</p>
+    <div class="team">
+      <div class="ap-card rv"><h3><a href="https://www.linkedin.com/in/lucia-wolde-cepeda-723273256/" target="_blank" rel="noopener">Lucía Wolde Cepeda</a></h3><p class="role">CEO y cofundadora</p><p class="ap-muted">Ingeniera civil en biotecnología. Lidera el negocio y la relación con las tiendas.</p></div>
+      <div class="ap-card rv"><h3><a href="https://www.linkedin.com/in/vicente-wolde-cepeda" target="_blank" rel="noopener">Vicente Wolde Cepeda</a></h3><p class="role">CTO y cofundador</p><p class="ap-muted">Ingeniero civil industrial de la Universidad de Chile, 8 años en banca y startups. Construye el producto.</p></div>
+    </div>
+  </section>
+  <!-- 9. Free demo -->
   <section class="scene center" id="demo" aria-labelledby="t-demo">
     <h2 class="mid rv" id="t-demo">¿Qué dice la <span class="ap-grad">IA</span> de tu tienda?</h2>
     <p class="ap-sub lede rv">Le hacemos 20 preguntas de compra de tu categoría a ChatGPT, Claude, Gemini, Grok, Perplexity y otros. Te contamos si apareces, cómo te describen y qué te falta. Gratis.</p>
