@@ -6,6 +6,8 @@
  * read on 2026-11-11 (the page shows no version). On that date `target_countries`
  * accepted only US, CA and MX, so a Chilean feed is prepared, not submitted.
  */
+import { createHash } from "node:crypto";
+
 import type { Product, Store } from "./model.js";
 
 export type Availability = "in_stock" | "out_of_stock" | "unknown";
@@ -144,4 +146,72 @@ export function llmsTxt(store: Store, products: readonly Product[], feedUrl: str
     ...(categories.length > 0 ? ["", "## Categorías", ...categories.map((c) => `- ${c}`)] : []),
     "",
   ].join("\n");
+}
+
+/**
+ * Google Merchant Center product feed (RSS 2.0 with the g: namespace), for free
+ * listings on Google Shopping, which Merchant Center offers in Chile. Fields and
+ * limits from support.google.com/merchants/answer/7052112 and /answer/160589,
+ * read on 2026-12-14 (the pages show no date). The store adds this URL as a
+ * scheduled fetch in its own Merchant Center account; shipping and returns are
+ * set there, at account level.
+ */
+const xml = (s: string): string => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** Google allows ids of up to 50 characters: the store's own id when it fits, else a stable hash of it. */
+export function googleItemId(p: Product): string {
+  return p.id.length <= 50 ? p.id : `h-${createHash("sha256").update(p.id).digest("hex").slice(0, 40)}`;
+}
+
+export function toGoogleItem(p: Product): { item: string | undefined; problems: RowProblem[] } {
+  const problems: RowProblem[] = [];
+  const need = (field: string, ok: boolean, message: string) => {
+    if (!ok) problems.push({ field, level: "rechazo", message });
+  };
+  need("title", p.title.trim() !== "", "sin título");
+  need("link", /^https?:\/\//.test(p.url), "sin enlace al producto");
+  need("image_link", p.images.length > 0 && /^https?:\/\//.test(p.images[0]!), "sin imagen");
+  need("price", p.price !== undefined && p.price > 0, "sin precio visible");
+  need("availability", p.available !== undefined, "no dice si hay stock");
+  if (p.description.trim() === "") problems.push({ field: "description", level: "aviso", message: "sin descripción: se usa el título" });
+  if (p.title.length > 150) problems.push({ field: "title", level: "aviso", message: "título de más de 150 caracteres (se corta)" });
+  if (p.brand === undefined || p.brand.trim() === "") problems.push({ field: "brand", level: "aviso", message: "sin marca" });
+  if (!validGtin(p.gtin)) problems.push({ field: "gtin", level: "aviso", message: p.gtin === undefined ? "sin código de barras (GTIN)" : "código de barras inválido" });
+  if (problems.some((x) => x.level === "rechazo")) return { item: undefined, problems };
+  const sale = p.compareAtPrice !== undefined && p.price! < p.compareAtPrice;
+  const tag = (name: string, value: string) => `<g:${name}>${xml(value)}</g:${name}>`;
+  const fields = [
+    tag("id", googleItemId(p)),
+    tag("title", p.title.trim().slice(0, 150)),
+    tag("description", (p.description.trim() || p.title.trim()).slice(0, 5000)),
+    tag("link", p.url),
+    tag("image_link", p.images[0]!),
+    ...p.images.slice(1, 11).map((u) => tag("additional_image_link", u)),
+    tag("availability", p.available ? "in_stock" : "out_of_stock"),
+    tag("price", money(sale ? p.compareAtPrice! : p.price!)),
+    ...(sale ? [tag("sale_price", money(p.price!))] : []),
+    tag("condition", conditionOf(p) ?? "new"),
+    ...(p.brand !== undefined && p.brand.trim() !== "" ? [tag("brand", p.brand.trim().slice(0, 70))] : []),
+    ...(validGtin(p.gtin) ? [tag("gtin", p.gtin!)] : []),
+    ...(p.category !== undefined ? [tag("product_type", p.category.slice(0, 750))] : []),
+  ];
+  return { item: `<item>${fields.join("")}</item>`, problems };
+}
+
+export function googleFeed(store: Store, products: readonly Product[]): { xml: string; rejected: number; problems: Map<string, RowProblem[]> } {
+  const problems = new Map<string, RowProblem[]>();
+  const items: string[] = [];
+  let rejected = 0;
+  for (const p of products) {
+    const r = toGoogleItem(p);
+    problems.set(p.id, r.problems);
+    if (r.item === undefined) rejected++;
+    else items.push(r.item);
+  }
+  const head = `<title>${xml(store.name)}</title><link>${xml(store.origin)}</link><description>${xml(`Catálogo de ${store.name} para Google Merchant Center`)}</description>`;
+  return {
+    xml: `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel>${head}\n${items.join("\n")}\n</channel></rss>\n`,
+    rejected,
+    problems,
+  };
 }

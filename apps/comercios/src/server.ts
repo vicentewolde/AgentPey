@@ -23,7 +23,7 @@ import pg from "pg";
 
 import { openDb } from "./db.js";
 import type { Analysis } from "./entender.js";
-import { llmsTxt, openAiFeed } from "./feeds.js";
+import { googleFeed, llmsTxt, openAiFeed } from "./feeds.js";
 import { GUIDE_ORIGIN, GUIDE_PATH, GUIDE_RUBROS, guideHtml, guidesIndexHtml, INDEXNOW_KEY, robotsTxt, sitemapXml } from "./guia.js";
 import { brandHtml, brandsIndexHtml } from "./marcas.js";
 import { STUDY_SLUG, STUDY_UPDATED, studyHtml } from "./estudio.js";
@@ -519,6 +519,13 @@ const server = createServer(async (req, res) => {
       const store = STORES.find((s) => s.id === m![1]);
       if (store === undefined) return send(res, 404, "text/plain; charset=utf-8", "No existe esa tienda");
       return send(res, 200, "application/x-ndjson; charset=utf-8", openAiFeed(store, products(store.id)).jsonl);
+    }
+    // The Google Merchant Center feed (feeds.ts), fetched on a schedule by the store's own Merchant Center account.
+    m = /^\/feeds\/([a-z0-9-]+)\/google\.xml$/.exec(path);
+    if (req.method === "GET" && m) {
+      const store = STORES.find((s) => s.id === m![1]);
+      if (store === undefined) return send(res, 404, "text/plain; charset=utf-8", "No existe esa tienda");
+      return send(res, 200, "application/xml; charset=utf-8", googleFeed(store, products(store.id)).xml);
     }
     m = /^\/feeds\/([a-z0-9-]+)\/llms\.txt$/.exec(path);
     if (req.method === "GET" && m) {
