@@ -14,6 +14,12 @@ export { WalletError, type WalletErrorCode } from "./errors.js";
 export const WALLET_KIT_BUNDLE = fileURLToPath(new URL("../dist/wallet-kit.js", import.meta.url));
 /** The path each app serves it at. */
 export const WALLET_KIT_PATH = "/wallet-kit.js";
+/**
+ * The WalletConnect file (about 2 MB), served next to the bundle: `wallet-kit.js` adds it to a page only when the page
+ * asks for WalletConnect (`data-walletconnect`) and the bundle was built with `WALLETCONNECT_PROJECT_ID`.
+ */
+export const WALLET_KIT_WALLETCONNECT_BUNDLE = fileURLToPath(new URL("../dist/wallet-kit-walletconnect.js", import.meta.url));
+export const WALLET_KIT_WALLETCONNECT_PATH = "/wallet-kit-walletconnect.js";
 
 /**
  * The wallets' icons, served by each app next to the bundle (`/wallet-icons/<id>.png`, or `/portal/wallet-icons/…`

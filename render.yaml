@@ -84,6 +84,11 @@ services:
       # The service does not sync this file (see apps/gateway/src/hosts.ts):
       # the value that counts is the one set in the dashboard on 2026-10-08;
       # this entry records it.
+      # Reown (WalletConnect) project id, public, from cloud.reown.com: written into
+      # /wallet-kit.js at build time, so a phone wallet can connect on pages that
+      # ask for it (packages/wallet-kit/README.md). Unset = no WalletConnect.
+      - key: WALLETCONNECT_PROJECT_ID
+        sync: false
       - key: PORT
         value: "10000"
 

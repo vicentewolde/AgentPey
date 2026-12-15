@@ -105,8 +105,8 @@ describe("the wallets offered", () => {
   });
 
   it("offers LOBSTR only where no testnet transaction is signed (it signs them for mainnet), and Hana nowhere (not SEP-53)", () => {
-    expect(walletsFor(["message"])).toEqual(["freighter", "xbull", "lobstr"]);
-    expect(walletsFor(["message", "transaction"])).toEqual(["freighter", "xbull"]);
+    expect(walletsFor(["message"])).toEqual(["freighter", "xbull", "lobstr", "wallet_connect"]);
+    expect(walletsFor(["message", "transaction"])).toEqual(["freighter", "xbull", "wallet_connect"]);
   });
 
   it("reads a screen's needs from its script tag, and takes both when it declares nothing", () => {

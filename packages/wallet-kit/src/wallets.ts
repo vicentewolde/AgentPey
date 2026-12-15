@@ -6,6 +6,12 @@
  * transaction for mainnet: it is offered only where no transaction is signed. Hana signs messages, but not as SEP-53
  * (its signature does not verify with the server's check, lab, 6-oct): it is offered nowhere, since every screen
  * signs in with SEP-53.
+ *
+ * WalletConnect is the way in from a phone (Freighter mobile, LOBSTR, and other WalletConnect wallets): the page shows
+ * a QR on a computer, and on the phone a list of apps to open. Every request names the network (`stellar:testnet`),
+ * so the LOBSTR mainnet problem above does not apply to it. It is offered only on a page that asks for it
+ * (`data-walletconnect` on its script tag, with a Content-Security-Policy that lets the page reach WalletConnect's
+ * relay) and only when the bundle was built with a Reown project id (`WALLETCONNECT_PROJECT_ID`): see the README.
  */
 export type Need = "message" | "transaction";
 
@@ -13,6 +19,7 @@ export const OFFERED_WALLETS = [
   { id: "freighter", name: "Freighter", signs: ["message", "transaction"] },
   { id: "xbull", name: "xBull", signs: ["message", "transaction"] },
   { id: "lobstr", name: "LOBSTR", signs: ["message"] },
+  { id: "wallet_connect", name: "WalletConnect", signs: ["message", "transaction"] },
 ] as const satisfies ReadonlyArray<{ id: string; name: string; signs: readonly Need[] }>;
 
 export type OfferedWalletId = (typeof OFFERED_WALLETS)[number]["id"];
