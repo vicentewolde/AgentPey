@@ -1227,6 +1227,8 @@ var KNOWN=[
   [/PERPLEXITY/,"Perplexity","perplexity.ai","https://www.perplexity.ai/settings/account"]
 ];
 /* Movimientos que nunca son una suscripción. */
+var NO_GASTO=/TRASPASO|TRANSFER|\bTEF\b|GIRO|PAGO (DE )?(TARJETA|TC|TJ)|PAGO TAR|TARJETA DE CREDITO|DEUDA|ABONO|DEPOSITO|REMUNERAC|TE VENDEMOS|COMPRA DE (DOLARES|DIVISAS|USD)|VENTA DE (DOLARES|DIVISAS|USD)|INVERSION|RESCATE|FONDO MUTUO|DEPOSITO A PLAZO|AVANCE|PREPAGO/;
+function esGasto(c){return !(c.monto<=0)&&!NO_GASTO.test(String(c.glosa||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase())}
 var NOT_SUB=/TRASPASO|TRANSFER|\bTEF\b|GIRO|PAGO (DE )?(TARJETA|TC|TJ)|TARJETA DE CREDITO|DEUDA|\bCREDITO\b|ABONO|DEPOSITO|REMUNERAC|INTERES|IMPUESTO|COMISION|CUOTA|AVANCE|SEGURO DESGRAV/;
 function siteOf(h){h=str(h,200).toLowerCase().replace(/^www\./,"");var p=h.split(".");if(p.length<=2)return h;var two=p.slice(-2).join(".");
   if(/^(com|co|org|net|gob|gov|edu|ac)\.[a-z]{2}$/.test(two))return p.slice(-3).join(".");return two}
@@ -1388,7 +1390,7 @@ function renderResumen(){
   ms.forEach(function(m){if(m.clase==="tarjeta"&&m.deuda&&m.diaPago){var d=payDate(m.diaPago);if(d&&d<=lim)pagos.push({d:d,n:medName(m),m:m.deuda,mon:m.moneda})}});
   state.cuentas.forEach(function(a){if(a.estado!=="activa"||!a.monto||!a.ultimoCobro||(a.ciclo!=="mensual"&&a.ciclo!=="anual"))return;var d=nextDate(a.ultimoCobro,a.ciclo);if(d&&d<=lim)pagos.push({d:d,n:a.nombre,m:a.monto,mon:a.moneda})});
   pagos.sort(function(x,y){return x.d-y.d});
-  var meses={};cs.forEach(function(c){var k=c.fecha.slice(0,7);(meses[k]=meses[k]||{CLP:0,USD:0,g:{}})[c.moneda]+=c.monto;var gl=normGlosa(c.glosa).split(" ").slice(0,2).join(" ");meses[k].g[gl]=(meses[k].g[gl]||0)+(toCLP(c.monto,c.moneda)||0)});
+  var meses={};cs.filter(esGasto).forEach(function(c){var k=c.fecha.slice(0,7);(meses[k]=meses[k]||{CLP:0,USD:0,g:{}})[c.moneda]+=c.monto;var gl=normGlosa(c.glosa).split(" ").slice(0,2).join(" ");meses[k].g[gl]=(meses[k].g[gl]||0)+(toCLP(c.monto,c.moneda)||0)});
   var ks=Object.keys(meses).sort().slice(-6);
   $("resumen").hidden=!hay&&!pagos.length&&!ks.length;$("inicioVacio").hidden=!$("resumen").hidden;if($("resumen").hidden)return;
   var h=$("resStats");h.textContent="";
@@ -1409,7 +1411,7 @@ function renderResumen(){
     r.appendChild(el("b",null,money(x.m,x.mon)));pg.appendChild(r)});
   var gs=$("gasto");gs.textContent="";$("gastoP").hidden=!ks.length;$("gastoTop").textContent="";
   var tt=ks.map(function(k){var m=meses[k],u=toCLP(m.USD,"USD");return m.CLP+(u||0)}),mx=Math.max.apply(null,tt.concat([1]));
-  if(ks.length){var prom=tt.reduce(function(a,b){return a+b},0)/tt.length;$("gastoS").textContent="Promedio $"+fmtShort(prom)}
+  if(ks.length){var prom=tt.reduce(function(a,b){return a+b},0)/tt.length;$("gastoS").textContent="Promedio $"+fmtShort(prom);$("gastoS").title="Solo compras y cobros: no cuenta traspasos, pagos de tarjeta ni compra o venta de divisas"}
   ks.forEach(function(k,i){var c=el("div","col"+(i===ks.length-1?" last":""));c.appendChild(el("em",null,fmtShort(tt[i])));var b=el("i");b.style.height=Math.max(3,Math.round(100*tt[i]/mx))+"%";c.appendChild(b);
     c.appendChild(el("small",null,MESES[Number(k.slice(5))-1]));c.title="$"+fmt(meses[k].CLP,"CLP")+(meses[k].USD?" + US$"+fmt(meses[k].USD,"USD"):"");gs.appendChild(c)});
   if(ks.length){var last=meses[ks[ks.length-1]].g,top=Object.keys(last).sort(function(a,b){return last[b]-last[a]}).slice(0,3);
