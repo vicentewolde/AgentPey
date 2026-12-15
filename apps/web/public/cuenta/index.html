@@ -181,6 +181,92 @@ section.panel{scroll-margin-top:84px}
 #editor>.row:last-child button,#medEditor>.row:last-child button,#revisar>.row:last-child button{padding:9px 13px;font-size:.88rem;white-space:nowrap}
 #editor>.row:last-child .danger,#medEditor>.row:last-child .danger{margin-left:auto}
 @media (prefers-reduced-motion: reduce){*{transition:none!important}}
+/* ===== UX 2 (14-dic): tarjetas con cara de tarjeta, cuentas con avatar, resumen gráfico ===== */
+.av{flex:0 0 40px;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:#fff;font-weight:700;font-size:.9rem;letter-spacing:-.02em;
+  background:var(--avc,#8e8e93);box-shadow:inset 0 0 0 .5px rgba(0,0,0,.08)}
+.av.round{border-radius:50%}
+.acct.av-row{padding-left:14px}
+.acct.av-row .l{flex:1}
+.acct .amt{font-family:var(--display);font-weight:600;font-size:1.02rem;font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:-.02em}
+.acct .amt small{font-size:.74rem;color:var(--muted);font-weight:500;margin-left:2px}
+.acct .amt.neg{color:var(--alert)}
+.acct .amt.pos{color:var(--ok)}
+.mtiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.mtile{background:var(--surface);border-radius:16px;padding:12px 14px;box-shadow:var(--shadow);min-width:0}
+.mtile span{display:flex;align-items:center;gap:6px;font-size:.74rem;color:var(--muted);font-weight:600}
+.mtile span::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--dot,var(--muted))}
+.mtile b{display:block;font-family:var(--display);font-size:1.12rem;font-weight:700;letter-spacing:-.025em;font-variant-numeric:tabular-nums;margin-top:4px;overflow-wrap:anywhere}
+@media(max-width:420px){.mtile b{font-size:.98rem}.mtile{padding:10px 11px}}
+.secthead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:6px 4px -6px}
+.secthead h2{font-size:1.15rem}
+.secthead span{font-size:.82rem;color:var(--muted);font-weight:600}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}
+@media(max-width:599px){.cards{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;margin:0 -16px;padding:2px 16px 12px;scroll-padding:16px;scrollbar-width:none}
+  .cards::-webkit-scrollbar{display:none}.cards .ccard{flex:0 0 86%;scroll-snap-align:start}}
+.hero .big{margin-bottom:4px}
+#resStats.hero{gap:12px}
+.hero .legend{margin-top:2px}
+.ccard{display:flex;flex-direction:column;gap:0;background:var(--surface);border-radius:22px;box-shadow:var(--shadow);overflow:hidden;text-align:left;padding:0;color:var(--fg);font-weight:400;font-size:1rem}
+.ccard:active{transform:scale(.985)}
+.cface{position:relative;aspect-ratio:1.586;margin:10px 10px 0;border-radius:16px;padding:16px 18px;color:#fff;display:flex;flex-direction:column;justify-content:space-between;
+  background:linear-gradient(135deg,var(--c1,#3a3a3c),var(--c2,#1c1c1e));box-shadow:0 10px 24px -12px var(--c2,#000),inset 0 0 0 .5px rgba(255,255,255,.18);overflow:hidden}
+.cface::after{content:"";position:absolute;right:-30%;top:-60%;width:90%;height:160%;border-radius:50%;background:radial-gradient(closest-side,rgba(255,255,255,.18),transparent);pointer-events:none}
+.cface .top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.cface .bank{font-family:var(--display);font-weight:700;font-size:1.15rem;letter-spacing:-.02em;line-height:1.1}
+.cface .kind{font-size:.7rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.85;padding:3px 8px;border-radius:var(--pill);background:rgba(255,255,255,.16)}
+.cface .chip{width:38px;height:28px;border-radius:6px;background:linear-gradient(135deg,#f3d98b,#c9a54a);box-shadow:inset 0 0 0 .5px rgba(0,0,0,.25);position:relative}
+.cface .chip::before{content:"";position:absolute;inset:7px 0;border-block:1px solid rgba(0,0,0,.22)}
+.cface .num{font-family:var(--mono);font-size:1.05rem;letter-spacing:.14em;opacity:.95}
+.cface .bot{display:flex;justify-content:space-between;align-items:flex-end;gap:8px}
+.cface .nm{font-size:.82rem;font-weight:600;opacity:.9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cface .net{font-family:var(--display);font-style:italic;font-weight:800;font-size:1.05rem;letter-spacing:-.02em;opacity:.95}
+.cface.off{filter:grayscale(1);opacity:.6}
+.cinfo{padding:12px 16px 14px;display:flex;flex-direction:column;gap:8px}
+.cinfo .usage{display:flex;justify-content:space-between;gap:8px;font-size:.84rem;color:var(--muted)}
+.cinfo .usage b{color:var(--fg);font-variant-numeric:tabular-nums;font-weight:600}
+.meter{height:8px;border-radius:var(--pill);background:var(--fill);overflow:hidden}
+.meter i{display:block;height:100%;border-radius:inherit;background:var(--ok);min-width:2px}
+.meter i.mid{background:#ff9f0a}.meter i.hi{background:var(--alert)}
+.cinfo .tags{display:flex;gap:6px;flex-wrap:wrap}
+.pill.due{background:var(--accent-soft);color:var(--accent)}
+.pill.soon{background:var(--alert-bg);color:var(--alert)}
+.hero{position:relative;overflow:hidden;border-radius:24px;padding:22px 22px 18px;color:#fff;background:linear-gradient(140deg,#176bff 0%,#3b3bd6 55%,#1d1d6b 100%);
+  box-shadow:0 18px 40px -22px #176bff;display:flex;flex-direction:column;gap:14px}
+.hero::after{content:"";position:absolute;right:-25%;top:-70%;width:80%;height:180%;border-radius:50%;background:radial-gradient(closest-side,rgba(255,255,255,.2),transparent);pointer-events:none}
+.hero .lab{font-size:.85rem;font-weight:600;opacity:.85}
+.hero .big{font-family:var(--display);font-size:clamp(2.1rem,9vw,2.9rem);font-weight:700;letter-spacing:-.035em;line-height:1.05;font-variant-numeric:tabular-nums}
+.hero .mix{display:flex;height:10px;border-radius:var(--pill);overflow:hidden;background:rgba(255,255,255,.18);gap:2px}
+.hero .mix i{display:block;height:100%}
+.hero .legend{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.hero .legend div{min-width:0}
+.hero .legend span{display:flex;align-items:center;gap:6px;font-size:.74rem;opacity:.85;font-weight:600}
+.hero .legend span::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--dot)}
+.hero .legend b{display:block;font-size:.98rem;font-variant-numeric:tabular-nums;letter-spacing:-.02em;margin-top:2px;overflow-wrap:anywhere}
+.hero .note{font-size:.74rem;opacity:.75}
+.hero button{align-self:flex-start;background:rgba(255,255,255,.18);color:#fff;padding:6px 14px;font-size:.82rem}
+.pago{gap:12px;justify-content:flex-start}
+.pago .dt{flex:0 0 46px;height:50px;border-radius:12px;background:var(--fill-2);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1}
+.pago .dt b{font-family:var(--display);font-size:1.2rem;font-weight:700}
+.pago .dt small{font-size:.66rem;color:var(--muted);text-transform:uppercase;font-weight:700;margin-top:3px}
+.pago .pl{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.pago .pl span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.pago .pl small{color:var(--muted);font-size:.78rem}
+.pago.urg .dt{background:var(--alert-bg);color:var(--alert)}
+.cols{display:flex;align-items:flex-end;gap:8px;height:170px;padding-top:18px}
+.col{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end;min-width:0}
+.col i{display:block;width:100%;max-width:44px;border-radius:9px 9px 4px 4px;background:color-mix(in srgb,var(--accent) 35%,transparent);min-height:4px}
+.col.last i{background:var(--accent)}
+.col small{font-size:.72rem;color:var(--muted);font-weight:600;white-space:nowrap}
+.col em{font-style:normal;font-size:.7rem;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.alert{background:var(--surface);color:var(--fg);box-shadow:var(--shadow);border-left:4px solid var(--alert);font-weight:500}
+.alert::before{background:var(--alert);flex:0 0 8px}
+.alert.soft{background:var(--surface);color:var(--fg);border-left-color:#ff9f0a}
+.alert.soft::before{background:#ff9f0a}
+.alert.rev{border-left-color:var(--accent);font-weight:700}
+.alert.rev::before{background:var(--accent)}
+.subtot{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;background:var(--surface);border-radius:var(--r);padding:16px 18px;box-shadow:var(--shadow)}
+.subtot b{font-family:var(--display);font-size:1.9rem;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.subtot span{color:var(--muted);font-size:.9rem}
 </style>
 
 <div class="wrap">
@@ -222,18 +308,14 @@ section.panel{scroll-margin-top:84px}
   <section id="app" hidden>
     <div class="wrap" style="padding:0">
       <div class="tab" data-tab="inicio">
-      <div class="panel" id="resumen" hidden>
-        <div class="row"><h2 style="flex:1">Patrimonio</h2><button id="criptoBtn" hidden>Actualizar cripto</button></div>
-        <div class="stats" id="resStats"></div>
-        <p class="muted" id="resNota"></p>
-        <h2 id="pagosT">Próximos pagos, 30 días</h2>
-        <div id="pagos"></div>
-        <h2 id="gastoT">Gasto por mes</h2>
-        <div class="bars" id="gasto"></div>
-        <p class="muted" id="gastoTop"></p>
-      </div>
       <h2 class="sub" id="avisosT">Avisos</h2>
       <div class="alerts" id="alerts"></div>
+      <div id="resumen" hidden style="display:flex;flex-direction:column;gap:16px">
+        <div class="hero" id="resStats"></div>
+        <div class="panel" id="pagosP"><div class="secthead" style="margin:0"><h2 id="pagosT">Próximos pagos</h2><span id="pagosS"></span></div><div id="pagos"></div></div>
+        <div class="panel" id="gastoP"><div class="secthead" style="margin:0"><h2 id="gastoT">Gasto por mes</h2><span id="gastoS"></span></div><div class="cols" id="gasto"></div><p class="muted" id="gastoTop"></p></div>
+        <p class="muted" id="resNota" style="margin:0 4px"></p>
+      </div>
       <div class="panel vacio" id="inicioVacio" hidden>
         <h2>Tu resumen aparece aquí</h2>
         <p class="muted">Agrega tus tarjetas y cuentas, o busca los cobros en tu cartola, para ver tu patrimonio, tus próximos pagos y tu gasto por mes.</p>
@@ -242,11 +324,10 @@ section.panel{scroll-margin-top:84px}
       </div>
       <div class="tab" data-tab="cuentas" hidden>
       <h2 class="seccion">Cuentas</h2>
-      <div class="stats">
-        <div class="stat"><b id="sTotal">0</b><span>cuentas</span></div>
-        <div class="stat"><b id="sCobran">0</b><span>con cobro o tarjeta</span></div>
-        <div class="stat"><b id="sClp">0</b><span>CLP al mes, anotado</span></div>
-        <div class="stat"><b id="sUsd">0</b><span>USD al mes, anotado</span></div>
+      <div class="subtot" style="flex-direction:column;align-items:stretch;gap:4px">
+        <span>Pagas al mes en suscripciones</span>
+        <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><b>$<span id="sClp" style="all:unset">0</span></b><span style="font-size:1.05rem;font-weight:600;color:var(--fg)">+ US$<span id="sUsd" style="all:unset">0</span></span></div>
+        <span><span id="sTotal" style="all:unset">0</span> cuentas activas · <span id="sCobran" style="all:unset">0</span> con cobro o tarjeta</span>
       </div>
       <div class="row">
         <button class="primary" id="addBtn">Agregar cuenta</button>
@@ -257,13 +338,11 @@ section.panel{scroll-margin-top:84px}
       <div class="list" id="list"></div>
       </div>
       <div class="tab" data-tab="tarjetas" hidden>
-      <h2 class="seccion">Tarjetas y cuentas</h2>
-      <div class="panel" id="mediosPanel">
-        <div class="row" style="justify-content:space-between"><p class="muted" style="flex:1;min-width:160px">Solo banco, nombre y últimos 4 dígitos. Las wallets, con su dirección pública.</p><button class="primary" id="medAdd">Agregar</button></div>
-        <div class="stats" id="medStats"></div>
-        <p class="err" id="medOld" hidden>Tu extensión de Chrome es anterior a la 0.3.0 y, al sincronizar, no guarda tarjetas ni cuentas. Actualízala antes de agregarlas aquí.</p>
-        <div class="list" id="medList"></div>
-      </div>
+      <div class="row" style="justify-content:space-between;margin-bottom:-6px"><h2 class="seccion" style="margin-bottom:0">Mi dinero</h2><button class="primary" id="medAdd">Agregar</button></div>
+      <p class="err" id="medOld" hidden>Tu extensión de Chrome es anterior a la 0.3.0 y, al sincronizar, no guarda tarjetas ni cuentas. Actualízala antes de agregarlas aquí.</p>
+      <div class="mtiles" id="medStats"></div>
+      <div id="medList" style="display:flex;flex-direction:column;gap:16px"></div>
+      <p class="muted" style="margin:0 4px">Solo se anotan el banco, el nombre y los últimos 4 dígitos. Las wallets, con su dirección pública.</p>
       </div>
       <div class="tab" data-tab="ajustes" hidden>
       <h2 class="seccion">Ajustes</h2>
@@ -858,7 +937,7 @@ function render(){
 
   var al=$("alerts");al.textContent="";
   var np=(state.pendientes||[]).length;
-  if(np){var bp=el("button","alert",np+(np===1?" cambio por revisar":" cambios por revisar")+" en tus cuentas");bp.addEventListener("click",openRevisar);al.appendChild(bp)}
+  if(np){var bp=el("button","alert rev",np+(np===1?" cambio por revisar":" cambios por revisar")+" de tu agente de finanzas: toca para verlos");bp.addEventListener("click",openRevisar);al.appendChild(bp)}
   act.filter(cobra).forEach(function(a){
     var d=days(a.ultimoIngreso);
     if(d!==null&&d>60){var b=el("button","alert","Sin uso hace "+d+" días y cobrando: "+a.nombre);b.addEventListener("click",function(){openEditor(a.id)});al.appendChild(b)}
@@ -893,11 +972,13 @@ function render(){
   if(!c.length){list.appendChild(el("div","empty","Tu libreta está vacía. Agrega una cuenta a mano o importa las que se detectaron en tu Gmail."));return}
   if(!rows.length){list.appendChild(el("div","empty","Ninguna cuenta coincide con este filtro."));return}
   rows.forEach(function(a){
-    var b=el("button","acct"), l=el("span","l"), r=el("span","r");
+    var b=el("button","acct av-row"), l=el("span","l"), r=el("span","r");
+    b.appendChild(avatar(a.nombre,a.dominio||a.nombre));
     l.appendChild(el("span","n",a.nombre));
-    if(a.dominio)l.appendChild(el("span","d",a.dominio));
-    l.appendChild(el("span","m","Creada "+(a.creada||"sin fecha")+" · Último ingreso "+(a.ultimoIngreso||"sin anotar")+(a.ultimoCobro?" · Último cobro "+a.ultimoCobro:"")+(a.revisada?" · Revisada "+a.revisada:"")));
-    if(a.monto!=null&&a.monto>0)r.appendChild(el("span","pill charge",a.moneda+" "+fmt(a.monto,a.moneda)+(a.ciclo==="mensual"?" / mes":a.ciclo==="anual"?" / año":"")));
+    var sub=[a.dominio&&a.dominio.toLowerCase()!==a.nombre.toLowerCase()?a.dominio:""];
+    if(a.ultimoCobro)sub.push("cobró el "+dShort(new Date(a.ultimoCobro+"T12:00:00")));else if(a.ultimoIngreso)sub.push("entraste el "+a.ultimoIngreso);else if(a.creada)sub.push("creada "+a.creada);
+    l.appendChild(el("span","m",sub.filter(Boolean).join(" · ")));
+    if(a.monto!=null&&a.monto>0){var am=el("span","amt",money(a.monto,a.moneda));am.appendChild(el("small",null,a.ciclo==="mensual"?"/mes":a.ciclo==="anual"?"/año":""));r.appendChild(am)}
     if(a.tarjeta==="si")r.appendChild(el("span","pill charge","Tarjeta"+(a.ultimos4?" ••"+a.ultimos4:"")));
     else if(a.tarjeta==="?")r.appendChild(el("span","pill q","¿Tarjeta?"));
     if(a.estado==="cancelada")r.appendChild(el("span","pill off","Cancelada"));
@@ -927,29 +1008,75 @@ function oldExt(){return !!extVersion&&verLt(extVersion,"0.3.0")}
 function daysTo(d){if(!d)return null;var t=new Date(),y=t.getFullYear(),m=t.getMonth(),dt=new Date(y,m,Math.min(d,new Date(y,m+1,0).getDate()));
   t.setHours(0,0,0,0);if(dt<t)dt=new Date(y,m+1,Math.min(d,new Date(y,m+2,0).getDate()));return Math.round((dt-t)/864e5)}
 function medName(m){return [m.institucion,m.nombre].filter(Boolean).join(" ")+(m.ultimos4?" ••"+m.ultimos4:"")||"Sin nombre"}
+/* Colores de cada banco para la cara de la tarjeta (aproximados; sin logos). */
+var BANK_COL=[[/bci|mach/i,"#2b2f3a","#0b0d12"],[/chile|edwards|citi/i,"#1b4fb8","#0a2463"],[/tenpo/i,"#00b386","#05664f"],[/santander/i,"#ec0000","#8a0000"],
+  [/estado/i,"#ff7a00","#b34700"],[/falabella|cmr/i,"#2e9e44","#14632a"],[/scotia/i,"#e3242b","#8c0f14"],[/ita[uú]/i,"#ff6a00","#1d2b6b"],[/ripley/i,"#6b2d8f","#3a1253"],
+  [/mercado ?pago/i,"#00a3e0","#00577a"],[/security/i,"#6c2bd9","#2c0f6b"],[/bice/i,"#0b3b75","#061d3b"],[/lider|walmart/i,"#0071ce","#003c6e"],[/stellar|xlm/i,"#3a3a3c","#000"],[/eth|evm/i,"#627eea","#2f3f8f"],[/btc|bitcoin/i,"#f7931a","#a35a00"]];
+function hueOf(t){var h=0;t=String(t||"");for(var i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))>>>0;return h%360}
+function bankCol(t){t=String(t||"");for(var i=0;i<BANK_COL.length;i++)if(BANK_COL[i][0].test(t))return [BANK_COL[i][1],BANK_COL[i][2]];var h=hueOf(t);return ["hsl("+h+" 45% 42%)","hsl("+h+" 50% 22%)"]}
+function initials(t){var w=String(t||"?").replace(/[^\p{L}\p{N} ]/gu," ").trim().split(/\s+/).filter(Boolean);return ((w[0]||"?")[0]+(w[1]?w[1][0]:(w[0]||"").slice(1,2))).toUpperCase()}
+function avatar(t,colorKey,round){var a=el("span","av"+(round?" round":""),initials(t));a.style.setProperty("--avc",bankCol(colorKey||t)[0]);a.setAttribute("aria-hidden","true");return a}
+function netOf(m){var t=(m.nombre+" "+m.tipo+" "+m.institucion);return /visa/i.test(t)?"VISA":/master|\bmc\b/i.test(t)?"mastercard":/amex|american/i.test(t)?"AMEX":/magna/i.test(t)?"MAGNA":""}
+function fmtShort(n){var a=Math.abs(n);if(a>=1e6)return (n/1e6).toFixed(a>=1e7?0:1).replace(".",",")+" M";if(a>=1e4)return Math.round(n/1e3)+" mil";return fmt(n,"CLP")}
+function money(v,mon){return (mon==="USD"?"US$":mon==="CLP"||!mon?"$":mon+" ")+(mon==="CLP"||mon==="USD"||!mon?fmt(v,mon||"CLP"):num(v))}
+function cardTile(m){
+  var b=el("button","ccard"),f=el("span","cface"+(m.estado!=="activa"?" off":"")),c=bankCol(m.institucion||m.nombre);
+  f.style.setProperty("--c1",c[0]);f.style.setProperty("--c2",c[1]);
+  var top=el("span","top");top.appendChild(el("span","bank",m.institucion||m.nombre||"Tarjeta"));top.appendChild(el("span","kind",m.estado!=="activa"?"Cerrada":(m.tipo||"crédito")));f.appendChild(top);
+  f.appendChild(el("span","chip"));
+  f.appendChild(el("span","num","•••• "+(m.ultimos4||"····")));
+  var bot=el("span","bot");bot.appendChild(el("span","nm",m.institucion?m.nombre:""));bot.appendChild(el("span","net",netOf(m)));f.appendChild(bot);
+  b.appendChild(f);
+  var inf=el("span","cinfo");
+  if(m.cupo!=null&&m.cupo>0){var used=Math.max(0,m.deuda||0),pct=Math.min(100,Math.round(100*used/m.cupo));
+    var u=el("span","usage");var u1=el("span");u1.appendChild(document.createTextNode("Usado "));u1.appendChild(el("b",null,money(used,m.moneda)));u.appendChild(u1);
+    var u2=el("span");u2.appendChild(document.createTextNode("Disponible "));u2.appendChild(el("b",null,money(Math.max(0,m.cupo-used),m.moneda)));u.appendChild(u2);inf.appendChild(u);
+    var mt=el("span","meter"),bar=el("i",pct>=80?"hi":pct>=50?"mid":"");bar.style.width=pct+"%";mt.appendChild(bar);mt.setAttribute("role","img");mt.setAttribute("aria-label","Usado "+pct+"% del cupo");inf.appendChild(mt);
+  }else if(m.deuda!=null){var u3=el("span","usage");var x=el("span");x.appendChild(document.createTextNode("Deuda "));x.appendChild(el("b",null,money(m.deuda,m.moneda)));u3.appendChild(x);inf.appendChild(u3)}
+  var tags=el("span","tags");
+  if(m.diaPago&&m.estado==="activa"){var d=daysTo(m.diaPago);tags.appendChild(el("span","pill "+(m.deuda&&d!=null&&d<=5?"soon":"due"),"Paga el "+m.diaPago+(d!=null?(d===0?" · hoy":" · en "+d+(d===1?" día":" días")):"")))}
+  if(m.diaFacturacion)tags.appendChild(el("span","pill","Factura el "+m.diaFacturacion));
+  if(m.fechaDato)tags.appendChild(el("span","pill","Al "+dShort(new Date(m.fechaDato+"T12:00:00"))));
+  if(tags.children.length)inf.appendChild(tags);
+  if(inf.children.length)b.appendChild(inf);
+  b.setAttribute("aria-label",medName(m));b.addEventListener("click",function(){openMedio(m.id)});return b;
+}
+function accRow(m){
+  var b=el("button","acct av-row"),l=el("span","l");
+  var isW=m.clase==="wallet",redN={stellar:"Stellar",evm:"Ethereum",btc:"Bitcoin"}[m.red]||"";
+  b.appendChild(avatar(isW?(m.moneda!=="CLP"?m.moneda:redN||m.nombre):(m.institucion||m.nombre),isW?(m.red||m.moneda):(m.institucion||m.nombre),isW));
+  l.appendChild(el("span","n",isW?(m.nombre||("Wallet "+redN)):(m.institucion||m.nombre||"Cuenta")));
+  var sub=isW?[redN||"Wallet",m.direccion?m.direccion.slice(0,4)+"…"+m.direccion.slice(-4):""]:[m.institucion&&m.nombre?m.nombre:(m.tipo?"Cuenta "+m.tipo:"Cuenta"),m.ultimos4?"••"+m.ultimos4:""];
+  l.appendChild(el("span","m",sub.filter(Boolean).join(" · ")));b.appendChild(l);
+  var r=el("span","r");
+  if(isW){var w=walletCLP(m),ss=criptoCache[m.id];
+    if(ss&&ss.length)r.appendChild(el("span","amt",ss.slice(0,2).map(function(x){return num(Math.round(x.monto*100)/100)+" "+x.activo}).join(" · ")));
+    else if(m.saldo!=null)r.appendChild(el("span","amt",num(m.saldo)+" "+m.moneda));
+    if(w!=null)r.appendChild(el("span","m","≈ $"+fmt(w,"CLP")));
+  }else if(m.saldo!=null){r.appendChild(el("span","amt",money(m.saldo,m.moneda)));if(m.fechaDato)r.appendChild(el("span","m","al "+dShort(new Date(m.fechaDato+"T12:00:00"))))}
+  if(m.estado==="cerrada")r.appendChild(el("span","pill","Cerrada"));
+  b.appendChild(r);b.addEventListener("click",function(){openMedio(m.id)});return b;
+}
 function renderMedios(){
-  var ms=(state.medios||[]).filter(function(m){return m.estado==="activa"}),cards=ms.filter(function(m){return m.clase==="tarjeta"}),accs=ms.filter(function(m){return m.clase!=="tarjeta"});
+  var all=state.medios||[],ms=all.filter(function(m){return m.estado==="activa"}),cards=ms.filter(function(m){return m.clase==="tarjeta"}),
+    accs=ms.filter(function(m){return m.clase==="cuenta"}),wals=ms.filter(function(m){return m.clase==="wallet"}),closed=all.filter(function(m){return m.estado!=="activa"});
   $("medOld").hidden=!oldExt();$("medAdd").disabled=oldExt();
   var st=$("medStats");st.textContent="";
-  function stat(v,t){var d=el("div","stat");d.appendChild(el("b",null,v));d.appendChild(el("span",null,t));st.appendChild(d)}
-  stat(fmt(cards.reduce(function(s,m){return s+(m.moneda==="CLP"&&m.deuda?m.deuda:0)},0),"CLP"),"CLP de deuda en tarjetas");
-  stat(fmt(cards.reduce(function(s,m){return s+(m.moneda==="CLP"&&m.cupo!=null?Math.max(0,m.cupo-(m.deuda||0)):0)},0),"CLP"),"CLP de cupo disponible");
-  stat(fmt(accs.reduce(function(s,m){return s+(m.moneda==="CLP"&&m.saldo?m.saldo:0)},0),"CLP"),"CLP en cuentas");
-  stat(String(ms.length),"tarjetas y cuentas");
+  function tile(lab,v,dot){var d=el("div","mtile"),s1=el("span",null,lab);d.style.setProperty("--dot",dot);d.appendChild(s1);d.appendChild(el("b",null,v));st.appendChild(d)}
+  var enCtas=accs.reduce(function(s,m){var v=toCLP(m.saldo||0,m.moneda);return s+(v||0)},0),deuda=cards.reduce(function(s,m){return s+(m.moneda==="CLP"&&m.deuda?m.deuda:0)},0),
+    disp=cards.reduce(function(s,m){return s+(m.moneda==="CLP"&&m.cupo!=null?Math.max(0,m.cupo-(m.deuda||0)):0)},0);
+  tile("En cuentas","$"+fmtShort(enCtas),"var(--ok)");tile("Deuda","$"+fmtShort(deuda),"var(--alert)");tile("Cupo libre","$"+fmtShort(disp),"var(--accent)");
+  st.hidden=!ms.length;
   var list=$("medList");list.textContent="";
-  if(!(state.medios||[]).length){list.appendChild(el("div","empty","Agrega tus tarjetas y cuentas: solo banco, nombre y últimos 4 dígitos. También puedes importarlas."));return}
-  (state.medios||[]).slice().sort(function(a,b){return (a.estado>b.estado)-(a.estado<b.estado)||a.clase.localeCompare(b.clase)||medName(a).localeCompare(medName(b),"es")}).forEach(function(m){
-    var b=el("button","acct"),l=el("span","l"),r=el("span","r");
-    l.appendChild(el("span","n",medName(m)));
-    var info=[m.clase==="tarjeta"?"Tarjeta"+(m.tipo?" de "+m.tipo:""):m.clase==="wallet"?"Wallet "+({stellar:"Stellar",evm:"Ethereum",btc:"Bitcoin"}[m.red]||""):(m.tipo?"Cuenta "+m.tipo:"Cuenta")];
-    if(m.diaPago)info.push("paga el "+m.diaPago);if(m.fechaDato)info.push("dato al "+m.fechaDato);
-    l.appendChild(el("span","m",info.join(" · ")));
-    if(m.clase==="tarjeta"&&m.deuda!=null)r.appendChild(el("span","pill charge","Deuda "+fmt(m.deuda,m.moneda)));
-    if(m.clase==="tarjeta"&&m.cupo!=null)r.appendChild(el("span","pill","Cupo "+fmt(m.cupo,m.moneda)));
-    if(m.clase!=="tarjeta"&&m.saldo!=null)r.appendChild(el("span","pill off",m.moneda+" "+(m.moneda==="CLP"||m.moneda==="USD"?fmt(m.saldo,m.moneda):num(m.saldo))));
-    if(m.estado==="cerrada")r.appendChild(el("span","pill","Cerrada"));
-    b.appendChild(l);b.appendChild(r);b.addEventListener("click",function(){openMedio(m.id)});list.appendChild(b);
-  });
+  if(!all.length){list.appendChild(el("div","empty","Agrega tus tarjetas y cuentas: solo banco, nombre y últimos 4 dígitos. También puedes importarlas."));return}
+  function head(t,sub){var h=el("div","secthead");h.appendChild(el("h2",null,t));if(sub)h.appendChild(el("span",null,sub));list.appendChild(h)}
+  var byName=function(a,b){return medName(a).localeCompare(medName(b),"es")};
+  if(cards.length){head("Tarjetas",cards.length+(cards.length===1?" tarjeta":" tarjetas")+(cards.length>1&&innerWidth<600?" · desliza →":""));var g=el("div","cards");
+    cards.slice().sort(function(a,b){return (b.deuda||0)-(a.deuda||0)||byName(a,b)}).forEach(function(m){g.appendChild(cardTile(m))});list.appendChild(g)}
+  if(accs.length){head("Cuentas de banco","$"+fmt(enCtas,"CLP"));var l1=el("div","list");accs.slice().sort(function(a,b){return (toCLP(b.saldo||0,b.moneda)||0)-(toCLP(a.saldo||0,a.moneda)||0)}).forEach(function(m){l1.appendChild(accRow(m))});list.appendChild(l1)}
+  if(wals.length){var wt=wals.reduce(function(s,m){return s+(walletCLP(m)||0)},0);head("Wallets cripto",wt?"≈ $"+fmt(wt,"CLP"):"");var l2=el("div","list");wals.slice().sort(byName).forEach(function(m){l2.appendChild(accRow(m))});list.appendChild(l2)}
+  if(closed.length){var dd=el("details"),sm=el("summary",null,"Cerradas ("+closed.length+")");dd.appendChild(sm);var l3=el("div","list");l3.style.marginTop="10px";
+    closed.slice().sort(byName).forEach(function(m){l3.appendChild(m.clase==="tarjeta"?accRow(Object.assign({},m,{saldo:null})):accRow(m))});dd.appendChild(l3);list.appendChild(dd)}
 }
 var medEditing=null,medDelArmed=false;
 function medShow(){var c=$("mClase").value;Array.prototype.forEach.call($("medForm").querySelectorAll("label[data-c]"),function(l){l.hidden=l.dataset.c.split(" ").indexOf(c)<0})}
@@ -1264,23 +1391,30 @@ function renderResumen(){
   var meses={};cs.forEach(function(c){var k=c.fecha.slice(0,7);(meses[k]=meses[k]||{CLP:0,USD:0,g:{}})[c.moneda]+=c.monto;var gl=normGlosa(c.glosa).split(" ").slice(0,2).join(" ");meses[k].g[gl]=(meses[k].g[gl]||0)+(toCLP(c.monto,c.moneda)||0)});
   var ks=Object.keys(meses).sort().slice(-6);
   $("resumen").hidden=!hay&&!pagos.length&&!ks.length;$("inicioVacio").hidden=!$("resumen").hidden;if($("resumen").hidden)return;
-  $("criptoBtn").hidden=!cloud()||!ms.some(function(m){return m.clase==="wallet"&&m.direccion});
-  var st=$("resStats");st.textContent="";
-  function stat(v,t){var d=el("div","stat");d.appendChild(el("b",null,v));d.appendChild(el("span",null,t));st.appendChild(d)}
-  stat(fmt(cuentasCLP+cripto-deuda,"CLP"),"CLP de patrimonio neto, anotado");stat(fmt(cuentasCLP,"CLP"),"CLP en cuentas");
-  stat(fmt(cripto,"CLP"),"CLP en cripto"+(precios?"":" (sin precios)"));stat(fmt(deuda,"CLP"),"CLP de deuda en tarjetas");
-  fechas.sort();$("resNota").textContent="Suma solo lo que está anotado"+(fechas.length?", con datos desde el "+fechas[0]:"")+"."+(sinValor?" "+sinValor+" saldos sin valorizar en pesos.":"")+(precios?" Precios cripto de CoinGecko.":"");
-  var pg=$("pagos");pg.textContent="";$("pagosT").hidden=!pagos.length;
-  pagos.forEach(function(x){var r=el("div","pago");r.appendChild(el("span",null,dShort(x.d)+" · "+x.n));r.appendChild(el("b",null,x.mon+" "+fmt(x.m,x.mon)));pg.appendChild(r)});
-  var gs=$("gasto");gs.textContent="";$("gastoT").hidden=!ks.length;$("gastoTop").textContent="";
-  var tot=ks.map(function(k){var m=meses[k],u=toCLP(m.USD,"USD");return m.CLP+(u||0)}),mx=Math.max.apply(null,tot.concat([1]));
-  ks.forEach(function(k,i){var m=meses[k],r=el("div","bar"),lab=MESES[Number(k.slice(5))-1]+" "+k.slice(2,4);
-    r.appendChild(el("span",null,lab));var b=el("i");b.style.width=Math.round(100*tot[i]/mx)+"%";var w=el("span");w.appendChild(b);r.appendChild(w);
-    r.appendChild(el("span",null,"$"+fmt(m.CLP,"CLP")+(m.USD?" + US$"+fmt(m.USD,"USD"):"")));gs.appendChild(r)});
+  var h=$("resStats");h.textContent="";
+  h.appendChild(el("span","lab","Patrimonio neto"));var neto=cuentasCLP+cripto-deuda;h.appendChild(el("span","big",(neto<0?"−":"")+"$"+fmt(Math.abs(neto),"CLP")));
+  var tot=cuentasCLP+cripto+deuda;
+  if(tot>0){var mix=el("span","mix");[[cuentasCLP,"#30d158"],[cripto,"#bf5af2"],[deuda,"#ff6961"]].forEach(function(x){if(x[0]>0){var i=el("i");i.style.flex=String(x[0]/tot);i.style.background=x[1];mix.appendChild(i)}});
+    mix.setAttribute("role","img");mix.setAttribute("aria-label","Cuentas, cripto y deuda");h.appendChild(mix)}
+  var lg=el("div","legend");[["Cuentas",cuentasCLP,"#30d158"],["Cripto",cripto,"#bf5af2"],["Deuda",deuda,"#ff6961"]].forEach(function(x){var d=el("div"),s1=el("span",null,x[0]);d.style.setProperty("--dot",x[2]);d.appendChild(s1);d.appendChild(el("b",null,(x[0]==="Deuda"&&x[1]?"−":"")+"$"+fmtShort(x[1])));lg.appendChild(d)});h.appendChild(lg);
+  fechas.sort();h.appendChild(el("span","note","Suma solo lo anotado"+(fechas.length?", datos desde el "+dShort(new Date(fechas[0]+"T12:00:00")):"")+"."+(sinValor?" "+sinValor+" saldos sin valorizar.":"")+(precios?"":" Cripto sin precios.")));
+  if(cloud()&&ms.some(function(m){return m.clase==="wallet"&&m.direccion})){var cb=el("button",null,"Actualizar cripto");cb.addEventListener("click",function(){cb.disabled=true;loadPrecios().then(criptoRefresh).finally(function(){cb.disabled=false})});h.appendChild(cb)}
+  $("resNota").textContent="";
+  var pg=$("pagos");pg.textContent="";$("pagosP").hidden=!pagos.length;
+  var tp=pagos.reduce(function(s,x){return s+(toCLP(x.m,x.mon)||0)},0);$("pagosS").textContent="30 días · $"+fmtShort(tp);
+  var hoy=new Date();hoy.setHours(0,0,0,0);
+  pagos.forEach(function(x){var n=Math.round((new Date(x.d).setHours(0,0,0,0)-hoy)/864e5),r=el("div","pago"+(n<=5?" urg":"")),dt=el("span","dt");
+    dt.appendChild(el("b",null,String(x.d.getDate())));dt.appendChild(el("small",null,MESES[x.d.getMonth()]));r.appendChild(dt);
+    var pl=el("span","pl");pl.appendChild(el("span",null,x.n));pl.appendChild(el("small",null,n===0?"hoy":n===1?"mañana":"en "+n+" días"));r.appendChild(pl);
+    r.appendChild(el("b",null,money(x.m,x.mon)));pg.appendChild(r)});
+  var gs=$("gasto");gs.textContent="";$("gastoP").hidden=!ks.length;$("gastoTop").textContent="";
+  var tt=ks.map(function(k){var m=meses[k],u=toCLP(m.USD,"USD");return m.CLP+(u||0)}),mx=Math.max.apply(null,tt.concat([1]));
+  if(ks.length){var prom=tt.reduce(function(a,b){return a+b},0)/tt.length;$("gastoS").textContent="Promedio $"+fmtShort(prom)}
+  ks.forEach(function(k,i){var c=el("div","col"+(i===ks.length-1?" last":""));c.appendChild(el("em",null,fmtShort(tt[i])));var b=el("i");b.style.height=Math.max(3,Math.round(100*tt[i]/mx))+"%";c.appendChild(b);
+    c.appendChild(el("small",null,MESES[Number(k.slice(5))-1]));c.title="$"+fmt(meses[k].CLP,"CLP")+(meses[k].USD?" + US$"+fmt(meses[k].USD,"USD"):"");gs.appendChild(c)});
   if(ks.length){var last=meses[ks[ks.length-1]].g,top=Object.keys(last).sort(function(a,b){return last[b]-last[a]}).slice(0,3);
     if(top.length)$("gastoTop").textContent="Donde más gastaste en "+MESES[Number(ks[ks.length-1].slice(5))-1]+": "+top.map(function(t){return t.toLowerCase()+" ($"+fmt(last[t],"CLP")+")"}).join(", ")+"."}
 }
-$("criptoBtn").addEventListener("click",function(){this.disabled=true;var b=this;loadPrecios().then(criptoRefresh).finally(function(){b.disabled=false})});
 
 /* ---------- buzón del agente de finanzas ---------- */
 var BZ_SALT=enc.encode("cuenta-global-buzon-v1");
@@ -1443,11 +1577,14 @@ async function bzCheck(silent){
     if(ids.length){await persist();render();await apiCall("DELETE","/api/cuenta/buzon",c.token,{ids:ids})}
     else if(bzPend){await persist();render()}
     if(ids.length||!silent){bzLast=(ids.length?ids.length+(ids.length===1?" entrega abierta":" entregas abiertas")+(upd?", "+upd+" cobros al día":""):"buzón vacío")+" a las "+new Date().toLocaleTimeString("es-CL",{hour:"2-digit",minute:"2-digit",hour12:false});setSync("Buzón: "+bzLast);bzView()}
+    if(!silent){var np=(state.pendientes||[]).length;
+      $("bzState").textContent=(ids.length?"Llegaron "+ids.length+(ids.length===1?" entrega nueva.":" entregas nuevas."):"No hay entregas nuevas: lo que mandó tu agente ya se abrió solo al entrar.")+(np?" Tienes "+np+" cambios por revisar.":" No hay cambios pendientes.");
+      if(np&&!viejas&&!malas)openRevisar()}
     if(viejas)bzErr("Hay "+viejas+" entregas con cambios por revisar: actualiza la extensión de Chrome a la 0.3.4 para abrirlas. Quedan guardadas en el buzón.");
     if(malas)bzErr(malas+" entregas no se pudieron abrir o no venían de tu agente; quedan en el buzón.");
   }finally{bzBusy=false}
 }
-$("bzCheck").addEventListener("click",function(){bzCheck(false)});
+$("bzCheck").addEventListener("click",async function(){var b=this;b.disabled=true;b.textContent="Revisando…";try{await bzCheck(false)}finally{b.disabled=false;b.textContent="Revisar buzón ahora"}});
 
 window.__cg={maskNums:maskNums,cleanCargo:cleanCargo,nextDate:nextDate,toCLP:toCLP,hashId:hashId,bzApply:bzApply,bzCobros:bzCobros,openRevisar:openRevisar,cleanMedio:cleanMedio,daysTo:daysTo,parseImport:parseImport,clean:clean,monthly:monthly,merge:merge,parseMovs:parseMovs,detectCobros:detectCobros,normGlosa:normGlosa,breachOf:breachOf};
 boot();
