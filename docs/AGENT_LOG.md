@@ -22,6 +22,17 @@ Por qué: <motivo>
 Pendiente: <qué queda para la próxima sesión>
 ```
 
+## 2026-12-15 — cc/wallet-kit-walletconnect: WalletConnect en wallet-kit
+
+- Qué: `@agentpey/wallet-kit` ofrece WalletConnect (Freighter mobile, LOBSTR, etc.) en las páginas que lo piden con
+  `data-walletconnect`. Va en un segundo archivo (`/wallet-kit-walletconnect.js`, 2 MB) que se carga solo ahí. El
+  project id de Reown entra al bundle al armarlo, desde `WALLETCONNECT_PROJECT_ID` en Render (`render.yaml`, sync: false).
+- Por qué: pedido directo del usuario (15-dic, vía la sesión de Cuenta global). En el iPhone, /cuenta solo ofrecía
+  extensiones, y Freighter mandaba a instalar la de escritorio.
+- Pendiente: el usuario crea el project id en cloud.reown.com y lo pone en Render. Cuenta global publica su cambio en
+  /cuenta (`data-walletconnect` y CSP). Hay que probarlo en el teléfono, sobre todo que la firma SEP-53 de Freighter
+  mobile verifique en el servidor.
+
 ## 2026-12-05 — cc/t212-cuenta-wallet: T212 y T213
 
 - Qué: `apps/web/src/cuenta-wallet.ts`: `GET /api/cuenta/wallet` (saldos y pagos de Horizon testnet), `POST
