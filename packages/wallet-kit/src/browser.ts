@@ -10,8 +10,11 @@ import { Networks } from "@creit.tech/stellar-wallets-kit/types";
 
 import { WalletError } from "./errors.js";
 import { describe } from "./messages.js";
-import { createWallet } from "./wallet.js";
-import { OFFERED_WALLETS, parseNeeds, walletsFor } from "./wallets.js";
+import { createWallet, type KitLike } from "./wallet.js";
+import { OFFERED_WALLETS, parseNeeds, walletsFor, type OfferedWalletId } from "./wallets.js";
+
+/** The Reown project id, written in by `bundle.mjs` from `WALLETCONNECT_PROJECT_ID` at build time; "" without it. */
+declare const __WALLETCONNECT_PROJECT_ID__: string;
 
 /**
  * LOBSTR's extension answers "are you there?" by message, in up to 2 s, and the kit's picker gives every wallet 1 s:
@@ -41,6 +44,8 @@ const lobstr = new PatientLobstrModule();
 
 /** What this screen signs, from its script tag; the picker offers only the wallets that can sign all of it. */
 const needs = parseNeeds(document.currentScript?.getAttribute("data-needs"));
+/** Whether this screen offers WalletConnect (`data-walletconnect`): its Content-Security-Policy must let it reach the relay. */
+const asksWalletConnect = document.currentScript?.hasAttribute("data-walletconnect") === true;
 
 /**
  * The wallets' icons, from the same site and folder as this script (`/wallet-icons/`, or `/portal/wallet-icons/` on
@@ -50,17 +55,73 @@ const scriptUrl = document.currentScript instanceof HTMLScriptElement && documen
 for (const [id, module] of [["freighter", freighter], ["xbull", xbull], ["lobstr", lobstr]] as const) {
   module.productIcon = new URL(`wallet-icons/${id}.png`, scriptUrl).href;
 }
-const offeredHere = walletsFor(needs);
-const modules = { freighter, xbull, lobstr };
-if (offeredHere.includes("lobstr")) void lobstr.isAvailable();
+const modules: Partial<Record<OfferedWalletId, unknown>> = { freighter, xbull, lobstr };
+const wantsWalletConnect = asksWalletConnect && __WALLETCONNECT_PROJECT_ID__ !== "" && walletsFor(needs).includes("wallet_connect");
+if (walletsFor(needs).includes("lobstr")) void lobstr.isAvailable();
 
-StellarWalletsKit.init({
-  modules: offeredHere.map((id) => modules[id]),
-  network: Networks.TESTNET,
-  authModal: { showInstallLabel: true, hideUnsupportedWallets: false },
-});
+/** WalletConnect's square mark, drawn here (the picker loads no image from another site). */
+const WALLETCONNECT_ICON =
+  "data:image/svg+xml," +
+  encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#3B99FC"/><path d="M19.6 24.8c6.8-6.7 18-6.7 24.8 0l.8.8a.9.9 0 0 1 0 1.2l-2.8 2.7a.4.4 0 0 1-.6 0l-1.1-1.1c-4.8-4.7-12.5-4.7-17.3 0l-1.2 1.2a.4.4 0 0 1-.6 0l-2.8-2.7a.9.9 0 0 1 0-1.2zm30.6 5.7 2.5 2.4a.9.9 0 0 1 0 1.2L41.5 45a.9.9 0 0 1-1.2 0l-7.9-7.8a.2.2 0 0 0-.3 0L24.2 45a.9.9 0 0 1-1.2 0L11.8 34.1a.9.9 0 0 1 0-1.2l2.5-2.4a.9.9 0 0 1 1.2 0l7.9 7.8a.2.2 0 0 0 .3 0l7.9-7.8a.9.9 0 0 1 1.2 0l7.9 7.8a.2.2 0 0 0 .3 0l7.9-7.8a.9.9 0 0 1 1.2 0z" fill="#fff"/></svg>');
 
-const wallet = createWallet(StellarWalletsKit);
+/** Adds the WalletConnect file (same folder as this script) to the page, and builds its module; `undefined` if it cannot. */
+async function loadWalletConnect(): Promise<unknown> {
+  const src = new URL("wallet-kit-walletconnect.js", scriptUrl).href;
+  const loaded = await new Promise<boolean>((resolve) => {
+    const tag = document.createElement("script");
+    tag.src = src;
+    tag.async = true;
+    tag.onload = () => resolve(true);
+    tag.onerror = () => resolve(false);
+    setTimeout(() => resolve(false), 15000);
+    document.head.appendChild(tag);
+  });
+  const found = (globalThis as { AgentpeyWalletConnect?: { WalletConnectModule: new (params: unknown) => { productIcon: string }; TESTNET: string } }).AgentpeyWalletConnect;
+  if (!loaded || found === undefined) return undefined;
+  try {
+    const module = new found.WalletConnectModule({
+      projectId: __WALLETCONNECT_PROJECT_ID__,
+      metadata: { name: "AgentPey", description: "AgentPey", url: location.origin, icons: [new URL("/favicon.svg", location.origin).href] },
+      allowedChains: [found.TESTNET],
+      // No email or social sign-in, no swaps or on-ramp, no analytics: only "connect a wallet".
+      appKitOptions: { features: { email: false, socials: false, swaps: false, onramp: false, analytics: false } },
+    });
+    module.productIcon = WALLETCONNECT_ICON;
+    return module;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The kit starts once, with the wallets this page offers. With WalletConnect it waits for its file first; every call
+ * below waits for the start, so a page can call `connect()` as soon as it likes.
+ */
+const ready: Promise<readonly OfferedWalletId[]> = (async () => {
+  if (wantsWalletConnect) {
+    const walletConnect = await loadWalletConnect();
+    if (walletConnect !== undefined) modules.wallet_connect = walletConnect;
+  }
+  const here = walletsFor(needs).filter((id) => modules[id] !== undefined);
+  StellarWalletsKit.init({
+    modules: here.map((id) => modules[id]) as Parameters<typeof StellarWalletsKit.init>[0]["modules"],
+    network: Networks.TESTNET,
+    authModal: { showInstallLabel: true, hideUnsupportedWallets: false },
+  });
+  return here;
+})();
+
+const kit: KitLike = {
+  authModal: async () => (await ready, StellarWalletsKit.authModal()),
+  get selectedModule() {
+    return StellarWalletsKit.selectedModule;
+  },
+  signMessage: async (message, opts) => (await ready, StellarWalletsKit.signMessage(message, opts)),
+  signTransaction: async (xdr, opts) => (await ready, StellarWalletsKit.signTransaction(xdr, opts)),
+  disconnect: async () => (await ready, StellarWalletsKit.disconnect()),
+};
+const wallet = createWallet(kit);
+const offeredHere = walletsFor(needs).filter((id) => id !== "wallet_connect" || wantsWalletConnect);
 
 const within = (ms: number, check: () => Promise<boolean>): Promise<boolean> =>
   Promise.race([check().catch(() => false), new Promise<boolean>((resolve) => setTimeout(() => resolve(false), ms))]);
@@ -72,7 +133,8 @@ const within = (ms: number, check: () => Promise<boolean>): Promise<boolean> =>
  */
 async function detect(): Promise<Record<string, boolean>> {
   const [freighterSeen, lobstrSeen] = await Promise.all([within(3000, () => freighter.isAvailable()), within(3000, () => lobstr.isAvailable())]);
-  return { freighter: freighterSeen, xbullExtension: "xBullSDK" in globalThis, lobstr: lobstrSeen };
+  const started = await ready;
+  return { freighter: freighterSeen, xbullExtension: "xBullSDK" in globalThis, lobstr: lobstrSeen, walletConnect: started.includes("wallet_connect") };
 }
 
-Object.assign(globalThis, { AgentpeyWallet: { ...wallet, offered: OFFERED_WALLETS.filter((w) => offeredHere.includes(w.id)), needs, WalletError, describe, detect } });
+Object.assign(globalThis, { AgentpeyWallet: { ...wallet, ready, offered: OFFERED_WALLETS.filter((w) => offeredHere.includes(w.id)), needs, WalletError, describe, detect } });

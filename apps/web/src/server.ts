@@ -62,7 +62,7 @@ import {
   type AgentPayMandate,
 } from "@agentpey/mandate";
 import { createPostgresMandateVault, type MandateVault } from "@agentpey/vault";
-import { WALLET_KIT_PATH } from "@agentpey/wallet-kit";
+import { WALLET_KIT_PATH, WALLET_KIT_WALLETCONNECT_BUNDLE, WALLET_KIT_WALLETCONNECT_PATH } from "@agentpey/wallet-kit";
 import { AUTHORIZATION_HEADER, computeConsentSessionStatus, IDEMPOTENCY_KEY_HEADER } from "@agentpey/partner-api";
 
 import type { Agent, CatalogAdapter, CreatePurchaseIntentResult, MandateSource, VenueId } from "@agentpey/agent";
@@ -1173,6 +1173,9 @@ const MIME_TYPES: Readonly<Record<string, string>> = {
 async function serveStatic(pathname: string, res: ServerResponse, host: string | undefined): Promise<void> {
   if (pathname === WALLET_KIT_PATH) {
     return serveWalletKit(res, { onMissing: (path) => logError("[wallet-kit] the bundle is missing; run pnpm build", new Error("wallet-kit bundle missing"), { path }) });
+  }
+  if (pathname === WALLET_KIT_WALLETCONNECT_PATH) {
+    return serveWalletKit(res, { bundle: WALLET_KIT_WALLETCONNECT_BUNDLE, onMissing: (path) => logError("[wallet-kit] the WalletConnect bundle is missing; run pnpm build", new Error("wallet-kit WalletConnect bundle missing"), { path }) });
   }
   if (isWalletIconPath(pathname)) return serveWalletIcon(pathname, res);
   // T143: the wallet lab is for a local server only; on agentpey.com it does not exist.
