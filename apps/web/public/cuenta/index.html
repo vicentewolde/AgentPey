@@ -811,10 +811,12 @@ $("wSign").addEventListener("click",async function(){
 $("pullBtn").addEventListener("click",async function(){
   $("gateErr").hidden=true;this.disabled=true;
   try{
-    var c=cloud()||await walletSignIn();
+    /* Siempre una firma nueva: una sesión guardada puede ser de otra wallet. */
+    setCloud(null);try{if(window.AgentpeyWallet&&AgentpeyWallet.disconnect)await AgentpeyWallet.disconnect()}catch(e){}
+    var c=await walletSignIn();
     var got=await apiCall("GET","/api/cuenta/boveda",c.token);
     if(got.status!==200)throw new Error(got.body.message||"No se pudo leer la nube.");
-    if(!got.body.doc){gateErr("Esa wallet no tiene una libreta guardada todavía. Crea una aquí y conéctala después.");return}
+    if(!got.body.doc){setCloud(null);gateErr("La wallet "+shortAddr(c.address)+" no tiene una libreta guardada. Si tu libreta está en otra wallet, toca el botón de nuevo y elige esa. Si es primera vez, crea una aquí.");return}
     await store.save(got.body.doc);existing=got.body.doc;showGate();setSync("Libreta traída de la nube. Escribe tu frase.");
   }catch(e){gateErr(walletErr(e))}finally{this.disabled=false}
 });
