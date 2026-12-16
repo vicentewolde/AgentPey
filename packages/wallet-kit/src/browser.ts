@@ -64,6 +64,16 @@ const WALLETCONNECT_ICON =
   "data:image/svg+xml," +
   encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#3B99FC"/><path d="M19.6 24.8c6.8-6.7 18-6.7 24.8 0l.8.8a.9.9 0 0 1 0 1.2l-2.8 2.7a.4.4 0 0 1-.6 0l-1.1-1.1c-4.8-4.7-12.5-4.7-17.3 0l-1.2 1.2a.4.4 0 0 1-.6 0l-2.8-2.7a.9.9 0 0 1 0-1.2zm30.6 5.7 2.5 2.4a.9.9 0 0 1 0 1.2L41.5 45a.9.9 0 0 1-1.2 0l-7.9-7.8a.2.2 0 0 0-.3 0L24.2 45a.9.9 0 0 1-1.2 0L11.8 34.1a.9.9 0 0 1 0-1.2l2.5-2.4a.9.9 0 0 1 1.2 0l7.9 7.8a.2.2 0 0 0 .3 0l7.9-7.8a.9.9 0 0 1 1.2 0l7.9 7.8a.2.2 0 0 0 .3 0l7.9-7.8a.9.9 0 0 1 1.2 0z" fill="#fff"/></svg>');
 
+/** Freighter mobile and LOBSTR in WalletConnect's explorer (the ids Stellar Wallets Kit features). */
+const FREIGHTER_WC_ID = "997a355c8f682468706a76cff1b004a7115f505fb962dac54b6e9b442dd1c380";
+const LOBSTR_WC_ID = "76a3d548a08cf402f5c7d021f24fd2881d767084b387a5325df88bc3d4b6f21b";
+
+/**
+ * A phone or tablet. There, a browser extension is almost never present (except inside a wallet's own browser, like
+ * Freighter mobile's), so an extension is offered only if it answers, and the wallet apps are reached by WalletConnect.
+ */
+const onPhone = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
 /** Adds the WalletConnect file (same folder as this script) to the page, and builds its module; `undefined` if it cannot. */
 async function loadWalletConnect(): Promise<unknown> {
   const src = new URL("wallet-kit-walletconnect.js", scriptUrl).href;
@@ -76,7 +86,7 @@ async function loadWalletConnect(): Promise<unknown> {
     setTimeout(() => resolve(false), 15000);
     document.head.appendChild(tag);
   });
-  const found = (globalThis as { AgentpeyWalletConnect?: { WalletConnectModule: new (params: unknown) => { productIcon: string }; TESTNET: string } }).AgentpeyWalletConnect;
+  const found = (globalThis as { AgentpeyWalletConnect?: { WalletConnectModule: new (params: unknown) => { productIcon: string; productName: string }; TESTNET: string } }).AgentpeyWalletConnect;
   if (!loaded || found === undefined) return undefined;
   try {
     const module = new found.WalletConnectModule({
@@ -84,14 +94,26 @@ async function loadWalletConnect(): Promise<unknown> {
       metadata: { name: "AgentPey", description: "AgentPey", url: location.origin, icons: [new URL("/favicon.svg", location.origin).href] },
       allowedChains: [found.TESTNET],
       // No email or social sign-in, no swaps or on-ramp, no analytics: only "connect a wallet".
-      appKitOptions: { features: { email: false, socials: false, swaps: false, onramp: false, analytics: false } },
+      appKitOptions: {
+        features: { email: false, socials: false, swaps: false, onramp: false, analytics: false },
+        // Only Stellar wallets: WalletConnect's explorer lists EVM wallets first (MetaMask, Trust…), and Freighter was
+        // not even on the first screen. These two are the only ones shown, Freighter first, with no "All wallets".
+        featuredWalletIds: [FREIGHTER_WC_ID, LOBSTR_WC_ID],
+        includeWalletIds: [FREIGHTER_WC_ID, LOBSTR_WC_ID],
+        allWallets: "HIDE",
+        enableWalletGuide: false,
+      },
     });
     module.productIcon = WALLETCONNECT_ICON;
+    if (onPhone) module.productName = "Freighter or LOBSTR (app)";
     return module;
   } catch {
     return undefined;
   }
 }
+
+const within = (ms: number, check: () => Promise<boolean>): Promise<boolean> =>
+  Promise.race([check().catch(() => false), new Promise<boolean>((resolve) => setTimeout(() => resolve(false), ms))]);
 
 /**
  * The kit starts once, with the wallets this page offers. With WalletConnect it waits for its file first; every call
@@ -102,17 +124,39 @@ const ready: Promise<readonly OfferedWalletId[]> = (async () => {
     const walletConnect = await loadWalletConnect();
     if (walletConnect !== undefined) modules.wallet_connect = walletConnect;
   }
-  const here = walletsFor(needs).filter((id) => modules[id] !== undefined);
+  let here = walletsFor(needs).filter((id) => modules[id] !== undefined);
+  if (onPhone) {
+    // On a phone, "Freighter (Install)" sent people to download the desktop extension. Keep an extension only when it
+    // is really there (a wallet's in-app browser); xBull's web wallet needs its extension here too.
+    const present = await Promise.all(
+      here.map(async (id) => {
+        if (id === "wallet_connect") return true;
+        if (id === "xbull") return "xBullSDK" in globalThis;
+        const module = modules[id] as { isAvailable(): Promise<boolean> };
+        return within(1500, () => module.isAvailable());
+      }),
+    );
+    here = here.filter((_, i) => present[i]);
+  }
   StellarWalletsKit.init({
     modules: here.map((id) => modules[id]) as Parameters<typeof StellarWalletsKit.init>[0]["modules"],
     network: Networks.TESTNET,
-    authModal: { showInstallLabel: true, hideUnsupportedWallets: false },
+    authModal: { showInstallLabel: !onPhone, hideUnsupportedWallets: onPhone },
   });
   return here;
 })();
 
 const kit: KitLike = {
-  authModal: async () => (await ready, StellarWalletsKit.authModal()),
+  authModal: async () => {
+    const here = await ready;
+    // On a phone with no extension, WalletConnect is the only way in: open it directly (its list shows Freighter and
+    // LOBSTR, which open the app), instead of a picker with a single row.
+    if (onPhone && here.length === 1 && here[0] === "wallet_connect") {
+      StellarWalletsKit.setWallet("wallet_connect");
+      return StellarWalletsKit.fetchAddress();
+    }
+    return StellarWalletsKit.authModal();
+  },
   get selectedModule() {
     return StellarWalletsKit.selectedModule;
   },
@@ -123,8 +167,6 @@ const kit: KitLike = {
 const wallet = createWallet(kit);
 const offeredHere = walletsFor(needs).filter((id) => id !== "wallet_connect" || wantsWalletConnect);
 
-const within = (ms: number, check: () => Promise<boolean>): Promise<boolean> =>
-  Promise.race([check().catch(() => false), new Promise<boolean>((resolve) => setTimeout(() => resolve(false), ms))]);
 
 /**
  * Which wallets' extensions this page can see right now, with more patience than the picker (3 s each). For the lab:

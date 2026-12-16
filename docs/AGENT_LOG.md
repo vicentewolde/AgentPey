@@ -22,6 +22,16 @@ Por qué: <motivo>
 Pendiente: <qué queda para la próxima sesión>
 ```
 
+## 2026-12-15 — cc/wallet-kit-mobile: el selector de wallets en el teléfono
+
+- Qué: en el teléfono, `wallet-kit` ofrece una extensión solo si responde (por ejemplo, dentro del navegador de Freighter
+  mobile) y nunca muestra "Install". Si solo queda WalletConnect, lo abre directo, sin el selector, con el nombre
+  "Freighter or LOBSTR (app)". La lista de WalletConnect muestra solo Freighter y LOBSTR (`includeWalletIds`) y oculta
+  "All wallets".
+- Por qué: el usuario probó /cuenta en el iPhone (15-dic) y no logró conectar. Freighter (Install) lo mandaba a
+  descargar, y WalletConnect mostraba wallets EVM, sin Freighter.
+- Pendiente: probarlo de nuevo en el iPhone con Freighter mobile, incluida la firma SEP-53 al entrar.
+
 ## 2026-12-15 — cc/wallet-kit-walletconnect: WalletConnect en wallet-kit
 
 - Qué: `@agentpey/wallet-kit` ofrece WalletConnect (Freighter mobile, LOBSTR, etc.) en las páginas que lo piden con
