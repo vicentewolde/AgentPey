@@ -356,6 +356,14 @@ input.secreto.visto{-webkit-text-security:none;text-security:none}
 .cinfo .usage>span:nth-child(2){align-items:flex-end;text-align:right}
 .cinfo .tags{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .cinfo .tags .pill{display:flex;align-items:center;justify-content:center;text-align:center;white-space:normal;line-height:1.25;font-size:.74rem;padding:5px 6px;min-height:34px}
+
+/* plan de limpieza */
+.pgrp{display:flex;flex-direction:column;border-top:.5px solid var(--sep);padding-top:10px;margin-top:4px}
+.pgh{display:flex;flex-direction:column;gap:1px;margin-bottom:2px}
+.pgh b{font-size:.95rem}.pgh small{font-size:.8rem;color:var(--muted)}
+.prow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:.5px solid var(--sep)}
+.prow:last-child{border-bottom:0}
+.prow .row button,.prow .row .btn{min-height:34px;padding:6px 12px;font-size:.84rem}
 </style>
 
 <div class="wrap">
@@ -430,6 +438,9 @@ input.secreto.visto{-webkit-text-security:none;text-security:none}
         <button class="primary" id="addBtn">Agregar cuenta</button>
         <button id="cobBtn">Cobros de mi cartola</button>
       </div>
+      <section class="panel" id="plan" hidden aria-labelledby="planH"><div class="secthead" style="margin:0"><h2 id="planH">Qué hacer con lo que te cobra</h2><span id="planS"></span></div>
+        <p class="muted">Decide en cada cobro: mantener, cancelar, sacar tu tarjeta o marcar que lo paga otro (para pedir el reembolso). Lo que ya hiciste sale de la lista.</p>
+        <div id="planBody"></div></section>
       <input id="q" type="search" placeholder="Buscar por nombre o sitio" aria-label="Buscar">
       <div class="chips" id="chips"></div>
       <div class="list" id="list"></div>
@@ -515,6 +526,8 @@ input.secreto.visto{-webkit-text-security:none;text-security:none}
       <label>Creada<input id="fCreada" type="date"></label>
       <label>Último ingreso<input id="fIngreso" type="date"></label>
       <label>Estado<select id="fEstado"><option value="activa">Activa</option><option value="cancelada">Cancelada</option></select></label>
+      <label>Qué hacer<select id="fAccion"><option value="">Sin decidir</option><option value="mantener">Mantener</option><option value="cancelar">Cancelar</option><option value="sacar">Sacar mi tarjeta</option></select></label>
+      <label>Lo paga otro (pedir reembolso)<input id="fPagaOtro" maxlength="40" placeholder="Ej.: CertiLink"></label>
       <label>¿Tiene tarjeta?<select id="fTarjeta"><option value="?">No sé</option><option value="si">Sí</option><option value="no">No</option></select></label>
       <label>Tarjeta, etiqueta<input id="fEtiqueta" placeholder="Mastercard Bci" maxlength="40"></label>
       <label>Últimos 4 dígitos<input id="fUlt4" inputmode="numeric" maxlength="4" pattern="[0-9]{0,4}"></label>
@@ -637,7 +650,8 @@ function clean(a){
     monto:(a.monto===null||a.monto===""||a.monto===undefined||!isFinite(m)||m<0)?null:m,
     moneda:a.moneda==="USD"?"USD":"CLP", ciclo:["mensual","anual","unico"].indexOf(a.ciclo)>=0?a.ciclo:"",
     ultimoCobro:dateStr(a.ultimoCobro), estado:a.estado==="cancelada"?"cancelada":"activa",
-    origen:str(a.origen,20)||"manual", notas:str(a.notas,300), revisada:dateStr(a.revisada), mod:isoStr(a.mod)
+    origen:str(a.origen,20)||"manual", notas:str(a.notas,300), revisada:dateStr(a.revisada),
+    accion:["mantener","cancelar","sacar"].indexOf(a.accion)>=0?a.accion:"", pagaOtro:str(a.pagaOtro,40).trim(), mod:isoStr(a.mod)
   };
 }
 function isoStr(v){v=str(v,30);return /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(v)?v:""}
@@ -1104,7 +1118,7 @@ function render(){
   if(bzNuevos.length)aviso({tipo:"soft",titulo:bzNuevos.length+(bzNuevos.length===1?" cobro nuevo":" cobros nuevos")+" en tus movimientos",
     texto:"Llegaron por el buzón y parecen suscripciones que no están en tu libreta. Revisa y anota las que reconozcas.",
     acciones:[["Revisar",function(){$("app").hidden=true;$("cobros").hidden=false;found=bzNuevos.slice();$("cobMsg").textContent="Estos cobros llegaron por el buzón y no están en tu libreta. Marca los que quieres anotar.";cobrosView()},true]]});
-  renderMedios();renderResumen();try{renderDash()}catch(e){console.error(e)}
+  renderMedios();renderResumen();try{renderDash()}catch(e){console.error(e)}try{renderPlan()}catch(e){console.error(e)}
   $("avisosT").hidden=!al.children.length;
   var ch=$("chips");ch.textContent="";
   FILTERS.forEach(function(f){var b=el("button","chip",f[1]);b.setAttribute("aria-pressed",String(filter===f[0]));b.addEventListener("click",function(){setFilter(f[0])});ch.appendChild(b)});
@@ -1267,7 +1281,7 @@ function openEditor(id){
   $("edTitle").textContent=a?"Editar cuenta":"Nueva cuenta";
   a=a||clean({});
   $("fNombre").value=a.nombre;$("fDominio").value=a.dominio;$("fCorreo").value=a.correo;$("fCreada").value=a.creada;$("fIngreso").value=a.ultimoIngreso;
-  $("fEstado").value=a.estado;$("fTarjeta").value=a.tarjeta;$("fEtiqueta").value=a.tarjetaEtiqueta;$("fUlt4").value=a.ultimos4;
+  $("fEstado").value=a.estado;$("fAccion").value=a.accion||"";$("fPagaOtro").value=a.pagaOtro||"";$("fTarjeta").value=a.tarjeta;$("fEtiqueta").value=a.tarjetaEtiqueta;$("fUlt4").value=a.ultimos4;
   $("fMonto").value=a.monto==null?"":a.monto;$("fMoneda").value=a.moneda;$("fCiclo").value=a.ciclo;$("fNotas").value=a.notas;
   var info=$("edInfo");info.textContent="";info.hidden=true;$("edOk").hidden=!id;
   if(a.revisada){info.appendChild(document.createTextNode("Revisada el "+a.revisada+". "));info.hidden=false}
@@ -1282,7 +1296,7 @@ function closeEditor(){$("editor").hidden=true;$("app").hidden=false}
 function readForm(){
   var prev=editing?state.cuentas.filter(function(x){return x.id===editing})[0]:{};
   return clean({id:editing||undefined,nombre:$("fNombre").value,dominio:host($("fDominio").value)||$("fDominio").value,correo:$("fCorreo").value,creada:$("fCreada").value,
-    ultimoIngreso:$("fIngreso").value,estado:$("fEstado").value,tarjeta:$("fTarjeta").value,tarjetaEtiqueta:$("fEtiqueta").value,ultimos4:$("fUlt4").value,
+    ultimoIngreso:$("fIngreso").value,estado:$("fEstado").value,accion:$("fAccion").value,pagaOtro:$("fPagaOtro").value,tarjeta:$("fTarjeta").value,tarjetaEtiqueta:$("fEtiqueta").value,ultimos4:$("fUlt4").value,
     monto:$("fMonto").value,moneda:$("fMoneda").value,ciclo:$("fCiclo").value,notas:$("fNotas").value,ultimoCobro:prev.ultimoCobro,origen:prev.origen||"manual",revisada:prev.revisada,mod:nowIso()});
 }
 function saveEditor(ok){
@@ -1566,6 +1580,30 @@ function renderResumen(){
     if(top.length)$("gastoTop").textContent="Donde más gastaste en "+MESES[Number(ks[ks.length-1].slice(5))-1]+": "+top.map(function(t){return t.toLowerCase()+" ($"+fmt(last[t],"CLP")+")"}).join(", ")+"."}
 }
 
+
+/* ---------- Cuentas: plan de limpieza (cancelar, sacar tarjeta, reembolsos) ---------- */
+function renderPlan(){
+  var act=state.cuentas.filter(function(a){return a.estado==="activa"}),body=$("planBody");body.textContent="";
+  var cand=act.filter(function(a){return a.tarjeta==="si"||(a.monto||0)>0});
+  $("plan").hidden=!cand.length;if(!cand.length)return;
+  function prox(a){var d=a.ultimoCobro&&(a.ciclo==="mensual"||a.ciclo==="anual")?nextDate(a.ultimoCobro,a.ciclo):null;return d}
+  function proxTxt(a){var d=prox(a);if(!d)return "";var n=Math.round((d.setHours(0,0,0,0)-new Date().setHours(0,0,0,0))/864e5);return "cobra el "+d.getDate()+" "+MESES[d.getMonth()]+(n>=0?" (en "+n+(n===1?" día)":" días)"):"")}
+  function cuanto(a){return a.monto?money(a.monto,a.moneda)+(a.ciclo==="anual"?"/año":a.ciclo==="mensual"?"/mes":""):""}
+  function sitio(a){var kn=knownBySite(a.dominio);return kn&&kn[3]?kn[3]:(a.dominio?"https://"+a.dominio:null)}
+  function grupo(tit,expl,items,fila){if(!items.length)return;var g=el("div","pgrp");var h=el("div","pgh");h.appendChild(el("b",null,tit+" · "+items.length));if(expl)h.appendChild(el("small",null,expl));g.appendChild(h);items.forEach(function(a){g.appendChild(fila(a))});body.appendChild(g)}
+  function row(a,det,acc){var r=el("div","prow"),t=el("div","avt"),n=el("button","avn",a.nombre);n.type="button";n.addEventListener("click",function(){openEditor(a.id)});t.appendChild(n);t.appendChild(el("small",null,det.filter(Boolean).join(" · ")));r.appendChild(t);var w=el("div","row");acc.forEach(function(x,j){var b=avBtn(x,j===0);if(b)w.appendChild(b)});r.appendChild(w);return r}
+  var cancelar=act.filter(function(a){return a.accion==="cancelar"}).sort(function(x,y){return (prox(x)||9e15)-(prox(y)||9e15)});
+  grupo("Cancelar","antes de la fecha del próximo cobro",cancelar,function(a){var u=sitio(a);return row(a,[cuanto(a),proxTxt(a),a.ultimos4?"tarjeta ••"+a.ultimos4:""],[u?["Ir a cancelar",u]:null,["Ya lo cancelé",function(){quick(a.id,{estado:"cancelada",accion:""})}]])});
+  var sacar=act.filter(function(a){return a.accion==="sacar"});
+  grupo("Sacar tu tarjeta","entra al sitio y borra la tarjeta guardada",sacar,function(a){var u=sitio(a);return row(a,[a.ultimos4?"tarjeta ••"+a.ultimos4:"tarjeta guardada"],[u?["Ir al sitio",u]:null,["Ya la saqué",function(){quick(a.id,{tarjeta:"no",ultimos4:"",tarjetaEtiqueta:"",accion:""})}]])});
+  var otros=act.filter(function(a){return a.pagaOtro});
+  var tot={};otros.forEach(function(a){var k=a.pagaOtro;tot[k]=(tot[k]||0)+(toCLP(monthly(a,a.moneda),a.moneda)||0)});
+  grupo("Lo paga otro","pide el reembolso"+(Object.keys(tot).length?": "+Object.keys(tot).map(function(k){return k+" ≈ $"+fmtShort(tot[k])+"/mes"}).join(", "):""),otros,function(a){return row(a,[cuanto(a),"lo paga "+a.pagaOtro,proxTxt(a)],[["Editar",function(){openEditor(a.id)}]])});
+  var sin=cand.filter(function(a){return !a.accion&&!a.pagaOtro});
+  grupo("Sin decidir","¿lo sigues usando?",sin,function(a){return row(a,[cuanto(a),a.ultimos4?"tarjeta ••"+a.ultimos4:(a.tarjeta==="si"?"con tarjeta":""),proxTxt(a)],[["Mantener",function(){quick(a.id,{accion:"mantener"})}],["Cancelar",function(){quick(a.id,{accion:"cancelar"})}],a.tarjeta==="si"?["Sacar tarjeta",function(){quick(a.id,{accion:"sacar"})}]:null,["Lo paga otro",function(){openEditor(a.id);setTimeout(function(){$("fPagaOtro").focus()},50)}]])});
+  var mant=act.filter(function(a){return a.accion==="mantener"&&!a.pagaOtro});
+  $("planS").textContent=(cancelar.length+sacar.length+sin.length)?(cancelar.length+sacar.length)+" por hacer · "+sin.length+" sin decidir":"Todo decidido · "+mant.length+" se mantienen";
+}
 /* ---------- Inicio: resumen de cuentas, tarjetas, correo, suscripciones y recomendaciones ---------- */
 var resumenData=null,verPat=false;try{verPat=localStorage.getItem("cg_verpat")==="1"}catch(e){}
 function setVerPat(v){verPat=v;try{localStorage.setItem("cg_verpat",v?"1":"0")}catch(e){}render()}
