@@ -142,7 +142,7 @@ details[open]>summary::before{transform:rotate(45deg)}
 .seccion{font-family:var(--display);font-size:1.7rem;font-weight:700;letter-spacing:-.03em;margin:8px 2px -4px}
 .vacio{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
 /* pestañas */
-.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(4,1fr);
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(5,1fr);
   padding:6px max(8px,env(safe-area-inset-left,0px)) calc(6px + env(safe-area-inset-bottom,0px));
   background:var(--bar-bg);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-top:.5px solid var(--sep)}
 .tabbar button{display:flex;flex-direction:column;align-items:center;gap:2px;background:transparent;color:var(--muted);border-radius:12px;padding:6px 2px;font-size:.68rem;font-weight:600;letter-spacing:0}
@@ -289,6 +289,61 @@ input[type=date]::-webkit-date-and-time-value{text-align:left}
 #editor .row button,#medEditor .row button{flex:1 1 auto}
 a.btn{display:inline-flex;align-items:center;justify-content:center;background:var(--fill);color:var(--accent);border-radius:var(--pill);font-weight:600;text-decoration:none}
 a.btn.primary{background:var(--accent);color:var(--accent-fg)}
+
+/* ===== Inicio como tablero + diseño ancho para computador (17-dic) ===== */
+.dhead{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:8px 2px -4px}
+.dhead .seccion{margin:0}
+.lead{color:var(--muted);font-size:.98rem;line-height:1.45;margin:0 2px;max-width:70ch}
+.kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.kpi{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;background:var(--surface);color:var(--fg);border-radius:18px;padding:14px 16px;box-shadow:var(--shadow);font-weight:400;min-width:0}
+.kpi span{font-size:.78rem;font-weight:600;color:var(--muted)}
+.kpi b{font-family:var(--display);font-size:1.6rem;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums;line-height:1.15;overflow-wrap:anywhere}
+.kpi small{font-size:.76rem;color:var(--muted);line-height:1.3}
+.kpi.hl{background:linear-gradient(140deg,#176bff 0%,#3b3bd6 60%,#1d1d6b 100%);color:#fff}
+.kpi.hl span,.kpi.hl small{color:rgba(255,255,255,.8)}
+.kpi:hover{box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 35%,transparent),var(--shadow)}
+.dgrid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+.okcard{display:flex;flex-direction:column;gap:4px;background:var(--ok-bg);color:var(--ok);border-radius:var(--r);padding:16px 18px}
+.okcard span{color:var(--fg);font-size:.92rem;opacity:.8}
+.reco{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:12px 0;border-top:.5px solid var(--sep)}
+.reco .rt{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1 1 220px;padding-left:12px;border-left:3px solid var(--accent)}
+.reco.good .rt{border-left-color:var(--ok)}.reco.bad .rt{border-left-color:var(--alert)}
+.reco .rt b{font-size:.98rem}.reco .rt span{font-size:.88rem;color:var(--muted);line-height:1.4}
+.reco button{padding:7px 14px;font-size:.85rem}
+.grp{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:transparent;color:var(--fg);font-weight:400;border-radius:12px;padding:10px 6px;margin:0 -6px;width:calc(100% + 12px)}
+.grp:hover{background:var(--fill-2)}
+.grp + .grp{border-top:.5px solid var(--sep);border-radius:0}
+.grp .gt{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.grp .gt b{font-size:.95rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.grp .gt small{font-size:.8rem;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stack{display:flex;flex:0 0 auto}
+.stack .av{width:30px;height:30px;flex:0 0 30px;font-size:.7rem;border:2px solid var(--surface)}
+.stack .av + .av{margin-left:-10px}
+.bars .sb{display:grid;grid-template-columns:minmax(90px,38%) 1fr auto;gap:10px;align-items:center;background:transparent;color:var(--fg);font-weight:400;padding:4px 0;border-radius:8px;text-align:left;font-size:.88rem}
+.bars .sb span:first-child{color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bars .sb i{background:linear-gradient(90deg,#176bff,#5e5ce6)}
+.astate{font-weight:600}
+#resumen:not([hidden]){display:flex;flex-direction:column;gap:16px}
+@media(min-width:700px){.kpis{grid-template-columns:repeat(4,1fr)}}
+@media(min-width:1000px){
+  .wrap{max-width:1200px}
+  #app>.wrap{gap:20px}
+  #editor,#medEditor,#cobros,#importer,#revisar{max-width:780px;width:100%;margin-inline:auto}
+  .dgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #dRec{grid-column:1/-1}
+  .okcard{grid-column:1/-1}
+  #resumen:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
+  #gastoP,#resNota{grid-column:1/-1}
+  .tab[data-tab="ajustes"]:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+  .tab[data-tab="ajustes"]>.seccion{grid-column:1/-1}
+  #list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #list .acct + .acct::before{display:none}
+  #list .acct{border-bottom:.5px solid var(--sep)}
+  .alerts{display:block;columns:2;column-gap:12px}
+  .alerts>*{break-inside:avoid;margin-bottom:12px}
+  .alerts:empty{display:none}
+  .seccion{font-size:2rem}
+}
 </style>
 
 <div class="wrap">
@@ -323,6 +378,7 @@ a.btn.primary{background:var(--accent);color:var(--accent-fg)}
 
   <nav class="tabbar" id="tabbar" role="tablist" aria-label="Secciones" hidden>
     <button role="tab" data-t="inicio" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/></svg>Inicio</button>
+    <button role="tab" data-t="patrimonio" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Patrimonio</button>
     <button role="tab" data-t="cuentas" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r=".9" fill="currentColor"/><circle cx="4" cy="12" r=".9" fill="currentColor"/><circle cx="4" cy="18" r=".9" fill="currentColor"/></svg>Cuentas</button>
     <button role="tab" data-t="tarjetas" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h4"/></svg>Tarjetas</button>
     <button role="tab" data-t="ajustes" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>Ajustes</button>
@@ -331,16 +387,23 @@ a.btn.primary{background:var(--accent);color:var(--accent-fg)}
   <section id="app" hidden>
     <div class="wrap" style="padding:0">
       <div class="tab" data-tab="inicio">
+      <div class="dhead"><h2 class="seccion">Resumen</h2><span class="muted" id="dFecha"></span></div>
+      <div class="kpis" id="kpis"></div>
       <h2 class="sub" id="avisosT">Avisos</h2>
       <div class="alerts" id="alerts"></div>
-      <div id="resumen" hidden style="display:flex;flex-direction:column;gap:16px">
+      <div class="dgrid" id="dgrid"></div>
+      </div>
+      <div class="tab" data-tab="patrimonio" hidden>
+      <h2 class="seccion">Patrimonio</h2>
+      <p class="lead">Lo que tienes en cuentas y cripto, menos lo que debes en tus tarjetas. Abajo, lo que viene por pagar y cuánto gastas cada mes.</p>
+      <div id="resumen" hidden>
         <div class="hero" id="resStats"></div>
-        <div class="panel" id="pagosP"><div class="secthead" style="margin:0"><h2 id="pagosT">Próximos pagos</h2><span id="pagosS"></span></div><div id="pagos"></div></div>
-        <div class="panel" id="gastoP"><div class="secthead" style="margin:0"><h2 id="gastoT">Gasto por mes</h2><span id="gastoS"></span></div><div class="cols" id="gasto"></div><p class="muted" id="gastoTop"></p></div>
+        <div class="panel" id="pagosP"><div class="secthead" style="margin:0"><h2 id="pagosT">Próximos pagos</h2><span id="pagosS"></span></div><p class="muted">Tarjetas y suscripciones que se cobran en los próximos 30 días.</p><div id="pagos"></div></div>
+        <div class="panel" id="gastoP"><div class="secthead" style="margin:0"><h2 id="gastoT">Gasto por mes</h2><span id="gastoS"></span></div><p class="muted">Compras y cobros de tus cartolas. No cuenta traspasos entre tus cuentas, pagos de tarjeta, créditos ni compra de dólares.</p><div class="cols" id="gasto"></div><p class="muted" id="gastoTop"></p></div>
         <p class="muted" id="resNota" style="margin:0 4px"></p>
       </div>
       <div class="panel vacio" id="inicioVacio" hidden>
-        <h2>Tu resumen aparece aquí</h2>
+        <h2>Tu patrimonio aparece aquí</h2>
         <p class="muted">Agrega tus tarjetas y cuentas, o busca los cobros en tu cartola, para ver tu patrimonio, tus próximos pagos y tu gasto por mes.</p>
         <div class="row"><button class="primary" data-ir="tarjetas">Agregar tarjetas</button><button data-ir="cuentas">Ver cuentas</button></div>
       </div>
@@ -950,7 +1013,7 @@ function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=c
 function needsReview(a){return a.estado==="activa"&&(a.tarjeta==="?"||(a.tarjeta==="si"&&(a.monto==null||!a.ciclo)))}
 function matches(a){
   var q=$("q").value.trim().toLowerCase();
-  if(q&&(a.nombre+" "+a.dominio+" "+a.correo).toLowerCase().indexOf(q)<0)return false;
+  if(q&&(a.nombre+" "+a.dominio+" "+a.correo+" "+(a.ultimos4?"••"+a.ultimos4:"")).toLowerCase().indexOf(q)<0)return false;
   if(filter==="cobran")return cobra(a);
   if(filter==="revisar")return needsReview(a);
   if(filter==="canceladas")return a.estado==="cancelada";
@@ -1025,7 +1088,7 @@ function render(){
   if(bzNuevos.length)aviso({tipo:"soft",titulo:bzNuevos.length+(bzNuevos.length===1?" cobro nuevo":" cobros nuevos")+" en tus movimientos",
     texto:"Llegaron por el buzón y parecen suscripciones que no están en tu libreta. Revisa y anota las que reconozcas.",
     acciones:[["Revisar",function(){$("app").hidden=true;$("cobros").hidden=false;found=bzNuevos.slice();$("cobMsg").textContent="Estos cobros llegaron por el buzón y no están en tu libreta. Marca los que quieres anotar.";cobrosView()},true]]});
-  renderMedios();renderResumen();
+  renderMedios();renderResumen();try{renderDash()}catch(e){console.error(e)}
   $("avisosT").hidden=!al.children.length;
   var ch=$("chips");ch.textContent="";
   FILTERS.forEach(function(f){var b=el("button","chip",f[1]);b.setAttribute("aria-pressed",String(filter===f[0]));b.addEventListener("click",function(){setFilter(f[0])});ch.appendChild(b)});
@@ -1052,7 +1115,7 @@ function setFilter(f){filter=f;if(curTab!=="cuentas")setTab("cuentas");render()}
 /* ---------- pestañas ---------- */
 var curTab="inicio";try{curTab=localStorage.getItem("cg_tab")||"inicio"}catch(e){}
 function setTab(t){
-  if(["inicio","cuentas","tarjetas","ajustes"].indexOf(t)<0)t="inicio";curTab=t;try{localStorage.setItem("cg_tab",t)}catch(e){}
+  if(["inicio","patrimonio","cuentas","tarjetas","ajustes"].indexOf(t)<0)t="inicio";curTab=t;try{localStorage.setItem("cg_tab",t)}catch(e){}
   Array.prototype.forEach.call(document.querySelectorAll(".tab"),function(x){x.hidden=x.dataset.tab!==t});
   Array.prototype.forEach.call(document.querySelectorAll("#tabbar button"),function(b){b.setAttribute("aria-selected",String(b.dataset.t===t))});
   window.scrollTo(0,0);
@@ -1455,6 +1518,7 @@ function renderResumen(){
   pagos.sort(function(x,y){return x.d-y.d});
   var meses={};cs.filter(esGasto).forEach(function(c){var k=c.fecha.slice(0,7);(meses[k]=meses[k]||{CLP:0,USD:0,g:{}})[c.moneda]+=c.monto;var gl=normGlosa(c.glosa).split(" ").slice(0,2).join(" ");meses[k].g[gl]=(meses[k].g[gl]||0)+(toCLP(c.monto,c.moneda)||0)});
   var ks=Object.keys(meses).sort().slice(-6);
+  resumenData={cuentas:cuentasCLP,cripto:cripto,deuda:deuda,neto:cuentasCLP+cripto-deuda,hay:hay,pagos:pagos};
   $("resumen").hidden=!hay&&!pagos.length&&!ks.length;$("inicioVacio").hidden=!$("resumen").hidden;if($("resumen").hidden)return;
   var h=$("resStats");h.textContent="";
   h.appendChild(el("span","lab","Patrimonio neto"));var neto=cuentasCLP+cripto-deuda;h.appendChild(el("span","big",(neto<0?"−":"")+"$"+fmt(Math.abs(neto),"CLP")));
@@ -1479,6 +1543,75 @@ function renderResumen(){
     c.appendChild(el("small",null,MESES[Number(k.slice(5))-1]));c.title="$"+fmt(meses[k].CLP,"CLP")+(meses[k].USD?" + US$"+fmt(meses[k].USD,"USD"):"");gs.appendChild(c)});
   if(ks.length){var last=meses[ks[ks.length-1]].g,top=Object.keys(last).sort(function(a,b){return last[b]-last[a]}).slice(0,3);
     if(top.length)$("gastoTop").textContent="Donde más gastaste en "+MESES[Number(ks[ks.length-1].slice(5))-1]+": "+top.map(function(t){return t.toLowerCase()+" ($"+fmt(last[t],"CLP")+")"}).join(", ")+"."}
+}
+
+/* ---------- Inicio: resumen de cuentas, tarjetas, correo, suscripciones y recomendaciones ---------- */
+var resumenData=null;
+function dPanel(id,titulo,expl){var p=el("section","panel dcard");p.id=id;var h=el("div","secthead");h.style.margin="0";h.appendChild(el("h2",null,titulo));p.appendChild(h);if(expl)p.appendChild(el("p","muted",expl));return p}
+function irCuentas(q,f){$("q").value=q||"";filter=f||"todas";setTab("cuentas");render()}
+function kpi(lab,val,sub,fn,cls){var b=el("button","kpi"+(cls?" "+cls:""));b.type="button";b.appendChild(el("span",null,lab));b.appendChild(el("b",null,val));if(sub)b.appendChild(el("small",null,sub));b.addEventListener("click",fn);return b}
+function renderDash(){
+  var act=state.cuentas.filter(function(a){return a.estado==="activa"}),ms=(state.medios||[]).filter(function(m){return m.estado==="activa"});
+  var hoy=new Date();var fd=hoy.toLocaleDateString("es-CL",{weekday:"long",day:"numeric",month:"long"});$("dFecha").textContent=fd.charAt(0).toUpperCase()+fd.slice(1);
+  var mClp=act.reduce(function(s,a){return s+monthly(a,"CLP")},0),mUsd=act.reduce(function(s,a){return s+monthly(a,"USD")},0);
+  var conT=act.filter(function(a){return a.tarjeta==="si"}),rd=resumenData||{};
+  var k=$("kpis");k.textContent="";
+  k.appendChild(kpi("Cuentas",String(act.length),"sitios donde tienes cuenta",function(){irCuentas("","todas")}));
+  k.appendChild(kpi("Con tu tarjeta",String(conT.length),"sitios con una tarjeta guardada",function(){irCuentas("","cobran")}));
+  k.appendChild(kpi("Pagas al mes","$"+fmtShort(mClp+(toCLP(mUsd,"USD")||0)),mUsd?"$"+fmtShort(mClp)+" + US$"+fmt(mUsd,"USD"):"en suscripciones",function(){irCuentas("","cobran")}));
+  k.appendChild(kpi("Patrimonio",rd.hay?(rd.neto<0?"−":"")+"$"+fmtShort(Math.abs(rd.neto)):"—","cuentas y cripto menos deudas",function(){setTab("patrimonio")},"hl"));
+  var g=$("dgrid");g.textContent="";
+  if(!$("alerts").children.length){var ok=el("div","okcard");ok.appendChild(el("b",null,"Todo en orden"));ok.appendChild(el("span",null,"No hay avisos: nada cobrando sin uso, ni filtraciones pendientes, ni pagos urgentes."));g.appendChild(ok)}
+  /* recomendaciones */
+  var rec=[],grupos={};
+  conT.forEach(function(a){var kk=a.ultimos4||"?";(grupos[kk]=grupos[kk]||[]).push(a)});
+  var gk=Object.keys(grupos).sort(function(a,b){return grupos[b].length-grupos[a].length});
+  function cardName(u){var m=ms.find(function(x){return x.clase==="tarjeta"&&x.ultimos4===u});return m?medName(m):(u==="?"?"Tarjeta sin identificar":"Tarjeta ••"+u)}
+  if(rd.pagos&&rd.pagos.length&&rd.cuentas){var tp=rd.pagos.reduce(function(s,x){return s+(toCLP(x.m,x.mon)||0)},0);
+    rec.push(tp>rd.cuentas?{t:"No te alcanza para los pagos del mes",d:"En 30 días vencen $"+fmtShort(tp)+" y en tus cuentas hay $"+fmtShort(rd.cuentas)+". Mueve plata o paga solo el mínimo de alguna tarjeta para no atrasarte.",tipo:"bad",b:["Ver pagos",function(){setTab("patrimonio")}]}
+      :{t:"Te alcanza para los pagos del mes",d:"En 30 días vencen $"+fmtShort(tp)+" y en tus cuentas hay $"+fmtShort(rd.cuentas)+". Paga las tarjetas completas para no pagar intereses.",tipo:"good",b:["Ver pagos",function(){setTab("patrimonio")}]})}
+  if(gk.length&&gk[0]!=="?"&&grupos[gk[0]].length>=5)rec.push({t:"Tu "+cardName(gk[0])+" está en "+grupos[gk[0]].length+" sitios",d:"Si uno de esos sitios se filtra, esa tarjeta queda expuesta. Para suscripciones nuevas usa una tarjeta virtual con límite (Tenpo o MACH).",b:["Ver los sitios",function(){irCuentas("••"+gk[0],"todas")}]});
+  ms.filter(function(m){return m.clase==="tarjeta"&&/cr[eé]d/i.test(m.tipo||"")&&m.deuda===0&&!act.some(function(a){return a.ultimos4&&a.ultimos4===m.ultimos4})}).slice(0,2).forEach(function(m){
+    rec.push({t:medName(m)+" no tiene uso",d:"No debes nada ni está guardada en ningún sitio. Si cobra mantención, pide cerrarla en el banco.",b:["Ver tarjeta",function(){openMedio(m.id)}]})});
+  var nr=act.filter(function(a){return a.tarjeta==="?"}).length;
+  if(nr)rec.push({t:nr+" cuentas no dicen si tienen tu tarjeta",d:"Revísalas y marca Sí o No. Así sabes exactamente dónde está guardada cada tarjeta.",b:["Revisar",function(){irCuentas("","revisar")}]});
+  var pr=dPanel("dRec","Recomendaciones","Qué hacer para ordenar tus cuentas y no pagar de más.");
+  if(!rec.length)pr.appendChild(el("p","muted","Sin recomendaciones por ahora."));
+  rec.forEach(function(r){var it=el("div","reco"+(r.tipo?" "+r.tipo:""));var tx=el("div","rt");tx.appendChild(el("b",null,r.t));tx.appendChild(el("span",null,r.d));it.appendChild(tx);if(r.b){var bb=el("button",null,r.b[0]);bb.type="button";bb.addEventListener("click",r.b[1]);it.appendChild(bb)}pr.appendChild(it)});
+  g.appendChild(pr);
+  /* dónde está cada tarjeta */
+  var pt=dPanel("dTarj","Dónde está cada tarjeta","Si una tarjeta se pierde, se filtra o la cambias, estos son los sitios donde hay que actualizarla.");
+  if(!gk.length)pt.appendChild(el("p","muted","No hay sitios marcados con tarjeta."));
+  gk.forEach(function(u){var b=el("button","grp");b.type="button";var st=el("span","stack");grupos[u].slice(0,4).forEach(function(a){st.appendChild(avatar(a.nombre,a.dominio||a.nombre,true))});b.appendChild(st);
+    var tx=el("span","gt");tx.appendChild(el("b",null,cardName(u)));tx.appendChild(el("small",null,grupos[u].slice(0,3).map(function(a){return a.nombre}).join(", ")+(grupos[u].length>3?" y "+(grupos[u].length-3)+" más":"")));b.appendChild(tx);
+    b.appendChild(el("span","pill",grupos[u].length+(grupos[u].length===1?" sitio":" sitios")));b.addEventListener("click",function(){irCuentas(u==="?"?"":"••"+u,u==="?"?"cobran":"todas")});pt.appendChild(b)});
+  g.appendChild(pt);
+  /* suscripciones */
+  var subs=act.filter(function(a){return monthly(a,a.moneda)>0}).map(function(a){var mm=monthly(a,a.moneda);return {a:a,m:mm,clp:toCLP(mm,a.moneda)}}).sort(function(x,y){return (y.clp||0)-(x.clp||0)});
+  var ps=dPanel("dSubs","En qué se te va la plata cada mes","Tus suscripciones activas, de la más cara a la más barata.");
+  if(!subs.length)ps.appendChild(el("p","muted","No hay suscripciones con monto anotado."));
+  var mxs=Math.max.apply(null,subs.map(function(x){return x.clp||0}).concat([1])),bars=el("div","bars");
+  subs.slice(0,7).forEach(function(x){var r=el("button","bar sb");r.type="button";r.appendChild(el("span",null,x.a.nombre));var tr=el("span"),i=el("i");i.style.width=Math.max(2,Math.round(100*(x.clp||0)/mxs))+"%";tr.appendChild(i);r.appendChild(tr);
+    r.appendChild(el("span",null,money(x.m,x.a.moneda)));r.addEventListener("click",function(){openEditor(x.a.id)});bars.appendChild(r)});
+  ps.appendChild(bars);
+  if(subs.length){var anual=(mClp+(toCLP(mUsd,"USD")||0))*12;ps.appendChild(el("p","muted","Total: $"+fmt(mClp,"CLP")+(mUsd?" + US$"+fmt(mUsd,"USD"):"")+" al mes"+(anual?", unos $"+fmtShort(anual)+" al año.":".")+(subs.length>7?" Hay "+(subs.length-7)+" más en Cuentas.":"")))}
+  g.appendChild(ps);
+  /* correos */
+  var cor={};act.forEach(function(a){var c=String(a.correo||"").trim().toLowerCase();if(c)(cor[c]=cor[c]||[]).push(a)});
+  var ck=Object.keys(cor).sort(function(a,b){return cor[b].length-cor[a].length}),sinC=act.filter(function(a){return !a.correo}).length;
+  var pc=dPanel("dCorreo","Dónde dejaste tu correo","Cada correo o alias y en cuántos sitios lo usaste. Si a uno le llega spam, sabes de dónde viene.");
+  if(!ck.length)pc.appendChild(el("p","muted","Todavía no hay correos anotados en tus cuentas."));
+  ck.slice(0,6).forEach(function(c){var b=el("button","grp");b.type="button";var tx=el("span","gt");tx.appendChild(el("b",null,c));tx.appendChild(el("small",null,cor[c].slice(0,3).map(function(a){return a.nombre}).join(", ")+(cor[c].length>3?" y "+(cor[c].length-3)+" más":"")));b.appendChild(tx);
+    b.appendChild(el("span","pill",cor[c].length+(cor[c].length===1?" sitio":" sitios")));b.addEventListener("click",function(){irCuentas(c,"todas")});pc.appendChild(b)});
+  if(sinC&&ck.length)pc.appendChild(el("p","muted",sinC+" cuentas no tienen correo anotado."));
+  g.appendChild(pc);
+  /* agente de finanzas */
+  var b=state.buzon,pa=dPanel("dAgente","Agente de finanzas","Revisa tu correo cada mañana y trae los cobros nuevos, lo que debes en cada tarjeta y los saldos de tus cuentas.");
+  pa.appendChild(el("p","astate",!cloud()?"Conecta tu wallet en Ajustes para usarlo.":!b?"Apagado.":b.agentes.length?"Activo"+(bzLast?" · última revisión: "+bzLast:"")+".":"Activo, falta conectar a tu agente."));
+  var rw=el("div","row");
+  if(cloud()&&b&&b.agentes.length){var tb=el("button","primary","Traer novedades ahora");tb.type="button";tb.addEventListener("click",function(){$("bzCheck").click()});rw.appendChild(tb)}
+  var cf=el("button",null,b?"Configurar":"Activar");cf.type="button";cf.addEventListener("click",function(){setTab("ajustes");var x=$("bzBox");if(x&&x.scrollIntoView)x.scrollIntoView({block:"start"})});rw.appendChild(cf);
+  pa.appendChild(rw);g.appendChild(pa);
 }
 
 /* ---------- buzón del agente de finanzas ---------- */
