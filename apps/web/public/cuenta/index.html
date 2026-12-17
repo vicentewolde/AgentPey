@@ -344,6 +344,18 @@ a.btn.primary{background:var(--accent);color:var(--accent-fg)}
   .alerts:empty{display:none}
   .seccion{font-size:2rem}
 }
+
+/* frase maestra sin autocompletar, patrimonio oculto y tarjetas parejas (17-dic) */
+input.secreto{-webkit-text-security:disc;text-security:disc;font-family:var(--sans)}
+input.secreto.visto{-webkit-text-security:none;text-security:none}
+.hero .hrow{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.hero .hrow .eye{align-self:auto}
+.cinfo .usage{align-items:flex-start}
+.cinfo .usage>span{display:flex;flex-direction:column;gap:1px;font-size:.78rem}
+.cinfo .usage>span b{font-size:1.02rem}
+.cinfo .usage>span:nth-child(2){align-items:flex-end;text-align:right}
+.cinfo .tags{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.cinfo .tags .pill{display:flex;align-items:center;justify-content:center;text-align:center;white-space:normal;line-height:1.25;font-size:.74rem;padding:5px 6px;min-height:34px}
 </style>
 
 <div class="wrap">
@@ -360,10 +372,9 @@ a.btn.primary{background:var(--accent);color:var(--accent-fg)}
       <div class="row"><button class="primary" id="pullBtn">Abrir mi libreta con mi wallet</button></div>
       <p class="muted">Si ya usas la extensión, tu libreta está en la nube cifrada: firma con tu wallet y luego escribe tu frase maestra. Si es primera vez, crea una abajo.</p>
     </div>
-    <form id="gateForm" class="grid2" hidden>
-      <input type="text" name="username" autocomplete="username" value="Cuenta global" readonly tabindex="-1" aria-hidden="true" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;min-height:0;padding:0">
-      <label>Frase maestra<span class="pw"><input id="pass" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required><button type="button" class="ver" aria-controls="pass" aria-pressed="false">Ver</button></span></label>
-      <label id="pass2Wrap" hidden>Repite la frase<span class="pw"><input id="pass2" type="password" autocomplete="new-password" autocapitalize="none" spellcheck="false"><button type="button" class="ver" aria-controls="pass2" aria-pressed="false">Ver</button></span></label>
+    <form id="gateForm" class="grid2" autocomplete="off" hidden>
+      <label>Frase maestra<span class="pw"><input id="pass" type="text" class="secreto" autocomplete="off" data-bwignore="true" data-1p-ignore="true" data-lpignore="true" data-form-type="other" autocapitalize="none" autocorrect="off" spellcheck="false" required><button type="button" class="ver" aria-controls="pass" aria-pressed="false">Ver</button></span></label>
+      <label id="pass2Wrap" hidden>Repite la frase<span class="pw"><input id="pass2" type="text" class="secreto" autocomplete="off" data-bwignore="true" data-1p-ignore="true" data-lpignore="true" data-form-type="other" autocapitalize="none" autocorrect="off" spellcheck="false"><button type="button" class="ver" aria-controls="pass2" aria-pressed="false">Ver</button></span></label>
       <div class="row"><button class="primary" id="gateBtn" type="submit">Abrir</button></div>
     </form>
     <p class="err" id="gateErr" hidden></p>
@@ -436,7 +447,7 @@ a.btn.primary{background:var(--accent);color:var(--accent-fg)}
         <h2 id="syncH">Copia en la nube</h2>
         <p class="muted" id="syncTxt" role="status" aria-live="polite">Guarda tu libreta cifrada en agentpey.com con tu wallet. Así la abres en el teléfono y la extensión de Chrome queda al día. Solo se abre con tu frase maestra, que nunca sale de este equipo.</p>
         <div id="joinWrap" hidden>
-          <label>Frase de la libreta de la nube<span class="pw"><input id="joinPass" type="password" autocomplete="off" autocapitalize="none" spellcheck="false"><button type="button" class="ver" aria-controls="joinPass" aria-pressed="false">Ver</button></span></label>
+          <label>Frase de la libreta de la nube<span class="pw"><input id="joinPass" type="text" class="secreto" autocomplete="off" data-bwignore="true" data-1p-ignore="true" data-lpignore="true" data-form-type="other" autocapitalize="none" autocorrect="off" spellcheck="false"><button type="button" class="ver" aria-controls="joinPass" aria-pressed="false">Ver</button></span></label>
           <p class="muted">En la nube hay una libreta creada en otro equipo. Escribe su frase para juntar las dos; desde ahí esta usa esa frase.</p>
         </div>
         <p class="err" id="syncErr" role="alert" hidden></p>
@@ -584,9 +595,13 @@ a.btn.primary{background:var(--accent);color:var(--accent-fg)}
 "use strict";
 var $=function(id){return document.getElementById(id)};
 /* "Ver" muestra la frase como texto: así funcionan los atajos de teclado (reemplazos de texto), que el teclado no aplica en campos de contraseña. */
-function pwShow(b,on){var i=$(b.getAttribute("aria-controls"));i.type=on?"text":"password";i.spellcheck=!!on;i.setAttribute("autocorrect",on?"on":"off");b.textContent=on?"Ocultar":"Ver";b.setAttribute("aria-pressed",on?"true":"false")}
+/* La frase maestra es un campo de texto con puntos (no type=password): así ni Chrome, ni Bitwarden, ni Google Contraseñas ofrecen claves guardadas. Sin soporte de -webkit-text-security, vuelve a password. */
+var SECRETO_CSS=!!(window.CSS&&CSS.supports&&(CSS.supports("-webkit-text-security","disc")||CSS.supports("text-security","disc")));
+document.querySelectorAll("input.secreto").forEach(function(i){if(!SECRETO_CSS)i.type="password"});
+function pwOculto(i){return SECRETO_CSS?!i.classList.contains("visto"):i.type==="password"}
+function pwShow(b,on){var i=$(b.getAttribute("aria-controls"));if(SECRETO_CSS)i.classList.toggle("visto",!!on);else i.type=on?"text":"password";i.spellcheck=!!on;i.setAttribute("autocorrect",on?"on":"off");b.textContent=on?"Ocultar":"Ver";b.setAttribute("aria-pressed",on?"true":"false")}
 function pwHide(){document.querySelectorAll("button.ver").forEach(function(b){pwShow(b,false)})}
-document.addEventListener("click",function(ev){var b=ev.target.closest&&ev.target.closest("button.ver");if(!b)return;var on=$(b.getAttribute("aria-controls")).type==="password";pwShow(b,on);$(b.getAttribute("aria-controls")).focus()});
+document.addEventListener("click",function(ev){var b=ev.target.closest&&ev.target.closest("button.ver");if(!b)return;var on=pwOculto($(b.getAttribute("aria-controls")));pwShow(b,on);$(b.getAttribute("aria-controls")).focus()});
 var enc=new TextEncoder(), dec=new TextDecoder();
 function b64(u8){var s="";for(var i=0;i<u8.length;i++)s+=String.fromCharCode(u8[i]);return btoa(s)}
 function unb64(s){var b=atob(s),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
@@ -1084,8 +1099,8 @@ function render(){
   });
   var viejos=(state.medios||[]).filter(function(m){var d=days(m.fechaDato);return m.estado==="activa"&&m.clase!=="wallet"&&d!==null&&d>35});
   if(viejos.length)aviso({tipo:"soft",titulo:viejos.length+(viejos.length===1?" saldo sin actualizar":" saldos sin actualizar"),
-    texto:"Son datos de hace más de 5 semanas, así que tu patrimonio puede no estar al día. Tu agente los actualiza cuando llega una cartola por correo. También puedes anotar tú el saldo de hoy.",
-    filas:viejos.map(function(m){return {t:medName(m),d:"dato del "+dShort(new Date(m.fechaDato+"T12:00:00")),acc:[["Actualizar",function(){openMedio(m.id)}],["Ya no la uso",function(){quickMedio(m.id,{estado:"cerrada"})}]]}})});
+    texto:"Son datos de hace más de 5 semanas, así que tu patrimonio puede no estar al día. Si no hubo movimientos, toca «Sigue igual». Si cambió, anota el saldo de hoy. Para cerrarla de verdad, ábrela y cambia su estado.",
+    filas:viejos.map(function(m){return {t:medName(m),d:"dato del "+dShort(new Date(m.fechaDato+"T12:00:00")),acc:[["Sigue igual",function(){quickMedio(m.id,{fechaDato:CGtoday()})}],["Anotar saldo nuevo",function(){openMedio(m.id)}]]}})});
   if(bzNuevos.length)aviso({tipo:"soft",titulo:bzNuevos.length+(bzNuevos.length===1?" cobro nuevo":" cobros nuevos")+" en tus movimientos",
     texto:"Llegaron por el buzón y parecen suscripciones que no están en tu libreta. Revisa y anota las que reconozcas.",
     acciones:[["Revisar",function(){$("app").hidden=true;$("cobros").hidden=false;found=bzNuevos.slice();$("cobMsg").textContent="Estos cobros llegaron por el buzón y no están en tu libreta. Marca los que quieres anotar.";cobrosView()},true]]});
@@ -1526,11 +1541,12 @@ function renderResumen(){
   resumenData={cuentas:cuentasCLP,cripto:cripto,deuda:deuda,neto:cuentasCLP+cripto-deuda,hay:hay,pagos:pagos};
   $("resumen").hidden=!hay&&!pagos.length&&!ks.length;$("inicioVacio").hidden=!$("resumen").hidden;if($("resumen").hidden)return;
   var h=$("resStats");h.textContent="";
-  h.appendChild(el("span","lab","Patrimonio neto"));var neto=cuentasCLP+cripto-deuda;h.appendChild(el("span","big",(neto<0?"−":"")+"$"+fmt(Math.abs(neto),"CLP")));
+  var hl=el("div","hrow");hl.appendChild(el("span","lab","Patrimonio neto"));var eye=el("button","eye",verPat?"Ocultar montos":"Mostrar montos");eye.type="button";eye.setAttribute("aria-pressed",verPat?"true":"false");eye.addEventListener("click",function(){setVerPat(!verPat)});hl.appendChild(eye);h.appendChild(hl);
+  var neto=cuentasCLP+cripto-deuda;h.appendChild(el("span","big",verPat?(neto<0?"−":"")+"$"+fmt(Math.abs(neto),"CLP"):"$ ••••••••"));
   var tot=cuentasCLP+cripto+deuda;
   if(tot>0){var mix=el("span","mix");[[cuentasCLP,"#30d158"],[cripto,"#bf5af2"],[deuda,"#ff6961"]].forEach(function(x){if(x[0]>0){var i=el("i");i.style.flex=String(x[0]/tot);i.style.background=x[1];mix.appendChild(i)}});
     mix.setAttribute("role","img");mix.setAttribute("aria-label","Cuentas, cripto y deuda");h.appendChild(mix)}
-  var lg=el("div","legend");[["Cuentas",cuentasCLP,"#30d158"],["Cripto",cripto,"#bf5af2"],["Deuda",deuda,"#ff6961"]].forEach(function(x){var d=el("div"),s1=el("span",null,x[0]);d.style.setProperty("--dot",x[2]);d.appendChild(s1);d.appendChild(el("b",null,(x[0]==="Deuda"&&x[1]?"−":"")+"$"+fmtShort(x[1])));lg.appendChild(d)});h.appendChild(lg);
+  var lg=el("div","legend");[["Cuentas",cuentasCLP,"#30d158"],["Cripto",cripto,"#bf5af2"],["Deuda",deuda,"#ff6961"]].forEach(function(x){var d=el("div"),s1=el("span",null,x[0]);d.style.setProperty("--dot",x[2]);d.appendChild(s1);d.appendChild(el("b",null,verPat?(x[0]==="Deuda"&&x[1]?"−":"")+"$"+fmtShort(x[1]):"$ •••"));lg.appendChild(d)});h.appendChild(lg);
   fechas.sort();h.appendChild(el("span","note","Suma solo lo anotado"+(fechas.length?", datos desde el "+dShort(new Date(fechas[0]+"T12:00:00")):"")+"."+(sinValor?" "+sinValor+" saldos sin valorizar.":"")+(precios?"":" Cripto sin precios.")));
   if(cloud()&&ms.some(function(m){return m.clase==="wallet"&&m.direccion})){var cb=el("button",null,"Actualizar cripto");cb.addEventListener("click",function(){cb.disabled=true;loadPrecios().then(criptoRefresh).finally(function(){cb.disabled=false})});h.appendChild(cb)}
   $("resNota").textContent="";
@@ -1551,7 +1567,8 @@ function renderResumen(){
 }
 
 /* ---------- Inicio: resumen de cuentas, tarjetas, correo, suscripciones y recomendaciones ---------- */
-var resumenData=null;
+var resumenData=null,verPat=false;try{verPat=localStorage.getItem("cg_verpat")==="1"}catch(e){}
+function setVerPat(v){verPat=v;try{localStorage.setItem("cg_verpat",v?"1":"0")}catch(e){}render()}
 function dPanel(id,titulo,expl){var p=el("section","panel dcard");p.id=id;var h=el("div","secthead");h.style.margin="0";h.appendChild(el("h2",null,titulo));p.appendChild(h);if(expl)p.appendChild(el("p","muted",expl));return p}
 function irCuentas(q,f){$("q").value=q||"";filter=f||"todas";setTab("cuentas");render()}
 function kpi(lab,val,sub,fn,cls){var b=el("button","kpi"+(cls?" "+cls:""));b.type="button";b.appendChild(el("span",null,lab));b.appendChild(el("b",null,val));if(sub)b.appendChild(el("small",null,sub));b.addEventListener("click",fn);return b}
@@ -1563,8 +1580,9 @@ function renderDash(){
   var k=$("kpis");k.textContent="";
   k.appendChild(kpi("Cuentas",String(act.length),"sitios donde tienes cuenta",function(){irCuentas("","todas")}));
   k.appendChild(kpi("Con tu tarjeta",String(conT.length),"sitios con una tarjeta guardada",function(){irCuentas("","cobran")}));
-  k.appendChild(kpi("Pagas al mes","$"+fmtShort(mClp+(toCLP(mUsd,"USD")||0)),mUsd?"$"+fmtShort(mClp)+" + US$"+fmt(mUsd,"USD"):"en suscripciones",function(){irCuentas("","cobran")}));
-  k.appendChild(kpi("Patrimonio",rd.hay?(rd.neto<0?"−":"")+"$"+fmtShort(Math.abs(rd.neto)):"—","cuentas y cripto menos deudas",function(){setTab("patrimonio")},"hl"));
+  var nSubs=act.filter(function(a){return monthly(a,a.moneda)>0}).length;
+  k.appendChild(kpi("Suscripciones al mes","$"+fmtShort(mClp+(toCLP(mUsd,"USD")||0)),nSubs+" cobros que se repiten solos"+(mUsd?" ($"+fmtShort(mClp)+" + US$"+fmt(mUsd,"USD")+")":"")+". Las anuales, divididas en 12.",function(){irCuentas("","cobran")}));
+  k.appendChild(kpi("Patrimonio",!rd.hay?"—":verPat?(rd.neto<0?"−":"")+"$"+fmtShort(Math.abs(rd.neto)):"$ •••••",verPat?"cuentas y cripto menos deudas":"oculto · tócalo para verlo en Patrimonio",function(){setTab("patrimonio")},"hl"));
   var g=$("dgrid");g.textContent="";
   if(!$("alerts").children.length){var ok=el("div","okcard");ok.appendChild(el("b",null,"Todo en orden"));ok.appendChild(el("span",null,"No hay avisos: nada cobrando sin uso, ni filtraciones pendientes, ni pagos urgentes."));g.appendChild(ok)}
   /* recomendaciones */
