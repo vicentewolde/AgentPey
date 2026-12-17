@@ -547,7 +547,8 @@ a.btn.primary{background:var(--accent);color:var(--accent-fg)}
       <label data-c="tarjeta">Día de facturación<input id="mFact" type="number" min="1" max="31"></label>
       <label data-c="tarjeta">Día de pago<input id="mPago" type="number" min="1" max="31"></label>
       <label>Dato al día<input id="mFecha" type="date"></label>
-      <label data-c="wallet">Red<select id="mRed"><option value="">—</option><option value="stellar">Stellar</option><option value="evm">Ethereum y compatibles</option><option value="btc">Bitcoin</option></select></label>
+      <label data-c="wallet">Red<select id="mRed"><option value="">—</option><option value="stellar">Stellar</option><option value="evm">Ethereum y compatibles (Base, Polygon…)</option><option value="btc">Bitcoin</option><option value="solana">Solana</option><option value="tron">Tron</option></select></label>
+      <label data-c="wallet" id="mCadenaW">Cadena<select id="mCadena"><option value="ethereum">Ethereum</option><option value="base">Base</option><option value="polygon">Polygon</option><option value="arbitrum">Arbitrum</option><option value="optimism">Optimism</option><option value="bsc">BNB Chain</option></select></label>
       <label data-c="wallet" style="grid-column:1/-1">Dirección pública<input id="mDir" maxlength="120" autocapitalize="off" spellcheck="false"></label>
       <label>Estado<select id="mEstado"><option value="activa">Activa</option><option value="cerrada">Cerrada</option></select></label>
       <label style="grid-column:1/-1">Notas<input id="mNotas" maxlength="300"></label>
@@ -638,7 +639,7 @@ function cleanMedio(m){m=m||{};var clase=["tarjeta","cuenta","wallet"].indexOf(m
     ultimos4:str(m.ultimos4,30).replace(/\D/g,"").slice(-4),moneda:str(m.moneda,12).trim()||"CLP",
     cupo:numOrNull(m.cupo),deuda:numOrNull(m.deuda),saldo:numOrNull(m.saldo),
     diaFacturacion:dayN(m.diaFacturacion),diaPago:dayN(m.diaPago),fechaDato:dateStr(m.fechaDato),
-    red:["stellar","evm","btc",""].indexOf(m.red)>=0?m.red:"",direccion:str(m.direccion,120).trim(),
+    red:["stellar","evm","btc","solana","tron",""].indexOf(m.red)>=0?m.red:"",cadena:m.red==="evm"&&["ethereum","base","polygon","arbitrum","optimism","bsc"].indexOf(m.cadena)>=0?m.cadena:"",direccion:str(m.direccion,120).trim(),
     estado:m.estado==="cerrada"?"cerrada":"activa",notas:str(m.notas,300),mod:isoStr(m.mod)}}
 function cleanBuzon(b){if(!b||typeof b!=="object"||!b.priv||!b.pub)return null;return {priv:b.priv,pub:b.pub,agentes:(Array.isArray(b.agentes)?b.agentes:[]).map(function(x){return str(x,60)}).slice(0,5),mod:isoStr(b.mod)}}
 /* Un número de tarjeta, cuenta o línea de crédito en una glosa queda solo con sus últimos 4 dígitos. */
@@ -1169,14 +1170,14 @@ function cardTile(m){
 }
 function accRow(m){
   var b=el("button","acct av-row"),l=el("span","l");
-  var isW=m.clase==="wallet",redN={stellar:"Stellar",evm:"Ethereum",btc:"Bitcoin"}[m.red]||"";
+  var isW=m.clase==="wallet",redN=redNombre(m);
   b.appendChild(avatar(isW?(m.moneda!=="CLP"?m.moneda:redN||m.nombre):(m.institucion||m.nombre),isW?(m.red||m.moneda):(m.institucion||m.nombre),isW));
   l.appendChild(el("span","n",isW?(m.nombre||("Wallet "+redN)):(m.institucion||m.nombre||"Cuenta")));
   var sub=isW?[redN||"Wallet",m.direccion?m.direccion.slice(0,4)+"…"+m.direccion.slice(-4):""]:[m.institucion&&m.nombre?m.nombre:(m.tipo?"Cuenta "+m.tipo:"Cuenta"),m.ultimos4?"••"+m.ultimos4:""];
   l.appendChild(el("span","m",sub.filter(Boolean).join(" · ")));b.appendChild(l);
   var r=el("span","r");
   if(isW){var w=walletCLP(m),ss=criptoCache[m.id];
-    if(ss&&ss.length)r.appendChild(el("span","amt",ss.slice(0,2).map(function(x){return num(Math.round(x.monto*100)/100)+" "+x.activo}).join(" · ")));
+    if(ss&&ss.length)r.appendChild(el("span","amt",ss.slice(0,3).map(function(x){return num(Math.round(x.monto*100)/100)+" "+x.activo}).join(" · ")));
     else if(m.saldo!=null)r.appendChild(el("span","amt",num(m.saldo)+" "+m.moneda));
     if(w!=null)r.appendChild(el("span","m","≈ $"+fmt(w,"CLP")));
   }else if(m.saldo!=null){r.appendChild(el("span","amt",money(m.saldo,m.moneda)));if(m.fechaDato)r.appendChild(el("span","m","al "+dShort(new Date(m.fechaDato+"T12:00:00"))))}
@@ -1205,7 +1206,11 @@ function renderMedios(){
     closed.slice().sort(byName).forEach(function(m){l3.appendChild(m.clase==="tarjeta"?accRow(Object.assign({},m,{saldo:null})):accRow(m))});dd.appendChild(l3);list.appendChild(dd)}
 }
 var medEditing=null,medDelArmed=false;
-function medShow(){var c=$("mClase").value;Array.prototype.forEach.call($("medForm").querySelectorAll("label[data-c]"),function(l){l.hidden=l.dataset.c.split(" ").indexOf(c)<0})}
+var CADENAS={ethereum:"Ethereum",base:"Base",polygon:"Polygon",arbitrum:"Arbitrum",optimism:"Optimism",bsc:"BNB Chain"},REDES={stellar:"Stellar",evm:"Ethereum",btc:"Bitcoin",solana:"Solana",tron:"Tron"},NATIVO={stellar:"XLM",evm:"ETH",btc:"BTC",solana:"SOL",tron:"TRX"};
+function redNombre(m){return m.red==="evm"?CADENAS[m.cadena||"ethereum"]:REDES[m.red]||""}
+function medShow(){var c=$("mClase").value;Array.prototype.forEach.call($("medForm").querySelectorAll("label[data-c]"),function(l){l.hidden=l.dataset.c.split(" ").indexOf(c)<0});if(c==="wallet")$("mCadenaW").hidden=$("mRed").value!=="evm";
+  var vieja=!!extVersion&&verLt(extVersion,"0.3.5");Array.prototype.forEach.call($("mRed").options,function(o){if(o.value==="solana"||o.value==="tron")o.disabled=vieja});$("mCadena").disabled=vieja}
+$("mRed").addEventListener("change",medShow);
 $("mClase").addEventListener("change",medShow);
 function openMedio(id){
   var m=id?(state.medios||[]).filter(function(x){return x.id===id})[0]:null;medEditing=m?m.id:null;medDelArmed=false;
@@ -1213,7 +1218,7 @@ function openMedio(id){
   m=m||cleanMedio({});
   $("mClase").value=m.clase;$("mInst").value=m.institucion;$("mNombre").value=m.nombre;$("mTipo").value=m.tipo;$("mUlt4").value=m.ultimos4;$("mMoneda").value=m.moneda;
   $("mCupo").value=m.cupo==null?"":m.cupo;$("mDeuda").value=m.deuda==null?"":m.deuda;$("mSaldo").value=m.saldo==null?"":m.saldo;
-  $("mFact").value=m.diaFacturacion||"";$("mPago").value=m.diaPago||"";$("mFecha").value=m.fechaDato;$("mRed").value=m.red;$("mDir").value=m.direccion;
+  $("mFact").value=m.diaFacturacion||"";$("mPago").value=m.diaPago||"";$("mFecha").value=m.fechaDato;$("mRed").value=m.red;$("mCadena").value=m.cadena||"ethereum";$("mDir").value=m.direccion;
   $("mEstado").value=m.estado;$("mNotas").value=m.notas;medShow();
   $("app").hidden=true;$("medEditor").hidden=false;$("medEditor").scrollIntoView();
 }
@@ -1226,7 +1231,7 @@ $("medSave").addEventListener("click",function(){
   if(/^\w+(\s+\w+){11,23}$/.test($("mNotas").value.trim())){$("medErr").textContent="Eso parece una frase secreta de wallet. Nunca la anotes aquí.";$("medErr").hidden=false;return}
   var m=cleanMedio({id:medEditing||undefined,clase:$("mClase").value,institucion:$("mInst").value,nombre:$("mNombre").value,tipo:$("mTipo").value,ultimos4:$("mUlt4").value,
     moneda:$("mMoneda").value,cupo:$("mCupo").value,deuda:$("mDeuda").value,saldo:$("mSaldo").value,diaFacturacion:$("mFact").value,diaPago:$("mPago").value,
-    fechaDato:$("mFecha").value,red:$("mRed").value,direccion:$("mDir").value,estado:$("mEstado").value,notas:$("mNotas").value,mod:nowIso()});
+    fechaDato:$("mFecha").value,red:$("mRed").value,cadena:$("mRed").value==="evm"?$("mCadena").value:"",direccion:$("mDir").value,estado:$("mEstado").value,notas:$("mNotas").value,mod:nowIso()});
   if(!m.institucion&&!m.nombre){$("medErr").textContent="Falta el banco o el nombre.";$("medErr").hidden=false;return}
   if(!Array.isArray(state.medios))state.medios=[];
   if(medEditing)state.medios=state.medios.map(function(x){return x.id===medEditing?m:x});else state.medios.push(m);
@@ -1494,8 +1499,8 @@ async function loadPrecios(){var c=cloud();if(!c)return;try{var r=await apiCall(
 async function criptoRefresh(){
   var c=cloud();if(!c)return;var ws=(state.medios||[]).filter(function(m){return m.clase==="wallet"&&m.estado==="activa"&&m.red&&m.direccion}),t=nowIso(),n=0;
   for(var i=0;i<ws.length;i++){var m=ws[i];
-    try{var r=await apiCall("POST","/api/cuenta/cripto",c.token,{red:m.red,direccion:m.direccion});
-      if(r.status===200){criptoCache[m.id]=r.body.saldos;var nat=r.body.saldos[0]||{activo:{stellar:"XLM",evm:"ETH",btc:"BTC"}[m.red],monto:0};
+    try{var q={red:m.red,direccion:m.direccion};if(m.red==="evm"&&m.cadena)q.cadena=m.cadena;var r=await apiCall("POST","/api/cuenta/cripto",c.token,q);
+      if(r.status===200){var sl=r.body.saldos||[];criptoCache[m.id]=sl.filter(function(x,i){return i===0||x.monto>0});var nat=sl[0]||{activo:NATIVO[m.red],monto:0};
         if(m.saldo!==nat.monto||m.moneda!==nat.activo){state.medios=state.medios.map(function(x){return x.id===m.id?cleanMedio(Object.assign({},x,{saldo:nat.monto,moneda:nat.activo,fechaDato:CGtoday(),mod:t})):x});n++}}}catch(e){}
   }
   if(n)persist();criptoDone=true;render();
