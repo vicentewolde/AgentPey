@@ -267,6 +267,28 @@ section.panel{scroll-margin-top:84px}
 .subtot{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;background:var(--surface);border-radius:var(--r);padding:16px 18px;box-shadow:var(--shadow)}
 .subtot b{font-family:var(--display);font-size:1.9rem;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
 .subtot span{color:var(--muted);font-size:.9rem}
+
+/* avisos con explicación y acciones */
+.aviso{flex-direction:row;cursor:default}
+.aviso .avb{display:flex;flex-direction:column;gap:8px;min-width:0;flex:1}
+.aviso .avb>b{font-size:1rem;font-weight:700;line-height:1.3}
+.aviso .avb>p{margin:0;color:var(--muted);font-weight:400;font-size:.9rem;line-height:1.4}
+.aviso .row button,.aviso .row .btn{min-height:36px;padding:6px 14px;font-size:.85rem}
+.avlist{display:flex;flex-direction:column;border-top:1px solid var(--sep,rgba(128,128,128,.2));margin-top:2px}
+.avrow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid var(--sep,rgba(128,128,128,.2))}
+.avt{display:flex;flex-direction:column;min-width:0;flex:1 1 160px}
+.avn{font-weight:600;font-size:.95rem;text-align:left;background:none;padding:0;min-height:0;color:var(--fg);overflow-wrap:anywhere}
+button.avn{text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--fg) 30%,transparent);text-underline-offset:3px}
+.avt small{color:var(--muted);font-size:.8rem;font-weight:400}
+.avmore{align-self:flex-start;margin-top:8px;background:none;color:var(--accent);padding:4px 0;min-height:0;font-weight:600}
+/* iPhone: los campos de fecha y los botones no deben ensanchar la página */
+html,body{overflow-x:clip}
+input[type=date]{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%;display:block;text-align:left}
+input[type=date]::-webkit-date-and-time-value{text-align:left}
+.grid2>label,.grid2>*{min-width:0}
+#editor .row button,#medEditor .row button{flex:1 1 auto}
+a.btn{display:inline-flex;align-items:center;justify-content:center;background:var(--fill);color:var(--accent);border-radius:var(--pill);font-weight:600;text-decoration:none}
+a.btn.primary{background:var(--accent);color:var(--accent-fg)}
 </style>
 
 <div class="wrap">
@@ -284,8 +306,9 @@ section.panel{scroll-margin-top:84px}
       <p class="muted">Si ya usas la extensión, tu libreta está en la nube cifrada: firma con tu wallet y luego escribe tu frase maestra. Si es primera vez, crea una abajo.</p>
     </div>
     <form id="gateForm" class="grid2" hidden>
-      <label>Frase maestra<span class="pw"><input id="pass" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" required><button type="button" class="ver" aria-controls="pass" aria-pressed="false">Ver</button></span></label>
-      <label id="pass2Wrap" hidden>Repite la frase<span class="pw"><input id="pass2" type="password" autocomplete="off" autocapitalize="none" spellcheck="false"><button type="button" class="ver" aria-controls="pass2" aria-pressed="false">Ver</button></span></label>
+      <input type="text" name="username" autocomplete="username" value="Cuenta global" readonly tabindex="-1" aria-hidden="true" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;min-height:0;padding:0">
+      <label>Frase maestra<span class="pw"><input id="pass" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required><button type="button" class="ver" aria-controls="pass" aria-pressed="false">Ver</button></span></label>
+      <label id="pass2Wrap" hidden>Repite la frase<span class="pw"><input id="pass2" type="password" autocomplete="new-password" autocapitalize="none" spellcheck="false"><button type="button" class="ver" aria-controls="pass2" aria-pressed="false">Ver</button></span></label>
       <div class="row"><button class="primary" id="gateBtn" type="submit">Abrir</button></div>
     </form>
     <p class="err" id="gateErr" hidden></p>
@@ -494,7 +517,7 @@ section.panel{scroll-margin-top:84px}
 "use strict";
 var $=function(id){return document.getElementById(id)};
 /* "Ver" muestra la frase como texto: así funcionan los atajos de teclado (reemplazos de texto), que el teclado no aplica en campos de contraseña. */
-function pwShow(b,on){var i=$(b.getAttribute("aria-controls"));i.type=on?"text":"password";b.textContent=on?"Ocultar":"Ver";b.setAttribute("aria-pressed",on?"true":"false")}
+function pwShow(b,on){var i=$(b.getAttribute("aria-controls"));i.type=on?"text":"password";i.spellcheck=!!on;i.setAttribute("autocorrect",on?"on":"off");b.textContent=on?"Ocultar":"Ver";b.setAttribute("aria-pressed",on?"true":"false")}
 function pwHide(){document.querySelectorAll("button.ver").forEach(function(b){pwShow(b,false)})}
 document.addEventListener("click",function(ev){var b=ev.target.closest&&ev.target.closest("button.ver");if(!b)return;var on=$(b.getAttribute("aria-controls")).type==="password";pwShow(b,on);$(b.getAttribute("aria-controls")).focus()});
 var enc=new TextEncoder(), dec=new TextDecoder();
@@ -930,6 +953,27 @@ function matches(a){
   if(filter==="canceladas")return a.estado==="cancelada";
   return a.estado!=="cancelada";
 }
+/* ---------- avisos: qué pasa, por qué importa y botones para resolverlo ahí mismo ---------- */
+function quick(id,patch){state.cuentas=state.cuentas.map(function(x){return x.id===id?Object.assign({},x,patch,{mod:nowIso()}):x});persist();render()}
+function quickMedio(id,patch){state.medios=(state.medios||[]).map(function(x){return x.id===id?Object.assign({},x,patch,{mod:nowIso()}):x});persist();render()}
+function avBtn(acc,primary){if(!acc)return null;var b;
+  if(typeof acc[1]==="string"){b=el("a","btn"+(primary?" primary":""),acc[0]);b.href=acc[1];b.target="_blank";b.rel="noopener noreferrer"}
+  else{b=el("button",primary?"primary":null,acc[0]);b.type="button";b.addEventListener("click",function(ev){ev.stopPropagation();acc[1]()})}
+  return b}
+function aviso(o){
+  var c=el("div","alert aviso"+(o.tipo?" "+o.tipo:""));var body=el("div","avb");
+  body.appendChild(el("b",null,o.titulo));if(o.texto)body.appendChild(el("p",null,o.texto));
+  if(o.acciones){var r=el("div","row");o.acciones.forEach(function(x){var b=avBtn(x,x[2]);if(b)r.appendChild(b)});body.appendChild(r)}
+  if(o.filas&&o.filas.length){
+    var list=el("div","avlist"),many=o.filas.length>3;
+    o.filas.forEach(function(f,i){var row=el("div","avrow");if(many&&i>=3)row.hidden=true;
+      var t=el("div","avt");var n=el(f.ver?"button":"span","avn",f.t);if(f.ver){n.type="button";n.title="Abrir";n.addEventListener("click",function(){openEditor(f.ver)})}
+      t.appendChild(n);if(f.d)t.appendChild(el("small",null,f.d));row.appendChild(t);
+      var r=el("div","row");f.acc.forEach(function(x,j){var b=avBtn(x,j===0);if(b)r.appendChild(b)});row.appendChild(r);list.appendChild(row)});
+    if(many){var more=el("button","avmore","Ver las "+o.filas.length);more.type="button";more.addEventListener("click",function(){list.querySelectorAll(".avrow[hidden]").forEach(function(x){x.hidden=false});more.remove()});list.appendChild(more)}
+    body.appendChild(list)}
+  c.appendChild(body);$("alerts").appendChild(c);
+}
 function render(){
   var c=state.cuentas, act=c.filter(function(a){return a.estado==="activa"});
   $("sTotal").textContent=act.length;
@@ -939,31 +983,45 @@ function render(){
 
   var al=$("alerts");al.textContent="";
   var np=(state.pendientes||[]).length;
-  if(np){var bp=el("button","alert rev",np+(np===1?" cambio por revisar":" cambios por revisar")+" de tu agente de finanzas: toca para verlos");bp.addEventListener("click",openRevisar);al.appendChild(bp)}
-  act.filter(cobra).forEach(function(a){
-    var d=days(a.ultimoIngreso);
-    if(d!==null&&d>60){var b=el("button","alert","Sin uso hace "+d+" días y cobrando: "+a.nombre);b.addEventListener("click",function(){openEditor(a.id)});al.appendChild(b)}
-  });
-  var noLog=act.filter(function(a){return cobra(a)&&!a.ultimoIngreso}).length, rev=act.filter(function(a){return a.tarjeta==="si"&&(a.monto==null||!a.ciclo)}).length;
-  if(noLog){var b1=el("button","alert soft",noLog+" cuentas cobran y no tienen anotado tu último ingreso");b1.addEventListener("click",function(){setFilter("cobran")});al.appendChild(b1)}
-  if(rev){var b2=el("button","alert soft",rev+(rev===1?" cuenta con tarjeta y sin monto o ciclo":" cuentas con tarjeta y sin monto o ciclo"));b2.addEventListener("click",function(){setFilter("revisar")});al.appendChild(b2)}
-  if(extVersion&&verLt(extVersion,"0.3.2")){var bx=el("button","alert","Actualiza la extensión de Chrome a la 0.3.2: la tuya puede volver a subir números sin enmascarar.");al.appendChild(bx)}
-  act.forEach(function(a){
-    var br=breachOf(a);if(!br)return;
-    var b3=el("button","alert","Filtración en "+br.nombre+" ("+br.fecha.slice(0,7)+")"+(br.claves?": se filtraron claves. Cambia la tuya en Bitwarden":": revisa tu cuenta"));
-    b3.addEventListener("click",function(){openEditor(a.id)});al.appendChild(b3);
-  });
-
+  if(np)aviso({tipo:"rev",titulo:np+(np===1?" cambio por revisar":" cambios por revisar"),
+    texto:"Tu agente de finanzas encontró novedades en tu correo: cuentas nuevas, saldos o cobros. No se guardan en tu libreta hasta que las aceptes.",
+    acciones:[["Revisar ahora",openRevisar,true]]});
+  var hoy=CGtoday();
+  function usoHoy(a){return ["La uso",function(){quick(a.id,{ultimoIngreso:hoy})}]}
+  function cancelar(a){var kn=knownBySite(a.dominio),u=kn&&kn[3]?kn[3]:(a.dominio?"https://"+a.dominio:null);return u?["Cancelar",u]:null}
+  function yaCancele(a){return ["Ya la cancelé",function(){quick(a.id,{estado:"cancelada"})}]}
+  function montoTxt(a){return a.monto!=null&&a.ciclo&&a.ciclo!=="unico"?" · "+(a.moneda==="USD"?"US$":"$")+fmt(a.monto,a.moneda)+(a.ciclo==="anual"?"/año":"/mes"):""}
+  var sinUso=act.filter(function(a){var d=days(a.ultimoIngreso);return cobra(a)&&d!==null&&d>60});
+  if(sinUso.length)aviso({tipo:"",titulo:sinUso.length===1?"Pagas "+sinUso[0].nombre+" y no lo usas hace "+days(sinUso[0].ultimoIngreso)+" días":"Pagas "+sinUso.length+" cuentas que no usas hace más de 2 meses",
+    texto:"Si ya no las usas, cancélalas y dejas de pagar. Si sí las usas, toca «La uso».",
+    filas:sinUso.map(function(a){return {t:a.nombre,d:"sin entrar hace "+days(a.ultimoIngreso)+" días"+montoTxt(a),acc:[usoHoy(a),cancelar(a),yaCancele(a)],ver:a.id}})});
+  var noLog=act.filter(function(a){return cobra(a)&&!a.ultimoIngreso});
+  if(noLog.length)aviso({tipo:"soft",titulo:noLog.length+(noLog.length===1?" suscripción sin fecha de uso":" suscripciones sin fecha de uso"),
+    texto:"Te cobran, pero no está anotado cuándo las usaste por última vez, así que no podemos avisarte si pagas algo que ya no usas. Toca «La uso» en las que usas. Las que no, cancélalas.",
+    filas:noLog.map(function(a){return {t:a.nombre,d:(a.dominio||"")+montoTxt(a),acc:[usoHoy(a),cancelar(a),yaCancele(a)],ver:a.id}})});
+  var rev=act.filter(function(a){return a.tarjeta==="si"&&(a.monto==null||!a.ciclo)});
+  if(rev.length)aviso({tipo:"soft",titulo:rev.length+(rev.length===1?" cuenta con tu tarjeta y sin monto":" cuentas con tu tarjeta y sin monto"),
+    texto:"Tienen tu tarjeta guardada, pero no está anotado cuánto ni cada cuánto cobran, así que no suman en lo que pagas al mes. Anota el monto, o toca «No cobra» si es gratis.",
+    filas:rev.map(function(a){return {t:a.nombre,d:a.dominio||"",acc:[["Anotar monto",function(){openEditor(a.id)}],["No cobra",function(){quick(a.id,{tarjeta:"no"})}]]}})});
+  if(extVersion&&verLt(extVersion,"0.3.2"))aviso({tipo:"",titulo:"Actualiza la extensión de Chrome",texto:"Tu versión es anterior a la 0.3.2 y puede volver a subir números de tarjeta sin enmascarar. Actualízala desde chrome://extensions."});
+  var brs=act.map(function(a){return {a:a,br:breachOf(a)}}).filter(function(x){return x.br});
+  if(brs.length)aviso({tipo:"",titulo:brs.length===1?"Filtración de datos en "+brs[0].br.nombre:"Filtraciones de datos en "+brs.length+" sitios donde tienes cuenta",
+    texto:"Esas empresas sufrieron un robo de datos y tu correo o tu contraseña pudo quedar expuesto. Entra al sitio, cambia la contraseña (créala y guárdala en Bitwarden) y cámbiala también donde usabas la misma. Después toca «Listo».",
+    filas:brs.map(function(x){var a=x.a,br=x.br;return {t:br.nombre,d:MESES[Number(br.fecha.slice(5,7))-1]+" "+br.fecha.slice(0,4)+(br.claves?" · se filtraron contraseñas":""),
+      acc:[a.dominio?["Ir al sitio","https://"+a.dominio]:null,["Listo",function(){var v=seenBreaches();v[a.id+"|"+br.fecha]=1;try{localStorage.setItem("cg_vistas",JSON.stringify(v))}catch(e){}render()}]],ver:a.id}})});
   (state.medios||[]).forEach(function(m){
     if(m.estado!=="activa"||m.clase!=="tarjeta"||!m.diaPago||!m.deuda)return;var d=daysTo(m.diaPago);
-    if(d!==null&&d<=5){var b4=el("button","alert soft","Pago de "+medName(m)+(d===0?" hoy":" en "+d+(d===1?" día":" días"))+": deuda anotada "+m.moneda+" "+fmt(m.deuda,m.moneda));b4.addEventListener("click",function(){openMedio(m.id)});al.appendChild(b4)}
+    if(d!==null&&d<=5)aviso({tipo:"soft",titulo:"Paga "+medName(m)+(d===0?" hoy":" en "+d+(d===1?" día":" días")),
+      texto:"Deuda anotada: "+(m.moneda==="USD"?"US$":"$")+fmt(m.deuda,m.moneda)+". Págala completa antes del día "+m.diaPago+" para no pagar intereses.",
+      acciones:[["Ver tarjeta",function(){openMedio(m.id)}]]});
   });
-  (state.medios||[]).forEach(function(m){
-    if(m.estado!=="activa"||m.clase==="wallet"||!m.fechaDato)return;var d=days(m.fechaDato);
-    if(d!==null&&d>35){var b6=el("button","alert soft","Dato de "+medName(m)+" con "+d+" días: actualízalo");b6.addEventListener("click",function(){openMedio(m.id)});al.appendChild(b6)}
-  });
-  if(bzNuevos.length){var b5=el("button","alert soft",bzNuevos.length+(bzNuevos.length===1?" cobro nuevo":" cobros nuevos")+" en los movimientos que llegaron: revisar");
-    b5.addEventListener("click",function(){$("app").hidden=true;$("cobros").hidden=false;found=bzNuevos.slice();$("cobMsg").textContent="Estos cobros llegaron por el buzón y no están en tu libreta. Marca los que quieres anotar.";cobrosView()});al.appendChild(b5)}
+  var viejos=(state.medios||[]).filter(function(m){var d=days(m.fechaDato);return m.estado==="activa"&&m.clase!=="wallet"&&d!==null&&d>35});
+  if(viejos.length)aviso({tipo:"soft",titulo:viejos.length+(viejos.length===1?" saldo sin actualizar":" saldos sin actualizar"),
+    texto:"Son datos de hace más de 5 semanas, así que tu patrimonio puede no estar al día. Tu agente los actualiza cuando llega una cartola por correo. También puedes anotar tú el saldo de hoy.",
+    filas:viejos.map(function(m){return {t:medName(m),d:"dato del "+dShort(new Date(m.fechaDato+"T12:00:00")),acc:[["Actualizar",function(){openMedio(m.id)}],["Ya no la uso",function(){quickMedio(m.id,{estado:"cerrada"})}]]}})});
+  if(bzNuevos.length)aviso({tipo:"soft",titulo:bzNuevos.length+(bzNuevos.length===1?" cobro nuevo":" cobros nuevos")+" en tus movimientos",
+    texto:"Llegaron por el buzón y parecen suscripciones que no están en tu libreta. Revisa y anota las que reconozcas.",
+    acciones:[["Revisar",function(){$("app").hidden=true;$("cobros").hidden=false;found=bzNuevos.slice();$("cobMsg").textContent="Estos cobros llegaron por el buzón y no están en tu libreta. Marca los que quieres anotar.";cobrosView()},true]]});
   renderMedios();renderResumen();
   $("avisosT").hidden=!al.children.length;
   var ch=$("chips");ch.textContent="";
