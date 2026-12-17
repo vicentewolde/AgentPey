@@ -369,17 +369,50 @@ a.btn.primary{background:var(--accent);color:var(--accent-fg)}
       </div>
       <div class="tab" data-tab="ajustes" hidden>
       <h2 class="seccion">Ajustes</h2>
-      <div class="panel">
-        <h2>Tus datos</h2>
+      <section class="panel" id="syncPanel" hidden aria-labelledby="syncH">
+        <h2 id="syncH">Copia en la nube</h2>
+        <p class="muted" id="syncTxt" role="status" aria-live="polite">Guarda tu libreta cifrada en agentpey.com con tu wallet. Así la abres en el teléfono y la extensión de Chrome queda al día. Solo se abre con tu frase maestra, que nunca sale de este equipo.</p>
+        <div id="joinWrap" hidden>
+          <label>Frase de la libreta de la nube<span class="pw"><input id="joinPass" type="password" autocomplete="off" autocapitalize="none" spellcheck="false"><button type="button" class="ver" aria-controls="joinPass" aria-pressed="false">Ver</button></span></label>
+          <p class="muted">En la nube hay una libreta creada en otro equipo. Escribe su frase para juntar las dos; desde ahí esta usa esa frase.</p>
+        </div>
+        <p class="err" id="syncErr" role="alert" hidden></p>
+        <div class="row">
+          <button class="primary" id="syncConnect">Conectar mi wallet</button>
+          <button id="joinGo" hidden>Juntar libretas</button>
+          <button id="syncNowBtn" hidden>Guardar ahora</button>
+          <button id="extLink" hidden>Conectar la extensión de Chrome</button>
+          <button id="syncOff" hidden>Desconectar</button>
+        </div>
+      </section>
+      <section class="panel" id="bzBox" hidden aria-labelledby="bzH">
+        <h2 id="bzH">Agente de finanzas</h2>
+        <p class="muted">Revisa tu correo cada mañana y te trae los cobros nuevos, lo que debes en cada tarjeta y los saldos de tus cuentas. Llega cifrado: solo tu libreta lo puede abrir, ni el agente ni agentpey.com pueden leerla.</p>
+        <p id="bzState" role="status" aria-live="polite"></p>
+        <div class="row"><button class="primary" id="bzOn">Activar</button><button id="bzCheck" hidden>Traer novedades ahora</button></div>
+        <p class="err" id="bzErr" role="alert" hidden></p>
+        <details id="bzAdv"><summary>Conectar un agente (avanzado)</summary>
+          <div id="bzAgents" hidden style="display:flex;flex-direction:column;gap:8px;margin-top:12px">
+            <p class="muted">Solo se hace una vez. Tu agente necesita tu wallet, y tú pegas aquí la llave pública que muestra el agente al arrancar.</p>
+            <label>Tu wallet (para tu agente)<input id="bzWallet" readonly></label>
+            <label>Llave pública del agente<input id="bzAgentKey" maxlength="60" autocapitalize="off" spellcheck="false" placeholder="44 caracteres que terminan en ="></label>
+            <div class="row"><button id="bzAddAgent">Autorizar agente</button></div>
+            <p class="muted" style="margin:0">Agentes autorizados:</p>
+            <div class="list" id="bzAgentList"></div>
+          </div>
+        </details>
+      </section>
+      <section class="panel" aria-labelledby="bakH">
+        <h2 id="bakH">Respaldo</h2>
         <p class="muted" id="where"></p>
-        <div class="row"><button id="impBtn">Importar</button><button id="bakBtn">Descargar respaldo</button></div>
-      </div>
-      <div class="panel" id="walletPanel" hidden>
-        <div class="row"><h2 style="flex:1">Mi wallet <span class="muted" id="wAddr"></span></h2><button id="wRefresh">Actualizar</button></div>
-        <p class="muted">Stellar testnet. Se lee de la red; los pagos los firmas tú en tu wallet y AgentPey nunca tiene tu llave.</p>
+        <div class="row"><button id="bakBtn">Descargar respaldo</button><button id="impBtn">Importar un respaldo</button></div>
+      </section>
+      <section class="panel" id="walletPanel" hidden aria-labelledby="wH">
+        <div class="row"><h2 id="wH" style="flex:1">Wallet de prueba <span class="muted" id="wAddr"></span></h2><button id="wRefresh" aria-label="Actualizar saldo de la wallet">Actualizar</button></div>
+        <p class="muted">Red de prueba de Stellar (testnet): no es plata real. Los pagos los firmas tú en tu wallet; AgentPey nunca tiene tu llave.</p>
         <div class="stats" id="wSaldos"></div>
         <div class="list" id="wMovs"></div>
-        <details id="wSendBox"><summary>Enviar un pago</summary>
+        <details id="wSendBox"><summary>Enviar un pago de prueba</summary>
           <form id="wForm" class="grid2" style="margin-top:12px">
             <label style="grid-column:1/-1">Para (dirección G… o nombre como vicente*agentpey.com)<input id="wDest" autocapitalize="off" spellcheck="false" maxlength="120" required></label>
             <label>Monto<input id="wMonto" inputmode="decimal" required></label>
@@ -394,37 +427,7 @@ a.btn.primary{background:var(--accent);color:var(--accent-fg)}
           <p class="err" id="wErr" hidden></p>
           <p class="muted" id="wDone"></p>
         </details>
-      </div>
-      <div class="panel" id="syncPanel" hidden>
-        <h2>Sincronizar con tu wallet</h2>
-        <p class="muted" id="syncTxt">Guarda una copia cifrada en agentpey.com, a nombre de tu wallet de Stellar. Así la abres en otro equipo y la extensión de Chrome queda al día. AgentPey no puede leerla: se abre solo con tu frase maestra, que nunca sale de este dispositivo.</p>
-        <div id="joinWrap" hidden>
-          <label>Frase de la libreta de la nube<span class="pw"><input id="joinPass" type="password" autocomplete="off" autocapitalize="none" spellcheck="false"><button type="button" class="ver" aria-controls="joinPass" aria-pressed="false">Ver</button></span></label>
-          <p class="muted">En la nube hay una libreta creada en otro equipo. Con su frase se juntan las dos; desde ahí esta usa esa frase.</p>
-        </div>
-        <p class="err" id="syncErr" hidden></p>
-        <div class="row">
-          <button class="primary" id="syncConnect">Conectar wallet</button>
-          <button id="joinGo" hidden>Juntar libretas</button>
-          <button id="syncNowBtn" hidden>Sincronizar ahora</button>
-          <button id="extLink" hidden>Vincular la extensión</button>
-          <button id="syncOff" hidden>Desconectar</button>
-        </div>
-        <details id="bzBox" hidden><summary>Buzón del agente de finanzas</summary>
-          <div style="display:flex;flex-direction:column;gap:10px;margin-top:12px">
-            <p class="muted">Tu agente de finanzas puede dejarte aquí, cifrados, los movimientos nuevos, las deudas de tus tarjetas y los saldos que llegan a tu correo. Los cifra con una llave pública cuya llave privada vive solo dentro de tu libreta: ni el agente ni agentpey.com pueden leer tu libreta ni lo que te deja.</p>
-            <p class="muted" id="bzState"></p>
-            <div class="row"><button class="primary" id="bzOn">Activar buzón</button><button id="bzCheck" hidden>Revisar buzón ahora</button></div>
-            <div id="bzAgents" hidden style="display:flex;flex-direction:column;gap:8px">
-              <label>Tu wallet (dásela a tu agente)<input id="bzWallet" readonly></label>
-              <label>Llave pública del agente (la imprime su script al iniciarse)<input id="bzAgentKey" maxlength="60" autocapitalize="off" spellcheck="false" placeholder="44 caracteres que terminan en ="></label>
-              <div class="row"><button id="bzAddAgent">Autorizar agente</button></div>
-              <div class="list" id="bzAgentList"></div>
-            </div>
-            <p class="err" id="bzErr" hidden></p>
-          </div>
-        </details>
-      </div>
+      </section>
       </div>
     </div>
   </section>
@@ -738,8 +741,8 @@ function syncView(error,needJoin){
   $("syncConnect").hidden=!!c;$("syncNowBtn").hidden=!c||!!needJoin;$("syncOff").hidden=!c;$("extLink").hidden=!c||!hasExt;
   $("joinWrap").hidden=!needJoin;$("joinGo").hidden=!needJoin;
   $("syncErr").hidden=!error;$("syncErr").textContent=error||"";
-  if(c)$("syncTxt").textContent=needJoin?"Conectada a la wallet "+shortAddr(c.address)+". Falta juntar las libretas."
-    :"Sincronizada con la wallet "+shortAddr(c.address)+(c.at?", "+new Date(c.at).toLocaleTimeString("es-CL",{hour:"2-digit",minute:"2-digit"}):"")+". La copia en agentpey.com está cifrada con tu frase.";
+  if(c)$("syncTxt").textContent=needJoin?"Conectada a la wallet "+shortAddr(c.address)+". Falta juntar las libretas: escribe abajo la frase de la libreta de la nube."
+    :"Al día con tu wallet "+shortAddr(c.address)+(c.at?" (guardada a las "+new Date(c.at).toLocaleTimeString("es-CL",{hour:"2-digit",minute:"2-digit"})+")":"")+". La abres en el teléfono entrando con esa wallet. Solo se abre con tu frase maestra.";
 }
 async function joinWithPhrase(){
   var c=cloud();if(!c)return;
@@ -1486,7 +1489,7 @@ function pubOf(jwk){return {kty:"EC",crv:"P-256",x:jwk.x,y:jwk.y}}
 function bzView(){
   var c=cloud(),b=state&&state.buzon;$("bzBox").hidden=!c||!key;if(!c||!key)return;
   $("bzOn").hidden=!!b;$("bzCheck").hidden=!b;$("bzAgents").hidden=!b;$("bzWallet").value=c.address;
-  $("bzState").textContent=b?(b.agentes.length?"Activo, con "+b.agentes.length+(b.agentes.length===1?" agente autorizado.":" agentes autorizados."):"Activo. Falta autorizar a tu agente: pega su llave pública abajo."):"Apagado.";
+  $("bzState").textContent=b?(b.agentes.length?"Activo: tu agente está conectado y lo que manda se suma solo al abrir la libreta.":"Activo, pero falta conectar a tu agente. Abre «Conectar un agente» y pega su llave."):"Apagado. Actívalo para que tu agente te traiga lo que llega a tu correo.";$("bzAdv").open=!!b&&!b.agentes.length;
   if(b&&bzLast)$("bzState").textContent+=" Última revisión: "+bzLast+".";
   if(extVersion&&verLt(extVersion,"0.3.1")){$("bzOn").hidden=true;$("bzState").textContent="Actualiza la extensión de Chrome a la 0.3.1 antes de usar el buzón: la versión que tienes no guarda su llave al sincronizar."}
   var l=$("bzAgentList");l.textContent="";
@@ -1638,9 +1641,9 @@ async function bzCheck(silent){
     var upd=bzCobros();
     if(ids.length){await persist();render();await apiCall("DELETE","/api/cuenta/buzon",c.token,{ids:ids})}
     else if(bzPend){await persist();render()}
-    if(ids.length||!silent){bzLast=(ids.length?ids.length+(ids.length===1?" entrega abierta":" entregas abiertas")+(upd?", "+upd+" cobros al día":""):"buzón vacío")+" a las "+new Date().toLocaleTimeString("es-CL",{hour:"2-digit",minute:"2-digit",hour12:false});setSync("Buzón: "+bzLast);bzView()}
+    if(ids.length||!silent){bzLast=(ids.length?ids.length+(ids.length===1?" novedad":" novedades")+(upd?", "+upd+" cobros al día":""):"sin novedades")+" a las "+new Date().toLocaleTimeString("es-CL",{hour:"2-digit",minute:"2-digit",hour12:false});setSync("Finanzas: "+bzLast);bzView()}
     if(!silent){var np=(state.pendientes||[]).length;
-      $("bzState").textContent=(ids.length?"Llegaron "+ids.length+(ids.length===1?" entrega nueva.":" entregas nuevas."):"No hay entregas nuevas: lo que mandó tu agente ya se abrió solo al entrar.")+(np?" Tienes "+np+" cambios por revisar.":" No hay cambios pendientes.");
+      $("bzState").textContent=(ids.length?"Llegaron "+ids.length+(ids.length===1?" novedad y ya está en tu libreta.":" novedades y ya están en tu libreta."):"Nada nuevo. Lo último que mandó tu agente ya está en tu libreta: se suma solo cada vez que la abres.")+(np?" Tienes "+np+" cambios por revisar.":"");
       if(np&&!viejas&&!malas)openRevisar()}
     if(viejas)bzErr("Hay "+viejas+" entregas con cambios por revisar: actualiza la extensión de Chrome a la 0.3.4 para abrirlas. Quedan guardadas en el buzón.");
     if(malas)bzErr(malas+" entregas no se pudieron abrir o no venían de tu agente; quedan en el buzón.");
