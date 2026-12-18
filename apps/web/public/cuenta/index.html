@@ -1087,6 +1087,10 @@ function render(){
   function cancelar(a){var kn=knownBySite(a.dominio),u=kn&&kn[3]?kn[3]:(a.dominio?"https://"+a.dominio:null);return u?["Cancelar",u]:null}
   function yaCancele(a){return ["Ya la cancelé",function(){quick(a.id,{estado:"cancelada"})}]}
   function montoTxt(a){return a.monto!=null&&a.ciclo&&a.ciclo!=="unico"?" · "+(a.moneda==="USD"?"US$":"$")+fmt(a.monto,a.moneda)+(a.ciclo==="anual"?"/año":"/mes"):""}
+  var porCobrar=act.filter(function(a){return a.accion==="cancelar"&&a.ultimoCobro&&(a.ciclo==="mensual"||a.ciclo==="anual")}).map(function(a){var d=nextDate(a.ultimoCobro,a.ciclo);if(!d)return null;var n=Math.round((new Date(d).setHours(0,0,0,0)-new Date().setHours(0,0,0,0))/864e5);return n>=0&&n<=10?{a:a,d:d,n:n}:null}).filter(Boolean).sort(function(x,y){return x.n-y.n});
+  if(porCobrar.length){var p0=porCobrar[0];aviso({tipo:"",titulo:porCobrar.length===1?"Cancela "+p0.a.nombre+" antes del "+p0.d.getDate()+" "+MESES[p0.d.getMonth()]+": cobra en "+p0.n+(p0.n===1?" día":" días"):porCobrar.length+" cosas que marcaste para cancelar cobran en los próximos 10 días",
+    texto:"Una vez que cobran ya no hay vuelta atrás. Cancélalas antes de esa fecha y después toca «Ya la cancelé».",
+    filas:porCobrar.map(function(x){return {t:x.a.nombre,d:"cobra el "+x.d.getDate()+" "+MESES[x.d.getMonth()]+" (en "+x.n+(x.n===1?" día)":" días)")+montoTxt(x.a),acc:[cancelar(x.a),yaCancele(x.a)],ver:x.a.id}})})}
   var sinUso=act.filter(function(a){var d=days(a.ultimoIngreso);return cobra(a)&&d!==null&&d>60});
   if(sinUso.length)aviso({tipo:"",titulo:sinUso.length===1?"Pagas "+sinUso[0].nombre+" y no lo usas hace "+days(sinUso[0].ultimoIngreso)+" días":"Pagas "+sinUso.length+" cuentas que no usas hace más de 2 meses",
     texto:"Si ya no las usas, cancélalas y dejas de pagar. Si sí las usas, toca «La uso».",
