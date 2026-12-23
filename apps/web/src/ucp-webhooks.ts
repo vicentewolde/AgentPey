@@ -46,9 +46,20 @@ const SEEN_MAX = 2_000;
 /** What the signature must cover for this receiver to trust the event's identity. */
 const REQUIRED_COMPONENTS = ["content-digest", "content-type", "ucp-agent", "webhook-id", "webhook-timestamp"] as const;
 
-/** A store AgentPey runs: Vitrinee's own origin or one of its storefronts. */
-export function isAgentPeyStoreHost(host: string): boolean {
-  return host === "vitrinee.agentpey.com" || /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.vitrinee\.agentpey\.com$/.test(host);
+const STORE_LABEL = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
+/** A store host suffix as the platform takes it: starts with `.` or `-`, lowercase hostname characters only. */
+const STORE_HOST_SUFFIX = /^[.-][a-z0-9]+(?:[.-][a-z0-9]+)*$/;
+
+/**
+ * A store AgentPey runs: Vitrinee's own origin or one of its storefronts, `<name>.vitrinee.agentpey.com`
+ * or, where a deployment names stores in the first level, `<name><suffix>` (`VITRINEE_STORE_HOST_SUFFIX`,
+ * for example `-tienda.agentpey.com`). One label in front of a fixed suffix, whole host compared: never a
+ * prefix or substring test. A suffix that is not shaped like one is ignored.
+ */
+export function isAgentPeyStoreHost(host: string, storeHostSuffix: string | undefined = process.env["VITRINEE_STORE_HOST_SUFFIX"]): boolean {
+  if (host === "vitrinee.agentpey.com" || new RegExp(`^${STORE_LABEL}\\.vitrinee\\.agentpey\\.com$`).test(host)) return true;
+  if (storeHostSuffix === undefined || !STORE_HOST_SUFFIX.test(storeHostSuffix)) return false;
+  return new RegExp(`^${STORE_LABEL}${storeHostSuffix.replace(/\./g, "\\.")}$`).test(host);
 }
 
 /** A store's webhook key, as its profile publishes it (`VT-44`). */

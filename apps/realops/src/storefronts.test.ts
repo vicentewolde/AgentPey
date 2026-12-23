@@ -54,3 +54,15 @@ describe("the Vitrinee store directory, as RealOps reads it (T104)", () => {
     expect(calls).toHaveLength(1);
   });
 });
+
+describe("stores named in the first level (storeHostSuffix)", () => {
+  it("lists a store at `<slug>-tienda.agentpey.com` and drops one at the original subdomain", async () => {
+    const { fn } = fakeFetch({ comercios: [
+      { slug: "bazar", name: "Bazar", url: "https://bazar-tienda.agentpey.com", payTo: PAY },
+      { slug: "viejo", name: "Viejo", url: "https://viejo.vitrinee.agentpey.com", payTo: PAY },
+    ] });
+    const directory = createStorefrontDirectory({ directoryUrl: "https://d", platformHost: "vitrinee.agentpey.com", storeHostSuffix: "-tienda.agentpey.com", fetchImpl: fn, catalogFor });
+    expect((await directory.list()).map((store) => store.baseUrl)).toEqual(["https://bazar-tienda.agentpey.com"]);
+  });
+});
+

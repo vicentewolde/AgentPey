@@ -147,6 +147,21 @@ describe("the multi-merchant platform (T103, C-142)", () => {
     expect((await call(base, "x.tienda-a.vitrinee.test", MANIFEST_PATH)).status).toBe(404);
   });
 
+  it("with a store host suffix, serves stores in the first level and publishes those URLs (the original form still works)", async () => {
+    const first = await listen(createPlatformApp({ platformHost: PLATFORM, storeHostSuffix: "-tienda.vitrinee.test", pool: pool(), comercios, rootComercio: "tienda-a" }));
+    try {
+      const manifest = JSON.stringify((await call(first.url, "tienda-b-tienda.vitrinee.test", MANIFEST_PATH)).body);
+      expect(manifest).toContain("http://tienda-b-tienda.vitrinee.test/checkout/{productId}");
+      expect((await call(first.url, "tienda-b.vitrinee.test", MANIFEST_PATH)).status).toBe(200);
+      expect((await call(first.url, "tienda-b-tienda.vitrinee.test.attacker.example", MANIFEST_PATH)).status).toBe(404);
+      expect((await call(first.url, "nadie-tienda.vitrinee.test", MANIFEST_PATH)).status).toBe(404);
+      const directory = await call(first.url, PLATFORM, "/api/comercios");
+      expect((directory.body as { comercios: { url: string }[] }).comercios.map((c) => c.url)).toEqual(["http://tienda-a-tienda.vitrinee.test", "http://tienda-b-tienda.vitrinee.test"]);
+    } finally {
+      await first.close();
+    }
+  });
+
   it("publishes the directory of active comercios on the portal, with nothing private in it (C-141)", async () => {
     const r = await call(base, PLATFORM, "/api/comercios");
     expect(r.status).toBe(200);

@@ -1085,3 +1085,20 @@ en ella. Dos copias editadas a la vez se juntan en el cliente; el servidor solo 
 vieja. **Alternativas descartadas:** ingreso con correo y contraseña (sería una clave más que AgentPey guarda); guardar la
 libreta sin cifrar para poder mostrarla desde el servidor; una cuenta de Firebase u otro tercero.
 
+### P-30 · Las tiendas de Vitrinee pueden nombrarse en el primer nivel (`<slug>-tienda.agentpey.com`) · `Vigente` — ajusta `C-142`
+**Fecha:** 2026-12-22 · **Origen:** el usuario ("B", 22-dic: sacar AgentPey de Render y de Supabase sin pagar nada)
+
+Detrás del túnel de Cloudflare, el certificado gratis cubre `agentpey.com` y `*.agentpey.com`, pero no
+`*.vitrinee.agentpey.com`, que es de segundo nivel. Se elige que las tiendas pasen a `<slug>-tienda.agentpey.com`
+(`agentcommerce-tienda.agentpey.com`, `bazar-cordillera-tienda.agentpey.com`, `mycokit-tienda.agentpey.com`,
+`tapline-tienda.agentpey.com`). Es una variable, `VITRINEE_STORE_HOST_SUFFIX` (`-tienda.agentpey.com`); sin ella todo sigue como
+antes (`<slug>.vitrinee.agentpey.com`), así que el código se puede mergear sin cambiar el servicio vivo. Con ella puesta
+la forma original sigue resolviendo (enlaces y recibos viejos), pero el directorio, el portal, el catálogo de agentes, el MCP
+y RealOps publican y aceptan la nueva. La regla sigue siendo estrecha: una etiqueta con forma de slug delante de un sufijo
+fijo, el host entero comparado, nunca un prefijo ni una subcadena (se prueba el sufijo más largo primero). El receptor de
+webhooks de la web y la página de respuesta del comercio (`/resolve/responder`) aceptan los dos formatos y nada más.
+Los 74 registros viejos (46 sesiones de pago y 28 pedidos) guardan el host de antes y no se reescriben.
+**Alternativas descartadas:** el certificado «Advanced Certificate Manager» de Cloudflare para `*.vitrinee.agentpey.com`
+(US$10 al mes, y el usuario no paga); dominio propio para las tiendas (un registro y un cambio de DNS más, sin ventaja
+sobre un subdominio de primer nivel).
+

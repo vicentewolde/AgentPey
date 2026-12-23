@@ -217,6 +217,19 @@ describe("AgentPey's order webhook receiver (T147)", () => {
     expect(r.recent()).toHaveLength(2);
   });
 
+  it("knows the first-level store hosts only when the suffix is configured", () => {
+    const suffix = "-tienda.agentpey.com";
+    expect(isAgentPeyStoreHost("agentcommerce-tienda.agentpey.com", suffix)).toBe(true);
+    expect(isAgentPeyStoreHost("agentcommerce.vitrinee.agentpey.com", suffix)).toBe(true);
+    expect(isAgentPeyStoreHost("agentcommerce-tienda.agentpey.com", undefined)).toBe(false);
+    for (const host of ["agentcommerce-tienda.agentpey.com.evil.example", "evil.agentcommerce-tienda.agentpey.com", "-tienda.agentpey.com", "agentcommercetienda.agentpey.com", "mcp.agentpey.com"]) {
+      expect(isAgentPeyStoreHost(host, suffix), host).toBe(false);
+    }
+    // A suffix that is not shaped like one is ignored, not turned into a pattern.
+    expect(isAgentPeyStoreHost("anything.example", ".*")).toBe(false);
+    expect(isAgentPeyStoreHost("anything.example", "example")).toBe(false);
+  });
+
   it("knows which hosts are AgentPey's stores", () => {
     expect(isAgentPeyStoreHost("agentcommerce.vitrinee.agentpey.com")).toBe(true);
     expect(isAgentPeyStoreHost("vitrinee.agentpey.com")).toBe(true);

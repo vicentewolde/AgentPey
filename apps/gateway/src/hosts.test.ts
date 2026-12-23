@@ -125,6 +125,37 @@ describe("resolveTarget", () => {
       expect(resolveTarget(hostMap, "bazar.vitrinee.agentpey.com")).toBeUndefined();
     });
   });
+
+  describe("stores named in the first level (VITRINEE_STORE_HOST_SUFFIX)", () => {
+    const V = "vitrinee.agentpey.com";
+    const SUFFIX = "-tienda.agentpey.com";
+
+    it("sends `<slug>-tienda.agentpey.com` to Vitrinee, and the original form too", () => {
+      expect(resolveTarget(hostMap, "agentcommerce-tienda.agentpey.com", V, undefined, SUFFIX)).toBe(VITRINEE_TARGET);
+      expect(resolveTarget(hostMap, "Bazar-Cordillera-Tienda.AgentPey.com:443", V, undefined, SUFFIX)).toBe(VITRINEE_TARGET);
+      expect(resolveTarget(hostMap, "agentcommerce.vitrinee.agentpey.com", V, undefined, SUFFIX)).toBe(VITRINEE_TARGET);
+    });
+
+    it("is off unless the suffix is configured", () => {
+      expect(resolveTarget(hostMap, "agentcommerce-tienda.agentpey.com", V)).toBeUndefined();
+    });
+
+    it("refuses anything that only looks like a store, and never moves the other apps", () => {
+      for (const host of [
+        "agentcommerce-tienda.agentpey.com.attacker.example",
+        "-tienda.agentpey.com",
+        "a.b-tienda.agentpey.com",
+        "agentcommercetienda.agentpey.com",
+        `${"a".repeat(41)}-tienda.agentpey.com`,
+        "x.agentpey.com",
+      ]) {
+        expect(resolveTarget(hostMap, host, V, undefined, SUFFIX), host).toBeUndefined();
+      }
+      expect(resolveTarget(hostMap, "agentpey.com", V, undefined, SUFFIX)).toBe(WEB_TARGET);
+      expect(resolveTarget(hostMap, "mcp.agentpey.com", V, undefined, SUFFIX)).toBe(MCP_TARGET);
+      expect(resolveTarget(hostMap, "vitrinee.agentpey.com", V, undefined, SUFFIX)).toBe(VITRINEE_TARGET);
+    });
+  });
 });
 
 describe("buildHostMap", () => {

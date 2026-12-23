@@ -27,7 +27,7 @@ export function orderDisputeUrl(order: string): URL {
   const match = url === null ? null : /^\/(?:ucp\/v1\/)?orders\/([^/]+)\/?$/.exec(url.pathname);
   const local = url !== null && url.protocol === "http:" && (url.hostname === "127.0.0.1" || url.hostname === "localhost");
   if (url === null || match?.[1] === undefined || (url.protocol !== "https:" && !local)) {
-    throw new AgentPassError("InvalidArguments", "give the order as <store host>/orders/<order id>, e.g. agentcommerce.vitrinee.agentpey.com/orders/ord_…", { details: { order } });
+    throw new AgentPassError("InvalidArguments", "give the order as <store host>/orders/<order id>, e.g. agentcommerce-tienda.agentpey.com/orders/ord_…", { details: { order } });
   }
   return new URL(`/orders/${match[1]}/dispute`, url.origin);
 }

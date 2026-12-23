@@ -75,6 +75,16 @@ export const registryPlatformSchema = z.strictObject({
     .max(253)
     .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)*$/, "a lowercase hostname, no scheme, port or path"),
   directoryUrl: z.url(),
+  /**
+   * How a merchant's store host ends, when it is not `.<host>`: `-tienda.agentpey.com` makes a store
+   * `https://<merchant>-tienda.agentpey.com`, for a CDN certificate that covers one label only. It starts with
+   * `.` or `-`, so a store is always a single slug label in front of a fixed suffix.
+   */
+  storeHostSuffix: z
+    .string()
+    .regex(/^[.-][a-z0-9]+(?:[.-][a-z0-9]+)*$/, "a lowercase suffix starting with '.' or '-'")
+    .max(253)
+    .optional(),
   assets: z.array(registryAssetSchema).min(1),
 });
 
@@ -102,6 +112,8 @@ export interface ResolvedVenue {
 export interface ResolvedPlatform {
   readonly slug: string;
   readonly host: string;
+  /** How a merchant's store host ends; unset, `.<host>`. */
+  readonly storeHostSuffix?: string;
   readonly directoryUrl: string;
   readonly byCode: ReadonlyMap<string, AssetId>;
   readonly byIssuer: ReadonlyMap<string, AssetId>;
@@ -149,7 +161,7 @@ export function loadVenueRegistry(raw: unknown): VenueRegistry {
         throw invalidRegistry(`the registry names platform "${row.slug}" more than once`, { platform: row.slug });
       }
       const { byCode, byIssuer } = indexAssets(`platform "${row.slug}"`, row.assets);
-      platforms.set(row.slug, { slug: row.slug, host: row.host, directoryUrl: row.directoryUrl, byCode, byIssuer });
+      platforms.set(row.slug, { slug: row.slug, host: row.host, ...(row.storeHostSuffix === undefined ? {} : { storeHostSuffix: row.storeHostSuffix }), directoryUrl: row.directoryUrl, byCode, byIssuer });
       continue;
     }
     const venueId = venueIdSchema.parse(makeVenueId(row.slug, row.address));

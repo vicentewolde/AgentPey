@@ -9952,3 +9952,11 @@ Pendiente: la primera corrida, sin tope hasta agotar la ventana de 5 h, cuando V
 - `apps/gateway/src/memoria.ts`: every 15 minutes (`GATEWAY_MEMORY_LOG_MS`, 0 turns it off) the gateway logs the resident memory of each child's process tree, read from /proc. Read-only.
 - Next: after a day of logs, find the app that grows and fix the leak there. Vicente's priority: no extra spend, so no plan upgrade.
 - Tests: gateway 47/47 and tsc clean. Tried on the Dell against the real /proc.
+
+## 2026-12-22 — cc/tiendas-primer-nivel
+
+- Vicente chose B (stores in the first level, free) to move AgentPey off Render and Supabase without paying: the Cloudflare tunnel's free certificate covers `*.agentpey.com` but not `*.vitrinee.agentpey.com` (`P-30`).
+- New `VITRINEE_STORE_HOST_SUFFIX` (`-tienda.agentpey.com`). Unset, nothing changes. Set: Vitrinee's `routeHost`, the gateway's `isStoreSubdomain`, the portal and the public directory, the agents' registry (`storeHostSuffix` on the platform row, read from the env in `default-registry.ts`), RealOps' storefronts, the web's webhook receiver (`isAgentPeyStoreHost`) and the responder page accept and publish `<slug>-tienda.agentpey.com`; the original form keeps resolving. The longest suffix is tried first.
+- Tests added in each module. Not merged, not pushed: the env var is only set in the Dell's `.env.agentpey`. Old records (74) keep the old host.
+- Pending: Vicente's OK for push/PR/merge; the Dell move (`~/agentes/servidor-dell/agentpey/MIGRACION-DB.md`).
+

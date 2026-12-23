@@ -97,6 +97,8 @@ export const WEB_TARGET: AppTarget = {
     // header, which the gateway preserves — see proxy.ts) but a legitimate
     // override, so it is allowed through if it is ever set.
     "PUBLIC_BASE_URL",
+    // Public: how a Vitrinee store's host ends, for the store-host checks (`ucp-webhooks`, the stores directory).
+    "VITRINEE_STORE_HOST_SUFFIX",
   ],
   critical: true,
 };
@@ -123,6 +125,7 @@ export const REALOPS_TARGET: AppTarget = {
     // way AgentPey reads it. Public values, like the three above.
     "VITRINEE_DIRECTORY_URL",
     "VITRINEE_PLATFORM_HOST",
+    "VITRINEE_STORE_HOST_SUFFIX",
     "REALOPS_AGENTPEY_API_KEY",
     "AGENTPEY_BASE_URL",
   ],
@@ -173,6 +176,8 @@ export const VITRINEE_TARGET: AppTarget = {
     DATABASE_URL: "VITRINEE_DATABASE_URL",
     MASTER_KEY: "VITRINEE_MASTER_KEY",
     PLATFORM_HOST: "VITRINEE_PLATFORM_HOST",
+    // How a store's host ends (`-tienda.agentpey.com`): the first-level naming for a CDN certificate that covers one label.
+    STORE_HOST_SUFFIX: "VITRINEE_STORE_HOST_SUFFIX",
     ROOT_COMERCIO: "VITRINEE_ROOT_COMERCIO",
     SEED_COMERCIO_SLUG: "VITRINEE_SEED_COMERCIO_SLUG",
     // T160 (X-25): each store's purchase-escrow by slug, the platform's switch for charging into it.
@@ -230,6 +235,8 @@ export const MCP_TARGET: AppTarget = {
     "MCP_AGENT_MNEMONIC",
     // Public: the AgentPass registry the credential and the Mandate are anchored in.
     "AGENT_REGISTRY_CONTRACT_ID",
+    // Public: how a Vitrinee store's host ends (the registry derives each store's URL from it).
+    "VITRINEE_STORE_HOST_SUFFIX",
   ],
   requiredEnv: ["MCP_PUBLIC_URL", "MCP_AGENT_SECRET_KEY", "MCP_POLICY_RAIL_CONTRACT_ID", "MCP_CREDENTIAL_JWS", "MCP_MANDATE_JWS", "MCP_ALLOWED_WALLET", "MCP_OAUTH_SECRET", "AGENT_REGISTRY_CONTRACT_ID"],
   critical: false,
@@ -333,11 +340,21 @@ export function normaliseHost(hostHeader: string | undefined): string | undefine
 const STORE_LABEL = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const STORE_LABEL_MAX = 40;
 
-export function isStoreSubdomain(host: string, vitrineeHost: string): boolean {
-  const suffix = `.${vitrineeHost.toLowerCase()}`;
-  if (!host.endsWith(suffix)) return false;
-  const label = host.slice(0, host.length - suffix.length);
-  return label.length <= STORE_LABEL_MAX && STORE_LABEL.test(label);
+/**
+ * `storeHostSuffix` (`VITRINEE_STORE_HOST_SUFFIX`, `-tienda.agentpey.com`) names the stores in the first
+ * level, `<slug>-tienda.agentpey.com`, for a CDN whose free certificate covers one label only. With it set
+ * the original `<slug>.<vitrineeHost>` form still resolves; the same one-slug-label, whole-suffix rule
+ * applies to both.
+ */
+export function isStoreSubdomain(host: string, vitrineeHost: string, storeHostSuffix?: string): boolean {
+  const suffixes = new Set([`.${vitrineeHost.toLowerCase()}`]);
+  if (storeHostSuffix !== undefined && storeHostSuffix !== "") suffixes.add(storeHostSuffix.toLowerCase());
+  for (const suffix of suffixes) {
+    if (!host.endsWith(suffix)) continue;
+    const label = host.slice(0, host.length - suffix.length);
+    if (label.length <= STORE_LABEL_MAX && STORE_LABEL.test(label)) return true;
+  }
+  return false;
 }
 
 /**
@@ -367,11 +384,11 @@ export function isGuidePath(url: string | undefined): boolean {
  * can be: one label, whole-suffix comparison, never a prefix.
  * @param url The request's path: on the main domain, the guide paths go to comercios (`isGuidePath`).
  */
-export function resolveTarget(hostMap: HostMap, hostHeader: string | undefined, vitrineeHost?: string, url?: string): AppTarget | undefined {
+export function resolveTarget(hostMap: HostMap, hostHeader: string | undefined, vitrineeHost?: string, url?: string, storeHostSuffix?: string): AppTarget | undefined {
   const host = normaliseHost(hostHeader);
   if (host === undefined) return undefined;
   const exact = hostMap.get(host);
   if (exact === WEB_TARGET && isGuidePath(url)) return COMERCIOS_TARGET;
   if (exact !== undefined) return exact;
-  return vitrineeHost !== undefined && isStoreSubdomain(host, vitrineeHost) ? VITRINEE_TARGET : undefined;
+  return vitrineeHost !== undefined && isStoreSubdomain(host, vitrineeHost, storeHostSuffix) ? VITRINEE_TARGET : undefined;
 }

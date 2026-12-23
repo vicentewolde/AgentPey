@@ -208,6 +208,7 @@ const bazaarCatalog = createBazaarCatalog({
 const storefronts = createStorefrontDirectory({
   directoryUrl: env.get("VITRINEE_DIRECTORY_URL") ?? "https://vitrinee.agentpey.com/api/comercios",
   platformHost: env.get("VITRINEE_PLATFORM_HOST") ?? "vitrinee.agentpey.com",
+  storeHostSuffix: env.get("VITRINEE_STORE_HOST_SUFFIX"),
 });
 
 const server = createRealOpsServer({

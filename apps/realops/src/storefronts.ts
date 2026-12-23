@@ -35,6 +35,8 @@ export interface StorefrontDirectory {
 export interface StorefrontDirectoryOptions {
   readonly directoryUrl: string;
   readonly platformHost: string;
+  /** How a store's host ends (`-tienda.agentpey.com`); unset, `.<platformHost>`. */
+  readonly storeHostSuffix?: string | undefined;
   /** The platform's slug in AgentPey's `venues.json`. */
   readonly platformSlug?: string;
   readonly fetchImpl?: typeof fetch;
@@ -66,7 +68,7 @@ export function createStorefrontDirectory(options: StorefrontDirectoryOptions): 
     const { slug, name, url, payTo } = entry.data;
     const venueSlug = `${platformSlug}-${slug}`;
     if (!SLUG.test(slug) || venueSlug.length > VENUE_SLUG_MAX || !ACCOUNT.test(payTo)) return undefined;
-    const baseUrl = `${scheme}://${slug}.${options.platformHost}`;
+    const baseUrl = `${scheme}://${slug}${options.storeHostSuffix ?? `.${options.platformHost}`}`;
     if (url.replace(/\/+$/, "") !== baseUrl) return undefined;
     let catalog = catalogs.get(baseUrl);
     if (catalog === undefined) {

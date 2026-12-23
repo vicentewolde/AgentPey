@@ -59,6 +59,8 @@ const LATE_READY_TIMEOUT_MS = 5 * 60_000;
 const PORT = Number(process.env.PORT ?? 8080);
 
 const vitrineeHost = process.env.GATEWAY_VITRINEE_HOST ?? "vitrinee.agentpey.com";
+/** `-tienda.agentpey.com`: stores named in the first level (`<slug>-tienda.agentpey.com`); unset, only `<slug>.<vitrineeHost>`. */
+const storeHostSuffix = process.env.VITRINEE_STORE_HOST_SUFFIX;
 const hostMap = buildHostMap({
   agentpeyHost: process.env.GATEWAY_AGENTPEY_HOST ?? "agentpey.com",
   realopsHost: process.env.GATEWAY_REALOPS_HOST ?? "realops.agentpey.com",
@@ -189,7 +191,7 @@ await Promise.all(
 process.stdout.write(`gateway: up: ${[...running].join(", ")}\n`);
 
 server = createServer((req, res) => {
-  const target = resolveTarget(hostMap, req.headers.host, vitrineeHost, req.url);
+  const target = resolveTarget(hostMap, req.headers.host, vitrineeHost, req.url, storeHostSuffix);
   if (target === undefined) {
     res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
     res.end(`no app is configured for host "${req.headers.host ?? ""}"\n`);

@@ -10,6 +10,13 @@
  *
  * The gateway copies this rule rather than importing it: Vitrinee imports
  * nothing from AgentPey's apps (C-88, C-136).
+ *
+ * A deployment behind a CDN whose free certificate covers only one label
+ * (`*.agentpey.com`, not `*.vitrinee.agentpey.com`) names its stores in the
+ * first level instead: `<slug>-tienda.agentpey.com`. That is a store host
+ * suffix (`VITRINEE_STORE_HOST_SUFFIX`, `-tienda.agentpey.com`); the default,
+ * `.<platformHost>`, keeps the original shape. The same whole-suffix,
+ * one-slug-label rule applies to either.
  */
 
 /** Same shape as a venue slug in AgentPey's registry: lowercase, digits, single hyphens. */
@@ -34,13 +41,35 @@ export function normaliseHost(hostHeader: string | undefined): string | undefine
   return host === undefined || host === "" ? undefined : host;
 }
 
-export function routeHost(hostHeader: string | undefined, platformHost: string): HostRoute {
+/** A store host suffix starts with `.` (a subdomain of the platform) or `-` (a first-level name), then a hostname. */
+export const STORE_HOST_SUFFIX_PATTERN = /^[.-][a-z0-9]+(?:[.-][a-z0-9]+)*$/;
+
+/** The suffix a store host ends with: the configured one, or `.<platformHost>`. Lowercased. */
+export function storeHostSuffix(platformHost: string, configured?: string): string {
+  return (configured ?? `.${platformHost}`).toLowerCase();
+}
+
+/** `<slug><suffix>`: the host of one store. */
+export function storeHost(slug: string, platformHost: string, configured?: string): string {
+  return `${slug}${storeHostSuffix(platformHost, configured)}`;
+}
+
+/**
+ * `configured` is the store host suffix. With it set, the original
+ * `<slug>.<platformHost>` form still routes (old links, old receipts keep
+ * resolving); without it, only that form does.
+ */
+export function routeHost(hostHeader: string | undefined, platformHost: string, configured?: string): HostRoute {
   const host = normaliseHost(hostHeader);
   const platform = platformHost.toLowerCase();
   if (host === undefined) return { kind: "unknown" };
   if (host === platform) return { kind: "portal" };
-  const suffix = `.${platform}`;
-  if (!host.endsWith(suffix)) return { kind: "unknown" };
-  const label = host.slice(0, host.length - suffix.length);
-  return isComercioSlug(label) ? { kind: "store", slug: label } : { kind: "unknown" };
+  // The longer suffix first: if one contains the other, the more specific reading wins.
+  const suffixes = [...new Set([`.${platform}`, storeHostSuffix(platform, configured)])].sort((x, y) => y.length - x.length);
+  for (const suffix of suffixes) {
+    if (!host.endsWith(suffix)) continue;
+    const label = host.slice(0, host.length - suffix.length);
+    if (isComercioSlug(label)) return { kind: "store", slug: label };
+  }
+  return { kind: "unknown" };
 }

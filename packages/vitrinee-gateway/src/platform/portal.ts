@@ -19,6 +19,7 @@ import { WALLET_KIT_BUNDLE, walletIconFile } from "@agentpey/wallet-kit";
 import type { EscrowConfig, EscrowPurchase, EscrowReaderFactory } from "@vitrinee/anchor";
 import { VitrineeError } from "@vitrinee/core";
 import express, { type NextFunction, type Request, type Response, type Router } from "express";
+import { storeHost } from "./hosts.js";
 import { z } from "zod";
 
 import type { OrderPersistence, OrderRecord } from "../orders.js";
@@ -32,6 +33,8 @@ const PANEL_ORDERS = 50;
 
 export interface PortalOptions {
   platformHost: string;
+  /** How a store's host ends (`VITRINEE_STORE_HOST_SUFFIX`); unset, `.<platformHost>`. */
+  storeHostSuffix?: string | undefined;
   sessions: WalletSessions;
   comercios: ComercioStore;
   ordersFor: (comercio: Comercio) => OrderPersistence;
@@ -59,18 +62,18 @@ function parse<T>(schema: z.ZodType<T>, body: unknown): T {
   return parsed.data;
 }
 
-function storeUrl(req: Request, platformHost: string, slug: string): string {
-  return `${req.protocol}://${slug}.${platformHost}`;
+function storeUrl(req: Request, platformHost: string, slug: string, suffix?: string): string {
+  return `${req.protocol}://${storeHost(slug, platformHost, suffix)}`;
 }
 
 /** Everything the portal may say about a comercio: what its manifest already says, plus its status. */
-function publicComercio(req: Request, platformHost: string, c: Comercio) {
+function publicComercio(req: Request, platformHost: string, c: Comercio, suffix?: string) {
   return {
     slug: c.slug,
     name: c.name,
     status: c.status,
     platform: c.platform,
-    storeUrl: storeUrl(req, platformHost, c.slug),
+    storeUrl: storeUrl(req, platformHost, c.slug, suffix),
     payTo: c.payTo,
     signingDid: `did:stellar:testnet:${c.signingAccount}`,
     createdAt: c.createdAt,
@@ -159,7 +162,7 @@ function panelOrder(base: string, o: OrderRecord, dispute: PanelDispute | null =
 }
 
 export function createPortalRouter(options: PortalOptions): Router {
-  const { platformHost, sessions, comercios, ordersFor, escrows, responderUrl = RESPONDER_URL, log = () => {} } = options;
+  const { platformHost, storeHostSuffix, sessions, comercios, ordersFor, escrows, responderUrl = RESPONDER_URL, log = () => {} } = options;
   const router = express.Router();
   const secure = (req: Request) => req.secure;
 
@@ -220,10 +223,10 @@ export function createPortalRouter(options: PortalOptions): Router {
     const mine = (await comercios.list()).filter((c) => c.payTo === account);
     const listed = await Promise.all(
       mine.map(async (c) => {
-        const base = storeUrl(req, platformHost, c.slug);
+        const base = storeUrl(req, platformHost, c.slug, storeHostSuffix);
         const orders = (await ordersFor(c).load()).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)).slice(0, PANEL_ORDERS);
         const disputes = await panelDisputes(base, orders, escrows, responderUrl, new Date(), log);
-        return { ...publicComercio(req, platformHost, c), orders: orders.map((o) => panelOrder(base, o, disputes.get(o.orderId) ?? null)) };
+        return { ...publicComercio(req, platformHost, c, storeHostSuffix), orders: orders.map((o) => panelOrder(base, o, disputes.get(o.orderId) ?? null)) };
       }),
     );
     res.json({ account, comercios: listed });
@@ -233,7 +236,7 @@ export function createPortalRouter(options: PortalOptions): Router {
     const account = requireSession(req);
     const { comercio, products } = await onboardComercio(account, req.body, { ...options.onboarding, comercios });
     log("comercio registered", { slug: comercio.slug, payTo: comercio.payTo, signing: comercio.signingAccount, products });
-    res.status(201).json({ comercio: publicComercio(req, platformHost, comercio), products });
+    res.status(201).json({ comercio: publicComercio(req, platformHost, comercio, storeHostSuffix), products });
   });
 
   router.use(PORTAL_API, api);

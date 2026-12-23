@@ -64,7 +64,7 @@ const caches = new WeakMap<typeof fetch, Map<string, CachedDirectory>>();
 
 function storeUrl(platform: ResolvedPlatform, slug: string): string {
   const scheme = platform.host === "localhost" ? "http" : "https";
-  return `${scheme}://${slug}.${platform.host}`;
+  return `${scheme}://${slug}${platform.storeHostSuffix ?? `.${platform.host}`}`;
 }
 
 async function readDirectory(platform: ResolvedPlatform, options: PlatformExpansionOptions): Promise<readonly unknown[] | undefined> {

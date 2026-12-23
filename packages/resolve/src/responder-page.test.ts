@@ -162,6 +162,9 @@ describe("an answer left in the store's escrow (T163)", () => {
   it("reads only orders of stores on Vitrinee, or a local store from a local page", () => {
     expect(page.parseOrderParam("agentcommerce.vitrinee.agentpey.com/orders/ord_mv9s83yb0022b6a353", "agentpey.com")).toEqual({ origin: "https://agentcommerce.vitrinee.agentpey.com", orderId: "ord_mv9s83yb0022b6a353" });
     expect(page.parseOrderParam("https://agentcommerce.vitrinee.agentpey.com/orders/ord_1/", "agentpey.com")).toEqual({ origin: "https://agentcommerce.vitrinee.agentpey.com", orderId: "ord_1" });
+    expect(page.parseOrderParam("agentcommerce-tienda.agentpey.com/orders/ord_1", "agentpey.com")).toEqual({ origin: "https://agentcommerce-tienda.agentpey.com", orderId: "ord_1" });
+    expect(page.parseOrderParam("agentcommerce-tienda.agentpey.com.evil.example/orders/ord_1", "agentpey.com")).toBeNull();
+    expect(page.parseOrderParam("-tienda.agentpey.com/orders/ord_1", "agentpey.com")).toBeNull();
     expect(page.parseOrderParam("127.0.0.1:4100/orders/ord_1", "127.0.0.1:3000")).toEqual({ origin: "http://127.0.0.1:4100", orderId: "ord_1" });
     for (const bad of ["evil.example/orders/ord_1", "agentcommerce.vitrinee.agentpey.com.evil.example/orders/ord_1", "agentcommerce.vitrinee.agentpey.com/receipts/ord_1", "127.0.0.1:4100/orders/ord_1", ""]) {
       expect(page.parseOrderParam(bad, "agentpey.com"), bad).toBeNull();
