@@ -47,7 +47,7 @@ const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
  * host is only the portal and serves no store, so the keys are checked against
  * the store's own manifest, not the root's.
  */
-const liveManifestUrl = (slug: string): string => `https://${slug}.vitrinee.agentpey.com/.well-known/agent-storefront.json`;
+const liveManifestUrl = (slug: string): string => `https://${slug}${process.env["VITRINEE_STORE_HOST_SUFFIX"] ?? ".vitrinee.agentpey.com"}/.well-known/agent-storefront.json`;
 
 const out = (line = ""): void => void process.stdout.write(`${line}\n`);
 const die = (message: string): never => {

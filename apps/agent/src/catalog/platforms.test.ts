@@ -128,3 +128,20 @@ describe("loadVenueRegistry with platforms", () => {
     expect(() => loadVenueRegistry([{ ...row, host: "https://vitrinee.example" }])).toThrow();
   });
 });
+
+describe("a platform whose stores are named in the first level (storeHostSuffix)", () => {
+  const first = loadVenueRegistry([{ kind: "platform", slug: "vitrinee", host: "vitrinee.example", storeHostSuffix: "-tienda.example", directoryUrl: DIRECTORY, assets: [USDC] }]);
+
+  it("accepts a store at `<slug>-tienda.example` and drops one at the original subdomain", async () => {
+    const fetchImpl = directoryFetch({ comercios: [entry("bazar", payA, "https://bazar-tienda.example"), entry("viejo", payA, "https://viejo.vitrinee.example")] });
+    const expanded = await expandPlatformVenues(first, { fetchImpl });
+    expect(baseUrlForVenue(expanded, makeVenueId("vitrinee-bazar", payA) as never)).toBe("https://bazar-tienda.example");
+    expect(expanded.venues.has(makeVenueId("vitrinee-viejo", payA) as never)).toBe(false);
+  });
+
+  it("refuses a suffix that is not one", () => {
+    for (const storeHostSuffix of ["tienda.example", ".*", "-tienda.example/path", "-Tienda.example"]) {
+      expect(() => loadVenueRegistry([{ kind: "platform", slug: "vitrinee", host: "vitrinee.example", storeHostSuffix, directoryUrl: DIRECTORY, assets: [USDC] }])).toThrow();
+    }
+  });
+});

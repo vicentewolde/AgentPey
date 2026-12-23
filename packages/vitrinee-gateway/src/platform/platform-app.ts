@@ -13,7 +13,7 @@ import express, { type Express, type NextFunction, type Request, type Response }
 
 import { brandRouter } from "../brand.js";
 import type { ComercioStore } from "./comercios.js";
-import { routeHost } from "./hosts.js";
+import { routeHost, storeHost } from "./hosts.js";
 import { createPortalRouter, type PortalOptions } from "./portal.js";
 import type { StorefrontPool } from "./storefronts.js";
 
@@ -22,6 +22,8 @@ export const DIRECTORY_PATH = "/api/comercios";
 
 export interface PlatformAppOptions {
   platformHost: string;
+  /** How a store's host ends (`VITRINEE_STORE_HOST_SUFFIX`); unset, `.<platformHost>`. */
+  storeHostSuffix?: string | undefined;
   pool: StorefrontPool;
   /** Read for the public directory. */
   comercios: ComercioStore;
@@ -34,11 +36,11 @@ export interface PlatformAppOptions {
   log?: (message: string, fields?: Record<string, unknown>) => void;
 }
 
-export function createPlatformApp({ platformHost, pool, comercios, rootComercio, portal, log = () => {} }: PlatformAppOptions): Express {
+export function createPlatformApp({ platformHost, storeHostSuffix, pool, comercios, rootComercio, portal, log = () => {} }: PlatformAppOptions): Express {
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", true);
-  const portalRouter = portal === undefined ? undefined : createPortalRouter({ ...portal, platformHost, comercios, log });
+  const portalRouter = portal === undefined ? undefined : createPortalRouter({ ...portal, platformHost, storeHostSuffix, comercios, log });
   // AgentPey's stylesheet and logo on the portal host (T207, Y-7); a store's host gets them from its own app.
   const brand = brandRouter(undefined, log);
 
@@ -54,7 +56,7 @@ export function createPlatformApp({ platformHost, pool, comercios, rootComercio,
   // reaches the portal or the directory below.
   app.use(async (req, res, next) => {
     try {
-      const route = routeHost(req.get("host"), platformHost);
+      const route = routeHost(req.get("host"), platformHost, storeHostSuffix);
       if (route.kind === "store") return await serveStore(route.slug, req, res, next);
       if (route.kind === "unknown") {
         throw new VitrineeError("ComercioNotFound", "this host is not a store of this platform");
@@ -85,7 +87,7 @@ export function createPlatformApp({ platformHost, pool, comercios, rootComercio,
           comercios: listed.map((c) => ({
             slug: c.slug,
             name: c.name,
-            url: `${scheme}://${c.slug}.${platformHost}`,
+            url: `${scheme}://${storeHost(c.slug, platformHost, storeHostSuffix)}`,
             payTo: c.payTo,
             signingDid: `did:stellar:testnet:${c.signingAccount}`,
           })),
@@ -93,7 +95,7 @@ export function createPlatformApp({ platformHost, pool, comercios, rootComercio,
         return;
       }
       if (req.path === "/health") {
-        res.json({ status: "ok", mode: "platform", platformHost, rootComercio: rootComercio ?? null });
+        res.json({ status: "ok", mode: "platform", platformHost, storeHostSuffix: storeHostSuffix ?? null, rootComercio: rootComercio ?? null });
         return;
       }
       if (rootComercio !== undefined) return await serveStore(rootComercio, req, res, next);

@@ -148,6 +148,7 @@ async function runPlatform(settings: PlatformSettings): Promise<void> {
   });
   const app = createPlatformApp({
     platformHost: settings.platformHost,
+    storeHostSuffix: settings.storeHostSuffix,
     pool: storefronts,
     comercios,
     rootComercio: settings.rootComercio,
@@ -172,6 +173,7 @@ async function runPlatform(settings: PlatformSettings): Promise<void> {
       mode: "platform",
       port: settings.port,
       platformHost: settings.platformHost,
+      storeHostSuffix: settings.storeHostSuffix ?? null,
       rootComercio: settings.rootComercio ?? null,
       escrows: Object.fromEntries(settings.escrows),
       comercios: listed.map((c) => c.slug),

@@ -206,6 +206,7 @@ export function parseOrderParam(value, pageHost) {
   if (!match) return null;
   const host = match[1];
   const local = /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host) && /^(127\.0\.0\.1|localhost)(:\d+)?$/.test(String(pageHost));
-  if (!local && !/^[a-z0-9-]+\.vitrinee\.agentpey\.com$/.test(host)) return null;
+  // The two shapes of a store host: a subdomain of the platform, or one label in the first level (`<slug>-tienda.agentpey.com`).
+  if (!local && !/^[a-z0-9-]+\.vitrinee\.agentpey\.com$/.test(host) && !/^[a-z0-9]+(?:-[a-z0-9]+)*-tienda\.agentpey\.com$/.test(host)) return null;
   return { origin: (local ? "http://" : "https://") + host, orderId: match[2] };
 }

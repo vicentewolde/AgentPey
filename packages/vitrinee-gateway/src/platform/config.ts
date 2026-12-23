@@ -20,7 +20,7 @@ import { loadConfig, type GatewayConfig } from "../config.js";
 import type { Comercio, ComercioSecrets } from "./comercios.js";
 import { parseBlockedPayers, parsePayerLimit } from "../payer-guard.js";
 import { parseAllowedPlatforms } from "../ucp/platform-policy.js";
-import { isComercioSlug } from "./hosts.js";
+import { isComercioSlug, STORE_HOST_SUFFIX_PATTERN } from "./hosts.js";
 
 export interface PlatformSettings {
   port: number;
@@ -28,6 +28,8 @@ export interface PlatformSettings {
   masterKey: string;
   /** `vitrinee.agentpey.com` in production: the portal; its subdomains are the stores (C-142). */
   platformHost: string;
+  /** How a store's host ends: `-tienda.agentpey.com` gives `<slug>-tienda.agentpey.com`. Unset: `.<platformHost>`. */
+  storeHostSuffix: string | undefined;
   /**
    * The comercio the portal host still serves as a store, while AgentPey and
    * RealOps point at the root (until T104 moves them to the directory). Unset,
@@ -203,6 +205,10 @@ const settingsSchema = z.object({
     .regex(/^[a-z0-9.-]+$/, "a lowercase hostname, no scheme or port")
     .optional(),
   PUBLIC_BASE_URL: z.url().optional(),
+  STORE_HOST_SUFFIX: z
+    .string()
+    .regex(STORE_HOST_SUFFIX_PATTERN, "a lowercase suffix starting with '.' or '-', for example -tienda.agentpey.com")
+    .optional(),
   ROOT_COMERCIO: z.string().refine(isComercioSlug, "a comercio slug").optional(),
   COMERCIO_ESCROWS: z.string().optional(),
   COMERCIO_NAMES: z.string().optional(),
@@ -269,6 +275,7 @@ export function loadPlatformSettings(env: NodeJS.ProcessEnv): PlatformSettings |
     databaseUrl: e.DATABASE_URL,
     masterKey: e.MASTER_KEY,
     platformHost,
+    storeHostSuffix: e.STORE_HOST_SUFFIX,
     rootComercio: e.ROOT_COMERCIO,
     escrows: parseComercioEscrows(e.COMERCIO_ESCROWS),
   };
