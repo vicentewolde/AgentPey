@@ -7,7 +7,7 @@ import { escapeHtml, guideUrl, scriptJson, STYLE } from "./guia.js";
 import { REVIEW_SLUG, type Review, type Status } from "./revision.js";
 
 const TITLE = "¿Las IAs pueden leer tu tienda? Revisión gratis";
-const DESCRIPTION = "Escribe tu dominio y en segundos ve si ChatGPT, Claude, Perplexity y Gemini pueden entrar y leer tu tienda: robots.txt, bots de IA, datos de producto, despacho y cambios. Gratis y sin registro, con los archivos para arreglarlo.";
+const DESCRIPTION = "Escribe tu dominio y en segundos ve si ChatGPT, Claude, Perplexity y Gemini pueden entrar y leer tu tienda: robots.txt, bots de IA, si Google puede citarte, datos de producto, despacho y cambios. Gratis y sin registro, con los archivos para arreglarlo.";
 const FULL_DIAGNOSIS = "https://panel.agentpey.com/diagnostico";
 
 const ICON: Record<Status, string> = { ok: "✓", aviso: "!", falla: "✗", info: "·" };

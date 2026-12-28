@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 
 import { handleMcp } from "./agente.js";
 import { claudeEngine, geminiEngine, type Engine } from "./diagnostico.js";
+import { googleAiEngine } from "./google-ia.js";
 import { createFetcher } from "./http.js";
 import { quickErrorPage, quickFormPage, quickResultPage, quickWaitPage } from "./panel-rapido.js";
 import { assertPublicHost, BadUrl, normalizeUrl, openAiEngine, QuickLimits, quickDiagnosis, type QuickResult } from "./rapido.js";
@@ -180,6 +181,7 @@ function clientIp(req: IncomingMessage): string {
 const engines: Engine[] = [claudeEngine(llm)];
 if ((process.env.OPENAI_API_KEY ?? "") !== "") engines.push(openAiEngine(process.env.OPENAI_API_KEY!));
 if ((process.env.GEMINI_API_KEY ?? "") !== "") engines.push(geminiEngine(process.env.GEMINI_API_KEY!));
+if ((process.env.SERPAPI_API_KEY ?? "") !== "") engines.push(googleAiEngine(process.env.SERPAPI_API_KEY!));
 const quickLimits = new QuickLimits(Number(process.env.DIAG_PER_IP_PER_DAY ?? 3), Number(process.env.DIAG_PER_DAY ?? 50));
 const quickJobs = new Map<string, { estado: "corriendo" | "error"; paso: string; error?: string }>();
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i;
@@ -200,6 +202,8 @@ async function startQuick(ip: string, body: { url?: unknown; rubro?: unknown; em
   const domain = url.hostname.replace(/^www\./, "");
   const recent = await data.recentQuick(domain, new Date(Date.now() - 86_400_000).toISOString());
   if (recent !== undefined) return { status: 200, body: { id: recent.id } };
+  // A repeat (a day or more later) asks the same questions again, to show before and after.
+  const previous = await data.recentQuick(domain, "1970-01-01T00:00:00.000Z");
   const refused = quickLimits.take(ip);
   if (refused !== undefined) return { status: 429, body: { error: refused } };
   const id = randomBytes(8).toString("hex");
@@ -211,7 +215,7 @@ async function startQuick(ip: string, body: { url?: unknown; rubro?: unknown; em
       const result: QuickResult = await quickDiagnosis({ llm, engines, fetcher, log: (l) => {
         console.error(`diagnóstico ${id}: ${l}`);
         job.paso = l.includes("preguntas") ? "Preguntándole a las IAs…" : "Leyendo tu catálogo…";
-      } }, id, url, rubro);
+      } }, id, url, rubro, 3, previous);
       await data.saveQuick(result, email);
       quickJobs.delete(id);
     } catch (error) {

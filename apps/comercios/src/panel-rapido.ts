@@ -7,7 +7,7 @@ import { optInBlock } from "./permisos.js";
 import type { SourceGroup } from "./fuentes.js";
 import type { QuickResult } from "./rapido.js";
 
-const ENGINE: Record<string, string> = { claude: "Claude", chatgpt: "ChatGPT", gemini: "Gemini", perplexity: "Perplexity" };
+const ENGINE: Record<string, string> = { claude: "Claude", chatgpt: "ChatGPT", gemini: "Gemini", perplexity: "Perplexity", google: "Google (respuesta con IA)" };
 const engineName = (e: string) => ENGINE[e] ?? e;
 const CONTACT = "vicente@agentpey.com";
 
@@ -75,7 +75,8 @@ export function quickResultPage(r: QuickResult): string {
   const cited = answered.filter((a) => a.cited).length;
   const date = new Date(r.at).toLocaleDateString("es-CL", { day: "numeric", month: "long", year: "numeric", timeZone: "America/Santiago" });
   const cell = (a: QuickResult["questions"][number]["answers"][number]) =>
-    a.error !== undefined ? `<span class="ap-muted">No respondió</span>`
+    a.error === "sin respuesta IA" ? `<span class="ap-muted">Google no mostró respuesta con IA</span>`
+      : a.error !== undefined ? `<span class="ap-muted">No respondió</span>`
       : a.mentioned ? `<span class="yes">Te nombra</span>`
         : a.cited ? `<span class="tag warn">Usa tu sitio, sin nombrarte</span>`
           : `<span class="no">No apareces</span>`;
@@ -95,6 +96,7 @@ export function quickResultPage(r: QuickResult): string {
   <div class="ap-card"><div class="ap-eyebrow">Te recomiendan las IAs</div><div class="k">${named}/${answered.length}</div><p class="ap-muted">${esc(verdict)}${cited > named ? ` En ${cited - named} más usaron tu sitio como fuente, pero no te nombraron.` : ""}</p></div>
   <div class="ap-card"><div class="ap-eyebrow">Catálogo listo para IA</div><div class="k">${r.score === undefined ? "—" : `${r.score}/100`}</div><p class="ap-muted">${r.products > 0 ? `${r.products} productos leídos de tu sitio` : "No pudimos leer tu catálogo desde afuera. Eso también le pasa a las IAs."}</p></div>
 </section>
+${r.previous !== undefined ? beforeAfter(r) : ""}
 ${r.fuentes !== undefined && r.fuentes.length > 0 ? sourcesBlock(r.fuentes) : r.instead.length > 0 ? `<section class="ap-card ap-stack"><h2>En tu lugar aparecen</h2><p>${r.instead.map((o) => `<b>${esc(o.domain)}</b> (${o.count})`).join(" · ")}</p><p class="ap-small ap-muted">Sitios que las IAs usaron como fuente al responder.</p></section>` : ""}
 <section class="ap-card ap-stack"><h2>Las preguntas</h2>
 <p class="ap-muted">Preguntas de compra que haría un cliente, sin nombrar tu tienda, con búsqueda en internet activada.</p>
@@ -109,10 +111,41 @@ ${r.checks.length > 0 ? `<section class="ap-card ap-stack"><h2>¿La IA entiende 
 <section class="ap-card ap-stack"><h2>¿Y ahora?</h2>
 <p>El diagnóstico completo hace 24 preguntas en ChatGPT, Gemini y Claude, revisa tus fichas una por una con IA y te dice qué corregir para que te recomienden. Después medimos las visitas y ventas que te llegan desde la IA.</p>
 <p><a class="ap-btn" href="mailto:${CONTACT}?subject=${subject}&body=${mailBody}">Quiero el diagnóstico completo</a></p>
+<p>Después de hacer los arreglos, espera unas 3 semanas y haz el diagnóstico de nuevo con la misma tienda: repetimos las mismas preguntas y te mostramos el antes y el después.</p>
 <p class="ap-small ap-muted">Las respuestas de las IAs cambian de una vez a otra: esto es una muestra con fecha, no un ranking ni una promesa. <a href="/diagnostico">Hacer otro diagnóstico</a></p>
 </section>
 ${optInBlock(r.id, r.domain)}`;
   return page(`¿La IA recomienda ${r.name}? · AgentPey`, body);
+}
+
+const DAY = 86_400_000;
+
+/**
+ * Before and after: the same questions, counted only over the assistants asked
+ * both times, so adding an assistant does not look like progress.
+ */
+export function beforeAfter(r: QuickResult): string {
+  const prev = r.previous!;
+  const both = r.engines.filter((e) => prev.answers.some((a) => a.engine === e));
+  const now = r.questions.flatMap((q) => q.answers.filter((a) => a.error === undefined && both.includes(a.engine)).map((a) => ({ question: q.question, mentioned: a.mentioned })));
+  const before = prev.answers.filter((a) => both.includes(a.engine));
+  const named = (xs: readonly { mentioned: boolean }[]) => xs.filter((x) => x.mentioned).length;
+  const date = new Date(prev.at).toLocaleDateString("es-CL", { day: "numeric", month: "long", year: "numeric", timeZone: "America/Santiago" });
+  const days = Math.round((Date.parse(r.at) - Date.parse(prev.at)) / DAY);
+  const changed = r.questions.filter((q) => {
+    const b = before.filter((a) => a.question === q.question);
+    const n = now.filter((a) => a.question === q.question);
+    return b.length > 0 && n.length > 0 && named(b) / b.length !== named(n) / n.length;
+  }).length;
+  const rows = r.questions.map((q) => {
+    const b = before.filter((a) => a.question === q.question);
+    const n = now.filter((a) => a.question === q.question);
+    return `<tr><td>${esc(q.question)}</td><td>${b.length === 0 ? "—" : `${named(b)} de ${b.length}`}</td><td>${n.length === 0 ? "—" : `${named(n)} de ${n.length}`}</td></tr>`;
+  }).join("");
+  return `<section class="ap-card ap-stack"><h2>Antes y ahora</h2>
+<p>El ${esc(date)} te nombraron en <b>${named(before)} de ${before.length}</b> respuestas. Hoy, con las mismas preguntas, en <b>${named(now)} de ${now.length}</b>.</p>
+<div class="ap-table-wrap"><table><thead><tr><th>Pregunta</th><th>Antes</th><th>Ahora</th></tr></thead><tbody>${rows}</tbody></table></div>
+<p class="ap-small ap-muted">Contamos solo ${esc(both.map(engineName).join(", ") || "las IAs")}, que respondieron las dos veces. Las respuestas cambian de una vez a otra: un cambio en una sola pregunta es una señal débil; en varias, es una señal clara.${changed === 1 ? " Esta vez cambió una sola." : ""}${days < 21 ? ` Pasaron ${days} ${days === 1 ? "día" : "días"}: los arreglos suelen tardar semanas en notarse, lo ideal es medir 3 semanas después de hacerlos.` : ""}</p></section>`;
 }
 
 /** Where the AIs looked instead of the store, grouped by kind, each with one step. */
