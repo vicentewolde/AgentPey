@@ -8,16 +8,17 @@
  * the second needs real questions to the assistants (rapido.ts). Both are shown
  * so nobody takes a high score here for a recommendation.
  *
- * It reads at most six public URLs per run (home, robots.txt, llms.txt,
- * sitemap.xml, one product page and the home again as an AI bot), follows
- * redirects by hand and refuses any hop that resolves to a private address.
+ * It reads at most eight public URLs per run (home, robots.txt, llms.txt,
+ * sitemap.xml, one product page, the home again as an AI bot, and the other
+ * www and http addresses of the home), follows redirects by hand and refuses
+ * any hop that resolves to a private address.
  */
 import { assertPublicHost, BadUrl, normalizeUrl } from "./rapido.js";
 
 export { BadUrl };
 
 export const REVIEW_SLUG = "revision-ia";
-export const REVIEW_UPDATED = "2026-12-26";
+export const REVIEW_UPDATED = "2026-12-28";
 
 export interface Fetched {
   readonly status: number;
@@ -202,12 +203,61 @@ export function findProductUrl(html: string, origin: string): string | undefined
     });
 }
 
+/**
+ * What a page tells Google about snippets: meta robots, meta googlebot and the
+ * X-Robots-Tag header (a header group for another bot is skipped). Google only
+ * quotes a page in AI Overviews and AI Mode when it may show a snippet of it.
+ */
+export function snippetRules(p: Fetched): { nosnippet: boolean; maxSnippet: number | undefined; dataNosnippet: number } {
+  const parts: string[] = [];
+  for (const v of [meta(p.body, "name", "robots"), meta(p.body, "name", "googlebot")]) if (v !== undefined) parts.push(...v.split(","));
+  let skip = false;
+  for (const raw of (p.headers["x-robots-tag"] ?? "").split(",")) {
+    const m = /^\s*([a-z][a-z0-9_-]*)\s*:\s*(.*)$/i.exec(raw);
+    if (m !== null && !/^(max-snippet|max-image-preview|max-video-preview|unavailable_after)$/i.test(m[1]!)) {
+      skip = m[1]!.toLowerCase() !== "googlebot";
+      if (!skip) parts.push(m[2]!);
+      continue;
+    }
+    if (!skip) parts.push(raw);
+  }
+  const rules = parts.map((x) => x.trim().toLowerCase()).filter((x) => x !== "");
+  const max = rules.map((r) => /^max-snippet\s*:\s*(-?\d+)$/.exec(r)?.[1]).find((x) => x !== undefined);
+  const maxSnippet = max === undefined ? undefined : Number(max);
+  return {
+    nosnippet: rules.includes("nosnippet") || rules.includes("none") || maxSnippet === 0,
+    maxSnippet,
+    dataNosnippet: (p.body.match(/\sdata-nosnippet\b/gi) ?? []).length,
+  };
+}
+
+/** The canonical address a page declares, in a <link> tag or a Link header, made absolute. */
+export function canonicalOf(p: Fetched): string | undefined {
+  const tag = [...p.body.matchAll(/<link\b[^>]*>/gi)].map((m) => m[0]).find((t) => /\brel=["']?canonical["'\s>]/i.test(t));
+  const href = (tag === undefined ? undefined : /\bhref=["']([^"']+)["']/i.exec(tag)?.[1]) ?? /<([^>]+)>\s*;\s*rel="?canonical"?/i.exec(p.headers["link"] ?? "")?.[1];
+  if (href === undefined) return undefined;
+  try {
+    return new URL(decode(href), p.url).href;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The other addresses a visitor or Google could open the same home under. */
+export function homeVariants(origin: string): string[] {
+  const u = new URL(origin);
+  const alt = u.hostname.startsWith("www.") ? u.hostname.slice(4) : `www.${u.hostname}`;
+  return [`${u.protocol}//${alt}/`, ...(u.protocol === "https:" ? [`http://${u.hostname}/`] : [])];
+}
+
 const POLICY = /despacho|env[ií]os?|cambios?|devoluci|garant[ií]a|retiro/i;
 const SOCIAL = /^https?:\/\/(www\.)?(instagram\.com|facebook\.com|tiktok\.com|youtube\.com|linkedin\.com|x\.com|twitter\.com)\/[^/?#]+/i;
 const looksHtml = (body: string) => /^\s*(<!doctype|<html|<head|<body)/i.test(body);
 
 export interface Pages {
   readonly home: Fetched;
+  /** The same home under its other addresses (with or without www, http); `got` is undefined when it did not answer. */
+  readonly variants?: readonly { readonly tried: string; readonly got?: Fetched }[];
   readonly asBot?: Fetched;
   readonly robots?: Fetched;
   readonly llms?: Fetched;
@@ -256,6 +306,29 @@ export function analyse(pages: Pages, at = new Date().toISOString()): Review {
     status: noindex ? "falla" : noai ? "aviso" : "ok",
     found: noindex ? "Tu página de inicio dice noindex: los buscadores la sacan de sus resultados." : noai ? "Tu página dice noai: algunas IAs no la usarán." : "No tiene noindex ni noai.",
     fix: noindex ? "Quita el noindex de la etiqueta <meta name=\"robots\"> o de la cabecera X-Robots-Tag." : noai ? "Si quieres aparecer en las IAs, quita noai de la etiqueta robots." : "",
+  });
+
+  // 2b. Snippets: Google's AI answers quote only pages it may show a snippet of.
+  const snippetPages = [home, ...(pages.product !== undefined && pages.product.status === 200 ? [pages.product] : [])];
+  const snippets = snippetPages.map((p) => ({ p, s: snippetRules(p) }));
+  const banned = snippets.find((x) => x.s.nosnippet);
+  const short = snippets.find((x) => x.s.maxSnippet !== undefined && x.s.maxSnippet > 0 && x.s.maxSnippet < 50);
+  const hidden = snippets.reduce((a, x) => a + x.s.dataNosnippet, 0);
+  const where = (p: Fetched) => (p === home ? "tu página de inicio" : "la página de producto que revisamos");
+  add({
+    key: "snippet",
+    label: "Google puede citar tu texto en sus respuestas con IA",
+    weight: 10,
+    status: banned !== undefined ? "falla" : short !== undefined ? "aviso" : "ok",
+    found: (banned !== undefined
+      ? `En ${where(banned.p)} hay una regla nosnippet (o max-snippet:0): Google no puede mostrar texto de ella, y sin eso no la usa en AI Overviews ni en el Modo IA.`
+      : short !== undefined
+        ? `En ${where(short.p)} hay max-snippet:${short.s.maxSnippet}: Google solo puede citar ${short.s.maxSnippet} caracteres de ella.`
+        : "No tiene reglas nosnippet ni max-snippet que impidan a Google citarla.")
+      + (hidden > 0 ? ` Además, ${hidden} ${hidden === 1 ? "parte está marcada" : "partes están marcadas"} data-nosnippet: Google no citará ese texto.` : ""),
+    fix: banned !== undefined
+      ? "Quita nosnippet (y max-snippet:0) de la etiqueta <meta name=\"robots\"> o <meta name=\"googlebot\">, o de la cabecera X-Robots-Tag."
+      : short !== undefined ? "Sube max-snippet a -1 (sin límite) o quítalo, para que Google pueda citar una respuesta completa." : "",
   });
 
   // 3. The live answer to an AI bot: Cloudflare and other firewalls block them by default since 2025.
@@ -339,6 +412,44 @@ export function analyse(pages: Pages, at = new Date().toISOString()): Review {
     found: sitemapOk ? "Encontramos tu sitemap." : "No encontramos /sitemap.xml ni una línea Sitemap en tu robots.txt.",
     fix: sitemapOk ? "" : "Publica un sitemap.xml con tus productos y agrégalo al robots.txt (la línea Sitemap que te dejamos abajo).",
   });
+
+  // 8b. Canonical: which address of the home is the official one.
+  const canonical = canonicalOf(home);
+  const canonUrl = canonical === undefined ? undefined : new URL(canonical);
+  const canonOtherSite = canonUrl !== undefined && canonUrl.hostname.replace(/^www\./, "") !== domain;
+  const canonOtherPage = canonUrl !== undefined && !canonOtherSite && (canonUrl.origin !== origin || !/^\/?$/.test(canonUrl.pathname));
+  add({
+    key: "canonical",
+    label: "Dice cuál es su dirección oficial (canonical)",
+    weight: 3,
+    status: canonical === undefined ? "aviso" : canonOtherSite ? "falla" : canonOtherPage ? "aviso" : "ok",
+    found: canonical === undefined ? "Tu página de inicio no tiene etiqueta canonical."
+      : canonOtherSite ? `Tu página de inicio dice que su versión oficial está en otro sitio: ${canonical}. Google puede mostrar ese sitio en vez del tuyo.`
+        : canonOtherPage ? `Tu página de inicio dice que su versión oficial es ${canonical}, que no es la dirección donde abre (${origin}/).`
+          : `Tu página de inicio dice que su dirección oficial es ${canonical}.`,
+    fix: canonical === undefined || canonOtherSite || canonOtherPage ? `Pon en el <head> de tu inicio: <link rel="canonical" href="${origin}/">. Así Google sabe cuál dirección mostrar y no reparte tu tienda entre varias.` : "",
+  });
+
+  // 8c. Duplicates: the other www/http addresses should send people to this one.
+  if (pages.variants !== undefined && pages.variants.length > 0) {
+    const loose = pages.variants.filter((v) => {
+      const g = v.got;
+      if (g === undefined || g.status >= 400) return false;
+      if (new URL(g.url).origin === origin) return false;
+      const c = canonicalOf(g);
+      return c === undefined || new URL(c).origin !== origin;
+    });
+    add({
+      key: "duplicados",
+      label: "Una sola dirección (sin copias con y sin www)",
+      weight: 4,
+      status: loose.length === 0 ? "ok" : "aviso",
+      found: loose.length === 0
+        ? `Las otras direcciones de tu tienda (${pages.variants.map((v) => v.tried.replace(/\/$/, "")).join(", ")}) llevan a ${origin}, o no abren.`
+        : `Tu tienda también abre en ${loose.map((v) => v.got!.url.replace(/\/$/, "")).join(" y ")} sin llevar a ${origin}: para Google son páginas repetidas.`,
+      fix: loose.length === 0 ? "" : `Haz que esas direcciones redirijan (301) a ${origin}. Casi todas las plataformas lo hacen al elegir un "dominio principal".`,
+    });
+  }
 
   // 9. Title and description.
   const metaOk = title.length >= 10 && description.length >= 50;
@@ -501,12 +612,15 @@ export async function review(raw: string, get: Get = safeGet()): Promise<Review>
   }
   const origin = new URL(home.url).origin;
   const productUrl = findProductUrl(home.body, origin);
-  const [asBot, robots, llms, sitemap, product] = await Promise.all([
+  const tries = homeVariants(origin);
+  const [asBot, robots, llms, sitemap, product, ...others] = await Promise.all([
     get(`${origin}/`, AI_BOT_UA),
     get(`${origin}/robots.txt`),
     get(`${origin}/llms.txt`),
     get(`${origin}/sitemap.xml`),
     productUrl === undefined ? Promise.resolve(undefined) : get(productUrl),
+    ...tries.map((u) => get(u)),
   ]);
-  return analyse({ home, ...(asBot ? { asBot } : {}), ...(robots ? { robots } : {}), ...(llms ? { llms } : {}), ...(sitemap ? { sitemap } : {}), ...(product ? { product } : {}) });
+  const variants = tries.map((tried, i) => (others[i] === undefined ? { tried } : { tried, got: others[i]! }));
+  return analyse({ home, variants, ...(asBot ? { asBot } : {}), ...(robots ? { robots } : {}), ...(llms ? { llms } : {}), ...(sitemap ? { sitemap } : {}), ...(product ? { product } : {}) });
 }

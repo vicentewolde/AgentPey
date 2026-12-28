@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { analyse, BadUrl, findProductUrl, jsonLdNodes, productData, review, robotsBlocks, safeGet, visibleWords, type Fetched, type Get } from "./revision.js";
+import { analyse, BadUrl, canonicalOf, findProductUrl, homeVariants, jsonLdNodes, productData, review, robotsBlocks, safeGet, snippetRules, visibleWords, type Fetched, type Get } from "./revision.js";
 import { reviewHtml } from "./revision-page.js";
 
 const page = (url: string, body: string, status = 200, ms = 300, headers: Record<string, string> = {}): Fetched => ({ status, url, headers, body, ms });
@@ -8,7 +8,7 @@ const page = (url: string, body: string, status = 200, ms = 300, headers: Record
 const words = Array.from({ length: 200 }, (_, i) => `palabra${i % 10}x`).join(" ");
 const HOME = `<!doctype html><html><head><title>Tienda Ejemplo | Ropa de montaña</title>
 <meta name="description" content="Ropa y equipo de montaña con despacho a todo Chile desde Santiago, cambios gratis en 30 días.">
-<meta property="og:site_name" content="Tienda Ejemplo"><meta property="og:image" content="https://cdn.ejemplo.cl/logo.png">
+<link rel="canonical" href="https://tienda.cl/"><meta property="og:site_name" content="Tienda Ejemplo"><meta property="og:image" content="https://cdn.ejemplo.cl/logo.png">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"Tienda Ejemplo"}</script>
 </head><body><p>${words}</p>
 <a href="/products/chaqueta-pluma">Chaqueta</a><a href="/pages/despacho">Despacho</a><a href="/pages/cambios">Cambios y devoluciones</a>
@@ -87,6 +87,49 @@ describe("analyse", () => {
   });
 });
 
+describe("Google snippets, canonical and duplicates", () => {
+  it("reads nosnippet and max-snippet from meta tags and X-Robots-Tag, skipping other bots' header groups", () => {
+    expect(snippetRules(page("https://t.cl/", '<meta name="robots" content="index, nosnippet">')).nosnippet).toBe(true);
+    expect(snippetRules(page("https://t.cl/", '<meta name="googlebot" content="max-snippet:0">')).nosnippet).toBe(true);
+    expect(snippetRules(page("https://t.cl/", "", 200, 1, { "x-robots-tag": "max-snippet:20" })).maxSnippet).toBe(20);
+    expect(snippetRules(page("https://t.cl/", "", 200, 1, { "x-robots-tag": "bingbot: nosnippet" })).nosnippet).toBe(false);
+    expect(snippetRules(page("https://t.cl/", "", 200, 1, { "x-robots-tag": "googlebot: nosnippet" })).nosnippet).toBe(true);
+    expect(snippetRules(page("https://t.cl/", '<meta name="robots" content="max-snippet:-1"><div data-nosnippet>x</div>'))).toEqual({ nosnippet: false, maxSnippet: -1, dataNosnippet: 1 });
+  });
+
+  it("finds the canonical in a link tag or a Link header, and lists the other home addresses", () => {
+    expect(canonicalOf(page("https://t.cl/x", '<link href="/" rel="canonical">'))).toBe("https://t.cl/");
+    expect(canonicalOf(page("https://t.cl/", "", 200, 1, { link: '<https://www.t.cl/>; rel="canonical"' }))).toBe("https://www.t.cl/");
+    expect(canonicalOf(page("https://t.cl/", '<link rel="stylesheet" href="/a.css">'))).toBeUndefined();
+    expect(homeVariants("https://www.t.cl")).toEqual(["https://t.cl/", "http://www.t.cl/"]);
+    expect(homeVariants("http://t.cl")).toEqual(["http://www.t.cl/"]);
+  });
+
+  it("fails nosnippet and a canonical to another site, and flags a www copy that does not redirect", () => {
+    const home = HOME.replace('<link rel="canonical" href="https://tienda.cl/">', '<link rel="canonical" href="https://otra.cl/"><meta name="robots" content="nosnippet">');
+    const r = analyse({
+      home: page("https://tienda.cl/", home),
+      variants: [
+        { tried: "https://www.tienda.cl/", got: page("https://www.tienda.cl/", "<html>copia</html>") },
+        { tried: "http://tienda.cl/", got: page("https://tienda.cl/", HOME) },
+      ],
+    });
+    const by = Object.fromEntries(r.checks.map((c) => [c.key, c]));
+    expect(by.snippet!.status).toBe("falla");
+    expect(by.canonical!.status).toBe("falla");
+    expect(by.canonical!.found).toContain("https://otra.cl/");
+    expect(by.duplicados!.status).toBe("aviso");
+    expect(by.duplicados!.found).toContain("https://www.tienda.cl");
+    // A copy whose canonical points home is consolidated by Google, and one that does not open is fine.
+    const ok = analyse({
+      home: page("https://tienda.cl/", HOME),
+      variants: [{ tried: "https://www.tienda.cl/", got: page("https://www.tienda.cl/", '<link rel="canonical" href="https://tienda.cl/">') }, { tried: "http://tienda.cl/" }],
+    });
+    expect(ok.checks.find((c) => c.key === "duplicados")!.status).toBe("ok");
+    expect(ok.checks.find((c) => c.key === "canonical")!.status).toBe("ok");
+  });
+});
+
 describe("review", () => {
   it("reads home, robots, llms, sitemap, one product and the home as an AI bot", async () => {
     const asked: string[] = [];
@@ -98,8 +141,10 @@ describe("review", () => {
     };
     const r = await review("tienda.cl", get);
     expect(r.domain).toBe("tienda.cl");
-    expect(asked).toHaveLength(6);
+    expect(asked).toHaveLength(8);
     expect(asked).toContain("https://tienda.cl/ (bot)");
+    expect(asked).toEqual(expect.arrayContaining(["https://www.tienda.cl/", "http://tienda.cl/"]));
+    expect(r.checks.find((c) => c.key === "duplicados")!.status).toBe("ok");
   });
 
   it("refuses private hosts and sites that do not answer", async () => {

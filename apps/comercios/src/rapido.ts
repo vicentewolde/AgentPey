@@ -15,6 +15,7 @@ import { isIP } from "node:net";
 
 import { buyerQuestions, judge, type Engine } from "./diagnostico.js";
 import { answerSources, sourceMap, type SourceGroup } from "./fuentes.js";
+import { NoAiAnswer } from "./google-ia.js";
 import type { Fetcher } from "./http.js";
 import { ingestStore } from "./ingest/index.js";
 import type { Llm } from "./llm.js";
@@ -50,6 +51,23 @@ export interface QuickResult {
   readonly instead: readonly { domain: string; count: number }[];
   /** The same sources grouped by kind, each with a step for the store (absent in older diagnoses). */
   readonly fuentes?: readonly SourceGroup[];
+  /** The earlier diagnosis of the same domain whose questions this one repeated, to show before and after. */
+  readonly previous?: PreviousRun;
+}
+
+export interface PreviousRun {
+  readonly id: string;
+  readonly at: string;
+  /** Only the answers that came back (errors left out). */
+  readonly answers: readonly { readonly question: string; readonly engine: string; readonly mentioned: boolean; readonly cited: boolean }[];
+}
+
+/** The part of an earlier diagnosis a repeat compares against. */
+export function previousRun(r: QuickResult): PreviousRun {
+  return {
+    id: r.id, at: r.at,
+    answers: r.questions.flatMap((q) => q.answers.filter((a) => a.error === undefined).map((a) => ({ question: q.question, engine: a.engine, mentioned: a.mentioned, cited: a.cited }))),
+  };
 }
 
 export class BadUrl extends Error {}
@@ -116,8 +134,11 @@ export interface QuickDeps {
  * Runs the whole quick diagnosis. The catalogue read can come up empty (a site
  * that blocks bots, a store without structured data): the questions then come
  * from the rubro alone and the score is left out, never invented.
+ *
+ * With `previous` (an earlier diagnosis of the same domain) it asks the same
+ * questions again instead of writing new ones, so the two can be compared.
  */
-export async function quickDiagnosis(deps: QuickDeps, id: string, url: URL, rubro: string, questions = 3): Promise<QuickResult> {
+export async function quickDiagnosis(deps: QuickDeps, id: string, url: URL, rubro: string, questions = 3, previous?: QuickResult): Promise<QuickResult> {
   const log = deps.log ?? (() => {});
   const domain = url.hostname.replace(/^www\./, "");
   const home = await deps.fetcher.text(`${url.origin}/`).catch(() => ({ status: 0, body: "", url: url.origin }));
@@ -139,7 +160,7 @@ export async function quickDiagnosis(deps: QuickDeps, id: string, url: URL, rubr
   const ready = products.length > 0 ? readiness(store, products) : undefined;
 
   log(`${domain}: ${products.length} productos; preguntas`);
-  const asked = await buyerQuestions(deps.llm, store, products, questions);
+  const asked = previous !== undefined && previous.questions.length > 0 ? previous.questions.map((q) => q.question) : await buyerQuestions(deps.llm, store, products, questions);
   const rows = await Promise.all(asked.map(async (question) => ({
     question,
     answers: await Promise.all(deps.engines.map(async (engine): Promise<QuickAnswer> => {
@@ -147,6 +168,7 @@ export async function quickDiagnosis(deps: QuickDeps, id: string, url: URL, rubr
         const answer = await engine.ask(question);
         return { engine: engine.name, ...judge(store, answer), sources: answerSources(domain, answer.urls) };
       } catch (error) {
+        if (error instanceof NoAiAnswer) return { engine: engine.name, mentioned: false, cited: false, others: [], error: "sin respuesta IA" };
         log(`${domain}: ${engine.name} falló: ${(error as Error).message}`);
         return { engine: engine.name, mentioned: false, cited: false, others: [], error: "no respondió" };
       }
@@ -163,6 +185,7 @@ export async function quickDiagnosis(deps: QuickDeps, id: string, url: URL, rubr
     questions: rows,
     instead: [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([d, count]) => ({ domain: d, count })),
     fuentes: sourceMap(rows.flatMap((r) => r.answers.map((a) => a.sources ?? []))),
+    ...(previous !== undefined ? { previous: previousRun(previous) } : {}),
   };
 }
 

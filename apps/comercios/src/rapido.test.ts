@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { Engine } from "./diagnostico.js";
+import { NoAiAnswer } from "./google-ia.js";
 import type { Fetcher } from "./http.js";
 import type { Llm } from "./llm.js";
+import { quickResultPage } from "./panel-rapido.js";
 import { assertPublicHost, BadUrl, detectPlatform, normalizeUrl, QuickLimits, quickDiagnosis, siteName } from "./rapido.js";
 
 describe("the quick diagnosis input", () => {
@@ -72,5 +74,23 @@ describe("quickDiagnosis", () => {
     expect(r.instead).toEqual([{ domain: "petco.cl", count: 2 }]);
     expect(r.questions[0]!.answers[0]!.sources).toEqual(["petco.cl"]);
     expect(r.fuentes).toEqual([expect.objectContaining({ kind: "tienda", hosts: [{ domain: "petco.cl", count: 2 }] })]);
+  });
+
+  it("repeats an earlier diagnosis' questions and keeps it for before and after", async () => {
+    const first = await quickDiagnosis({ llm, fetcher, engines: [engine("claude", "Petco.", ["https://www.petco.cl/x"])] }, "a000000000000000", new URL("https://felinus.cl"), "gatos", 2);
+    const noAi: Engine = { name: "google", ask: async () => { throw new NoAiAnswer("x"); } };
+    const again = await quickDiagnosis({
+      llm: { ...llm, async structured() { throw new Error("must not write new questions"); } }, fetcher,
+      engines: [engine("claude", "Te recomiendo Felinus.", []), noAi],
+    }, "b000000000000000", new URL("https://felinus.cl"), "gatos", 2, first);
+    expect(again.questions.map((q) => q.question)).toEqual(first.questions.map((q) => q.question));
+    expect(again.previous).toMatchObject({ id: "a000000000000000", answers: [{ engine: "claude", mentioned: false }, { engine: "claude", mentioned: false }] });
+    expect(again.questions[0]!.answers[1]).toMatchObject({ engine: "google", error: "sin respuesta IA" });
+    const html = quickResultPage(again);
+    expect(html).toContain("Antes y ahora");
+    expect(html).toContain("<b>0 de 2</b>");
+    expect(html).toContain("<b>2 de 2</b>");
+    expect(html).toContain("Contamos solo Claude");
+    expect(html).toContain("Google no mostró respuesta con IA");
   });
 });
