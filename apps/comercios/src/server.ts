@@ -27,6 +27,8 @@ import { googleFeed, llmsTxt, openAiFeed } from "./feeds.js";
 import { GUIDE_ORIGIN, GUIDE_PATH, GUIDE_RUBROS, guideHtml, guidesIndexHtml, INDEXNOW_KEY, robotsTxt, sitemapXml } from "./guia.js";
 import { brandHtml, brandsIndexHtml } from "./marcas.js";
 import { STUDY_SLUG, STUDY_UPDATED, studyHtml } from "./estudio.js";
+import { BadUrl as ReviewBadUrl, review, REVIEW_SLUG, REVIEW_UPDATED, type Review } from "./revision.js";
+import { reviewHtml } from "./revision-page.js";
 import { countedPath, requestIp, VisitCounter, visitor } from "./visitas.js";
 import { productHtml, productsIndexHtml, productUpdated } from "./productos.js";
 import { APP_MCP_PATH, LIMITED, MAX_BODY, PUBLIC_MCP_PATH, publicMcpHttp, siteLlmsTxt } from "./ias.js";
@@ -91,6 +93,26 @@ const hits = new Map<string, number[]>();
 /** The public price search: searches per IP and hour, and the last results kept (the pages change once a week). */
 const SEARCHES_PER_HOUR = 300;
 const searchHits = new Map<string, number[]>();
+/** The free AI-readiness check (revision.ts): runs per IP and hour, and the last result per domain for 15 minutes. */
+const REVIEWS_PER_HOUR = 20;
+const reviewHits = new Map<string, number[]>();
+const reviewCache = new Map<string, { at: number; review: Review }>();
+function reviewLimited(ip: string, now = Date.now()): boolean {
+  if (!PUBLIC) return false;
+  const recent = (reviewHits.get(ip) ?? []).filter((t) => now - t < 3_600_000);
+  if (reviewHits.size > 10_000) reviewHits.clear();
+  reviewHits.set(ip, recent.length >= REVIEWS_PER_HOUR ? recent : [...recent, now]);
+  return recent.length >= REVIEWS_PER_HOUR;
+}
+async function cachedReview(raw: string, now = Date.now()): Promise<Review> {
+  const key = raw.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");
+  const hit = reviewCache.get(key);
+  if (hit !== undefined && now - hit.at < 900_000) return hit.review;
+  const fresh = await review(raw);
+  if (reviewCache.size > 2_000) reviewCache.clear();
+  reviewCache.set(key, { at: now, review: fresh });
+  return fresh;
+}
 function searchLimited(ip: string, now = Date.now()): boolean {
   if (!PUBLIC) return false;
   const recent = (searchHits.get(ip) ?? []).filter((t) => now - t < 3_600_000);
@@ -319,7 +341,7 @@ const server = createServer(async (req, res) => {
     }
     if (read && path === `${GUIDE_PATH}/sitemap.xml`) {
       const products = (await data.productGroups()).map((g) => ({ slug: g.slug, updatedAt: productUpdated(g) }));
-      return send(res, 200, "application/xml; charset=utf-8", sitemapXml(await data.guides(), await data.brandSummaries(), products, [{ slug: STUDY_SLUG, updatedAt: STUDY_UPDATED }]), publicPage);
+      return send(res, 200, "application/xml; charset=utf-8", sitemapXml(await data.guides(), await data.brandSummaries(), products, [{ slug: STUDY_SLUG, updatedAt: STUDY_UPDATED }, { slug: REVIEW_SLUG, updatedAt: REVIEW_UPDATED }]), publicPage);
     }
     // The same product across stores (productos.ts).
     if (read && (path === `${GUIDE_PATH}/productos` || path === `${GUIDE_PATH}/productos/`)) {
@@ -370,6 +392,23 @@ const server = createServer(async (req, res) => {
       if (searchLimited(clientIp(req))) return send(res, 429, "application/json; charset=utf-8", JSON.stringify({ error: "Demasiadas búsquedas seguidas; prueba de nuevo en un rato" }), { "retry-after": "600" });
       const found = await data.findPolicies(domain, terms, POLICY_LIMIT);
       return send(res, 200, "application/json; charset=utf-8", JSON.stringify(policiesJson(q, found)), headers);
+    }
+    // The free AI-readiness check (revision.ts), before the guide slugs.
+    if (read && (path === `${GUIDE_PATH}/${REVIEW_SLUG}` || path === `${GUIDE_PATH}/${REVIEW_SLUG}/`)) {
+      const sitio = (url.searchParams.get("sitio") ?? "").trim().slice(0, 300);
+      const asJson = url.searchParams.get("formato") === "json";
+      if (sitio === "") return asJson ? send(res, 400, "application/json; charset=utf-8", JSON.stringify({ error: "Falta ?sitio=<dominio>, por ejemplo ?sitio=mitienda.cl" }), { "access-control-allow-origin": "*" }) : send(res, 200, "text/html; charset=utf-8", reviewHtml(), publicPage);
+      const noStore = { "cache-control": "no-store", "x-robots-tag": "noindex", ...(asJson ? { "access-control-allow-origin": "*" } : {}) };
+      const fail = (status: number, error: string, extra: Record<string, string> = {}) => asJson ? send(res, status, "application/json; charset=utf-8", JSON.stringify({ error }), { ...noStore, ...extra }) : send(res, status, "text/html; charset=utf-8", reviewHtml({ value: sitio, error }), { ...noStore, ...extra });
+      if (reviewLimited(clientIp(req))) return fail(429, "Hiciste muchas revisiones seguidas; prueba de nuevo en un rato", { "retry-after": "600" });
+      try {
+        const out = await cachedReview(sitio);
+        return asJson ? send(res, 200, "application/json; charset=utf-8", JSON.stringify(out), noStore) : send(res, 200, "text/html; charset=utf-8", reviewHtml({ value: sitio, review: out }), noStore);
+      } catch (error) {
+        if (error instanceof ReviewBadUrl) return fail(400, error.message);
+        console.error(`revisión ${sitio}: ${(error as Error).message}`);
+        return fail(502, "No pudimos revisar ese sitio. Prueba de nuevo en un rato");
+      }
     }
     // The AI study (estudio.ts), a fixed page, before the guide slugs.
     if (read && (path === `${GUIDE_PATH}/${STUDY_SLUG}` || path === `${GUIDE_PATH}/${STUDY_SLUG}/`)) return send(res, 200, "text/html; charset=utf-8", studyHtml(), publicPage);

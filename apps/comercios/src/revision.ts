@@ -1,0 +1,512 @@
+/**
+ * The free AI-readiness check of a site ("revisión técnica"), published at
+ * agentpey.com/chile/revision-ia: anyone types a domain and gets, in a few
+ * seconds and with no AI call, whether AI assistants can reach and read the
+ * site, plus ready-to-paste llms.txt, robots.txt and JSON-LD.
+ *
+ * It answers "can an AI read my store?", not "does an AI recommend my store?":
+ * the second needs real questions to the assistants (rapido.ts). Both are shown
+ * so nobody takes a high score here for a recommendation.
+ *
+ * It reads at most six public URLs per run (home, robots.txt, llms.txt,
+ * sitemap.xml, one product page and the home again as an AI bot), follows
+ * redirects by hand and refuses any hop that resolves to a private address.
+ */
+import { assertPublicHost, BadUrl, normalizeUrl } from "./rapido.js";
+
+export { BadUrl };
+
+export const REVIEW_SLUG = "revision-ia";
+export const REVIEW_UPDATED = "2026-12-26";
+
+export interface Fetched {
+  readonly status: number;
+  readonly url: string;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly body: string;
+  /** Time until the response headers arrived. */
+  readonly ms: number;
+}
+
+/** One GET; undefined when the site did not answer. */
+export type Get = (url: string, userAgent?: string) => Promise<Fetched | undefined>;
+
+export type Status = "ok" | "aviso" | "falla" | "info";
+
+export interface ReviewCheck {
+  readonly key: string;
+  readonly label: string;
+  readonly weight: number;
+  readonly status: Status;
+  /** What was found, in plain words. */
+  readonly found: string;
+  /** What to do about it; empty when nothing. */
+  readonly fix: string;
+}
+
+export interface BotAccess {
+  readonly bot: string;
+  readonly owner: string;
+  readonly kind: "busqueda" | "entrenamiento";
+  readonly allowed: boolean;
+}
+
+export interface Review {
+  readonly domain: string;
+  readonly url: string;
+  readonly name: string;
+  readonly at: string;
+  /** 0–100 over the checks that could be measured. */
+  readonly score: number;
+  readonly checks: readonly ReviewCheck[];
+  readonly bots: readonly BotAccess[];
+  readonly productUrl?: string;
+  readonly files: { readonly llmsTxt: string; readonly robotsTxt: string; readonly jsonLd: string };
+}
+
+export const BROWSER_UA = "Mozilla/5.0 (compatible; AgentPeyRevision/1.0; +https://agentpey.com/chile/revision-ia)";
+/** OpenAI's published user agent for ChatGPT search; used only to see whether the site answers it like a browser. */
+export const AI_BOT_UA = "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; OAI-SearchBot/1.3; +https://openai.com/searchbot";
+
+const BOTS: readonly Omit<BotAccess, "allowed">[] = [
+  { bot: "OAI-SearchBot", owner: "ChatGPT (búsqueda)", kind: "busqueda" },
+  { bot: "ChatGPT-User", owner: "ChatGPT (cuando un usuario pide abrir tu página)", kind: "busqueda" },
+  { bot: "Claude-SearchBot", owner: "Claude (búsqueda)", kind: "busqueda" },
+  { bot: "Claude-User", owner: "Claude (cuando un usuario pide abrir tu página)", kind: "busqueda" },
+  { bot: "PerplexityBot", owner: "Perplexity", kind: "busqueda" },
+  { bot: "Perplexity-User", owner: "Perplexity (cuando un usuario pide abrir tu página)", kind: "busqueda" },
+  { bot: "Googlebot", owner: "Google y Gemini", kind: "busqueda" },
+  { bot: "Bingbot", owner: "Bing, que usan ChatGPT y Copilot", kind: "busqueda" },
+  { bot: "GPTBot", owner: "OpenAI (entrenamiento)", kind: "entrenamiento" },
+  { bot: "ClaudeBot", owner: "Anthropic (entrenamiento)", kind: "entrenamiento" },
+  { bot: "Google-Extended", owner: "Google (entrenamiento de Gemini)", kind: "entrenamiento" },
+  { bot: "Applebot-Extended", owner: "Apple (entrenamiento)", kind: "entrenamiento" },
+  { bot: "CCBot", owner: "Common Crawl (entrenamiento)", kind: "entrenamiento" },
+];
+
+/**
+ * Whether robots.txt shuts `bot` out of the whole site. The group naming the
+ * bot wins over `*`; only "Disallow: /" (with no "Allow: /") counts as shut:
+ * blocking a few folders is normal and leaves the products readable.
+ */
+export function robotsBlocks(robots: string, bot: string): boolean {
+  const groups: { agents: string[]; rules: { allow: boolean; path: string }[] }[] = [];
+  let current: (typeof groups)[number] | undefined;
+  let lastWasAgent = false;
+  for (const raw of robots.split(/\r?\n/)) {
+    const line = raw.replace(/#.*/, "").trim();
+    const m = /^([a-z-]+)\s*:\s*(.*)$/i.exec(line);
+    if (m === null) continue;
+    const key = m[1]!.toLowerCase();
+    const value = m[2]!.trim();
+    if (key === "user-agent") {
+      if (current === undefined || !lastWasAgent) {
+        current = { agents: [], rules: [] };
+        groups.push(current);
+      }
+      current.agents.push(value.toLowerCase());
+      lastWasAgent = true;
+    } else if ((key === "allow" || key === "disallow") && current !== undefined) {
+      current.rules.push({ allow: key === "allow", path: value });
+      lastWasAgent = false;
+    } else {
+      lastWasAgent = false;
+    }
+  }
+  const name = bot.toLowerCase();
+  const own = groups.filter((g) => g.agents.some((a) => a !== "*" && name.startsWith(a)));
+  const chosen = own.length > 0 ? own : groups.filter((g) => g.agents.includes("*"));
+  const rules = chosen.flatMap((g) => g.rules);
+  return rules.some((r) => !r.allow && r.path === "/") && !rules.some((r) => r.allow && (r.path === "/" || r.path === "/*"));
+}
+
+/** Every JSON-LD node in the page, @graph flattened; broken blocks are skipped. */
+export function jsonLdNodes(html: string): Record<string, unknown>[] {
+  const out: Record<string, unknown>[] = [];
+  const walk = (v: unknown) => {
+    if (Array.isArray(v)) return v.forEach(walk);
+    if (typeof v !== "object" || v === null) return;
+    const o = v as Record<string, unknown>;
+    if (Array.isArray(o["@graph"])) (o["@graph"] as unknown[]).forEach(walk);
+    if (o["@type"] !== undefined) out.push(o);
+  };
+  for (const m of html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+    try {
+      walk(JSON.parse(m[1]!.trim()));
+    } catch {
+      // A broken block is reported by search engines' own tools; here it just counts as absent.
+    }
+  }
+  return out;
+}
+
+const typesOf = (n: Record<string, unknown>): string[] => (Array.isArray(n["@type"]) ? (n["@type"] as unknown[]) : [n["@type"]]).filter((t): t is string => typeof t === "string");
+
+/** Price, currency and availability of the first Product node (ProductGroup variants count too). */
+export function productData(html: string): { found: boolean; price: boolean; availability: boolean; brand: boolean } {
+  const product = jsonLdNodes(html).find((n) => typesOf(n).some((t) => t === "Product" || t === "ProductGroup"));
+  if (product === undefined) {
+    // Microdata (itemtype/itemprop) says the same to search engines; older themes use it instead of JSON-LD.
+    if (!/itemtype=["']https?:\/\/schema\.org\/Product["']/i.test(html)) return { found: false, price: false, availability: false, brand: false };
+    return { found: true, price: /itemprop=["'](price|lowPrice)["']/i.test(html), availability: /itemprop=["']availability["']/i.test(html), brand: /itemprop=["']brand["']/i.test(html) };
+  }
+  const offers: Record<string, unknown>[] = [];
+  const collect = (v: unknown) => {
+    if (Array.isArray(v)) return v.forEach(collect);
+    if (typeof v === "object" && v !== null) offers.push(v as Record<string, unknown>);
+  };
+  collect(product["offers"]);
+  if (Array.isArray(product["hasVariant"])) for (const variant of product["hasVariant"] as Record<string, unknown>[]) collect(variant?.["offers"]);
+  const price = offers.some((o) => o["price"] !== undefined || o["lowPrice"] !== undefined || o["priceSpecification"] !== undefined);
+  const availability = offers.some((o) => typeof o["availability"] === "string");
+  return { found: true, price, availability, brand: product["brand"] !== undefined };
+}
+
+/** The text a reader without JavaScript sees. */
+export function visibleWords(html: string): number {
+  const text = html
+    .replace(/<(script|style|noscript|template|svg)[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&[a-z#0-9]+;/gi, " ");
+  return text.split(/\s+/).filter((w) => /\p{L}{2,}/u.test(w)).length;
+}
+
+function meta(html: string, attr: "name" | "property", key: string): string | undefined {
+  const re = new RegExp(`<meta[^>]+${attr}=["']${key}["'][^>]*>`, "i");
+  const tag = re.exec(html)?.[0];
+  return tag === undefined ? undefined : /content=["']([^"']*)["']/i.exec(tag)?.[1]?.trim();
+}
+
+const decode = (s: string) => s.replace(/&amp;/g, "&").replace(/&#0?39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, " ").trim();
+
+function links(html: string, base: string): { href: string; text: string }[] {
+  const out: { href: string; text: string }[] = [];
+  for (const m of html.matchAll(/<a\b[^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+    try {
+      out.push({ href: new URL(decode(m[1]!), base).href, text: decode(m[2]!.replace(/<[^>]+>/g, " ")).slice(0, 80) });
+    } catch {
+      // Not a URL.
+    }
+  }
+  return out;
+}
+
+/** A product page linked from the home: Shopify /products/, WooCommerce /producto/, VTEX /<slug>/p and the like. */
+export function findProductUrl(html: string, origin: string): string | undefined {
+  const host = new URL(origin).hostname.replace(/^www\./, "");
+  return links(html, origin)
+    .map((l) => l.href)
+    .find((h) => {
+      const u = new URL(h);
+      return u.hostname.replace(/^www\./, "") === host && /\/(products?|productos?|p|item|articulo)\/[^/]+\/?$|\/[^/]+\/p\/?$/i.test(u.pathname);
+    });
+}
+
+const POLICY = /despacho|env[ií]os?|cambios?|devoluci|garant[ií]a|retiro/i;
+const SOCIAL = /^https?:\/\/(www\.)?(instagram\.com|facebook\.com|tiktok\.com|youtube\.com|linkedin\.com|x\.com|twitter\.com)\/[^/?#]+/i;
+const looksHtml = (body: string) => /^\s*(<!doctype|<html|<head|<body)/i.test(body);
+
+export interface Pages {
+  readonly home: Fetched;
+  readonly asBot?: Fetched;
+  readonly robots?: Fetched;
+  readonly llms?: Fetched;
+  readonly sitemap?: Fetched;
+  readonly product?: Fetched;
+}
+
+/** The whole check from pages already read: deterministic, so the same site gives the same result. */
+export function analyse(pages: Pages, at = new Date().toISOString()): Review {
+  const { home } = pages;
+  const finalUrl = new URL(home.url);
+  const origin = finalUrl.origin;
+  const domain = finalUrl.hostname.replace(/^www\./, "");
+  const html = home.body;
+  const title = decode(/<title[^>]*>([^<]*)<\/title>/i.exec(html)?.[1] ?? "");
+  const description = decode(meta(html, "name", "description") ?? meta(html, "property", "og:description") ?? "");
+  const name = decode(meta(html, "property", "og:site_name") ?? title.split(/\s[|–—-]\s/)[0] ?? "") || domain;
+  const homeLinks = links(html, origin);
+  const checks: ReviewCheck[] = [];
+  const add = (c: ReviewCheck) => checks.push(c);
+
+  // 1. robots.txt: search bots decide whether you can be recommended; training bots are the owner's call.
+  const robotsText = pages.robots !== undefined && pages.robots.status === 200 && !looksHtml(pages.robots.body) ? pages.robots.body : "";
+  const bots: BotAccess[] = BOTS.map((b) => ({ ...b, allowed: !robotsBlocks(robotsText, b.bot) }));
+  const shutSearch = bots.filter((b) => b.kind === "busqueda" && !b.allowed);
+  const shutTraining = bots.filter((b) => b.kind === "entrenamiento" && !b.allowed);
+  add({
+    key: "bots",
+    label: "Los buscadores de las IAs pueden entrar (robots.txt)",
+    weight: 20,
+    status: shutSearch.length === 0 ? "ok" : "falla",
+    found: shutSearch.length === 0
+      ? `Tu robots.txt deja entrar a los 8 buscadores que usan ChatGPT, Claude, Perplexity, Gemini y Copilot.${shutTraining.length > 0 ? ` Bloquea el entrenamiento de ${shutTraining.map((b) => b.bot).join(", ")}: es decisión tuya y no te saca de las respuestas.` : ""}`
+      : `Tu robots.txt bloquea a ${shutSearch.map((b) => `${b.bot} (${b.owner})`).join(", ")}.`,
+    fix: shutSearch.length === 0 ? "" : "Pega en tu robots.txt las líneas que te dejamos abajo. Sin eso, esa IA no puede leer tu tienda para recomendarla.",
+  });
+
+  // 2. noindex / noai.
+  const robotsMeta = `${meta(html, "name", "robots") ?? ""} ${home.headers["x-robots-tag"] ?? ""}`.toLowerCase();
+  const noindex = /noindex/.test(robotsMeta);
+  const noai = /noai|noimageai/.test(robotsMeta);
+  add({
+    key: "noindex",
+    label: "La página de inicio se puede indexar",
+    weight: 10,
+    status: noindex ? "falla" : noai ? "aviso" : "ok",
+    found: noindex ? "Tu página de inicio dice noindex: los buscadores la sacan de sus resultados." : noai ? "Tu página dice noai: algunas IAs no la usarán." : "No tiene noindex ni noai.",
+    fix: noindex ? "Quita el noindex de la etiqueta <meta name=\"robots\"> o de la cabecera X-Robots-Tag." : noai ? "Si quieres aparecer en las IAs, quita noai de la etiqueta robots." : "",
+  });
+
+  // 3. The live answer to an AI bot: Cloudflare and other firewalls block them by default since 2025.
+  if (pages.asBot !== undefined || home.status === 200) {
+    const bot = pages.asBot;
+    const blocked = bot === undefined || bot.status === 403 || bot.status === 429 || bot.status >= 500 || /cf-chl|challenge-platform|captcha/i.test(bot.body.slice(0, 20_000));
+    add({
+      key: "firewall",
+      label: "Tu servidor le responde a un bot de IA",
+      weight: 10,
+      status: blocked ? "aviso" : "ok",
+      found: blocked
+        ? `Al pedir tu página como el bot de búsqueda de ChatGPT recibimos ${bot === undefined ? "ninguna respuesta" : `el código ${bot.status}`}, y como navegador, el ${home.status}.`
+        : "Al pedir tu página como el bot de búsqueda de ChatGPT, respondió igual que a un navegador.",
+      fix: blocked
+        ? "Revisa tu firewall o Cloudflare (Seguridad › Bots): que deje pasar a los bots verificados de búsqueda de IA. Ojo: nuestra prueba no sale desde las direcciones de OpenAI, así que un firewall que verifica direcciones puede bloquearnos a nosotros y dejar pasar al bot real."
+        : "",
+    });
+  }
+
+  // 4. Readable without JavaScript.
+  const words = visibleWords(html);
+  add({
+    key: "texto",
+    label: "Se lee sin JavaScript",
+    weight: 10,
+    status: words >= 150 ? "ok" : words >= 50 ? "aviso" : "falla",
+    found: `Tu página de inicio muestra ${words.toLocaleString("es-CL")} palabras sin ejecutar JavaScript.`,
+    fix: words >= 150 ? "" : "Muchos bots de IA no ejecutan JavaScript: si tu tienda arma la página en el navegador, ven una página casi vacía. Usa una plantilla que entregue el HTML completo (render en el servidor).",
+  });
+
+  // 5. Product data: what an assistant needs to recommend a product (price, stock).
+  if (pages.product !== undefined && pages.product.status === 200) {
+    const p = productData(pages.product.body);
+    const missing = [!p.price && "precio", !p.availability && "stock", !p.brand && "marca"].filter((x): x is string => typeof x === "string");
+    add({
+      key: "producto",
+      label: "Tus productos dicen precio y stock en datos estructurados",
+      weight: 15,
+      status: !p.found ? "falla" : !p.price || !p.availability ? "aviso" : "ok",
+      found: !p.found
+        ? "La página de producto que revisamos no tiene datos estructurados de producto (schema.org Product)."
+        : missing.length === 0 ? "La página de producto que revisamos tiene precio, stock y marca en datos estructurados." : `La página de producto que revisamos tiene datos de producto, pero le falta: ${missing.join(", ")}.`,
+      fix: !p.found || !p.price || !p.availability ? "Agrega schema.org Product con offers (price, priceCurrency CLP y availability) en cada producto. En Shopify, WooCommerce y Jumpseller lo trae casi cualquier plantilla moderna o una app de SEO." : "",
+    });
+  } else {
+    add({ key: "producto", label: "Tus productos dicen precio y stock en datos estructurados", weight: 15, status: "info", found: "No encontramos un enlace a un producto en tu página de inicio, así que no lo pudimos revisar.", fix: "" });
+  }
+
+  // 6. Who the store is.
+  const homeNodes = jsonLdNodes(html);
+  const entity = homeNodes.some((n) => typesOf(n).some((t) => /Organization|Store|LocalBusiness|WebSite/.test(t)));
+  add({
+    key: "entidad",
+    label: "Dice quién eres en datos estructurados",
+    weight: 5,
+    status: entity ? "ok" : "falla",
+    found: entity ? "Tu página de inicio tiene datos estructurados de la tienda (Organization, Store o WebSite)." : "Tu página de inicio no dice en datos estructurados qué tienda eres.",
+    fix: entity ? "" : "Pega en tu página de inicio el bloque JSON-LD que te dejamos abajo.",
+  });
+
+  // 7. Shipping and returns, which buyers ask the assistants about.
+  const policyLinks = homeLinks.filter((l) => POLICY.test(l.text) || POLICY.test(new URL(l.href).pathname));
+  add({
+    key: "politicas",
+    label: "Despacho y cambios a la vista",
+    weight: 10,
+    status: policyLinks.length > 0 ? "ok" : "falla",
+    found: policyLinks.length > 0 ? `Tu inicio enlaza a: ${[...new Set(policyLinks.map((l) => l.text || new URL(l.href).pathname))].slice(0, 4).join(", ")}.` : "Tu página de inicio no enlaza a despacho, envíos, cambios ni devoluciones.",
+    fix: policyLinks.length > 0 ? "" : "Pon en el pie de página enlaces a despacho y a cambios y devoluciones, con plazos y costos en texto. Los compradores se los preguntan a la IA, y ella responde con lo que encuentra.",
+  });
+
+  // 8. Sitemap.
+  const robotsSitemaps = [...robotsText.matchAll(/^\s*sitemap\s*:\s*(\S+)/gim)].map((m) => m[1]!);
+  const sitemapOk = robotsSitemaps.length > 0 || (pages.sitemap !== undefined && pages.sitemap.status === 200 && /<(urlset|sitemapindex)/i.test(pages.sitemap.body.slice(0, 5_000)));
+  add({
+    key: "sitemap",
+    label: "Tiene mapa del sitio (sitemap.xml)",
+    weight: 5,
+    status: sitemapOk ? "ok" : "falla",
+    found: sitemapOk ? "Encontramos tu sitemap." : "No encontramos /sitemap.xml ni una línea Sitemap en tu robots.txt.",
+    fix: sitemapOk ? "" : "Publica un sitemap.xml con tus productos y agrégalo al robots.txt (la línea Sitemap que te dejamos abajo).",
+  });
+
+  // 9. Title and description.
+  const metaOk = title.length >= 10 && description.length >= 50;
+  add({
+    key: "meta",
+    label: "Título y descripción claros",
+    weight: 5,
+    status: metaOk ? "ok" : title.length >= 10 ? "aviso" : "falla",
+    found: `Título: "${title || "(vacío)"}". Descripción: ${description ? `"${description.slice(0, 160)}"` : "(no tiene)"}.`,
+    fix: metaOk ? "" : "Escribe una descripción de 1 o 2 frases que diga qué vendes, en qué ciudad o país y por qué comprarte.",
+  });
+
+  // 10. Direct contact.
+  const contact = homeLinks.find((l) => /wa\.me|api\.whatsapp\.com|whatsapp:\/\//i.test(l.href)) ?? (/href=["']tel:/i.test(html) ? { href: "tel:", text: "teléfono" } : undefined);
+  add({
+    key: "contacto",
+    label: "Contacto directo (WhatsApp o teléfono)",
+    weight: 3,
+    status: contact !== undefined ? "ok" : "aviso",
+    found: contact !== undefined ? "Tu inicio tiene un enlace directo de WhatsApp o teléfono." : "No vimos un enlace de WhatsApp ni de teléfono en tu inicio.",
+    fix: contact !== undefined ? "" : "Agrega un botón de WhatsApp: quien llega desde una IA suele tener una duda antes de comprar.",
+  });
+
+  // 11. HTTPS and speed.
+  add({
+    key: "https",
+    label: "Usa HTTPS",
+    weight: 3,
+    status: finalUrl.protocol === "https:" ? "ok" : "falla",
+    found: finalUrl.protocol === "https:" ? "Tu tienda abre con HTTPS." : "Tu tienda abre sin HTTPS.",
+    fix: finalUrl.protocol === "https:" ? "" : "Activa HTTPS: casi todas las plataformas lo dan gratis.",
+  });
+  add({
+    key: "velocidad",
+    label: "Responde rápido",
+    weight: 4,
+    status: home.ms <= 800 ? "ok" : home.ms <= 1800 ? "aviso" : "falla",
+    found: `Tu servidor tardó ${home.ms.toLocaleString("es-CL")} ms en empezar a responder (medido desde nuestro servidor).`,
+    fix: home.ms <= 800 ? "" : "Los bots abandonan las páginas lentas. Revisa el plan de hosting, la caché o un CDN.",
+  });
+
+  // 12. llms.txt: optional, worth zero points until an assistant is shown to use it.
+  const llmsOk = pages.llms !== undefined && pages.llms.status === 200 && !looksHtml(pages.llms.body) && pages.llms.body.trim().length > 20;
+  add({
+    key: "llms",
+    label: "Archivo llms.txt (opcional)",
+    weight: 0,
+    status: "info",
+    found: llmsOk ? "Tienes /llms.txt." : "No tienes /llms.txt.",
+    fix: llmsOk ? "" : "No suma puntos: ninguna IA grande ha dicho que lo use. Si igual lo quieres, abajo te dejamos uno listo.",
+  });
+
+  const counted = checks.filter((c) => c.status !== "info" && c.weight > 0);
+  const total = counted.reduce((a, c) => a + c.weight, 0);
+  const earned = counted.reduce((a, c) => a + c.weight * (c.status === "ok" ? 1 : c.status === "aviso" ? 0.5 : 0), 0);
+  const score = total === 0 ? 0 : Math.round((earned / total) * 100);
+
+  return {
+    domain, url: origin, name, at, score, checks, bots,
+    ...(pages.product !== undefined ? { productUrl: pages.product.url } : {}),
+    files: {
+      llmsTxt: llmsTxtFor(name, description, origin, policyLinks, robotsSitemaps[0] ?? (sitemapOk ? `${origin}/sitemap.xml` : undefined)),
+      robotsTxt: robotsTxtFor(shutSearch, robotsSitemaps.length > 0 ? undefined : `${origin}/sitemap.xml`),
+      jsonLd: jsonLdFor(name, origin, description, meta(html, "property", "og:image"), homeLinks.map((l) => l.href).filter((h) => SOCIAL.test(h)), contact?.href.startsWith("http") ? contact.href : undefined),
+    },
+  };
+}
+
+function llmsTxtFor(name: string, description: string, origin: string, policies: readonly { href: string; text: string }[], sitemap: string | undefined): string {
+  const lines = [`# ${name}`, "", `> ${description || `Tienda online en ${new URL(origin).hostname}.`}`, "", "## Páginas principales", `- [Inicio](${origin}/)`];
+  for (const p of [...new Map(policies.map((x) => [x.href, x])).values()].slice(0, 6)) lines.push(`- [${p.text || new URL(p.href).pathname}](${p.href})`);
+  if (sitemap !== undefined) lines.push("", "## Catálogo", `- [Mapa del sitio con todos los productos](${sitemap})`);
+  return `${lines.join("\n")}\n`;
+}
+
+function robotsTxtFor(shut: readonly BotAccess[], sitemap: string | undefined): string {
+  if (shut.length === 0 && sitemap === undefined) return "# Tu robots.txt ya deja entrar a los buscadores de las IAs. No necesitas cambiar nada.\n";
+  const lines = ["# Agrega estas líneas a tu robots.txt (no borres las que ya tienes)."];
+  for (const b of shut) lines.push("", `User-agent: ${b.bot}`, "Allow: /");
+  if (sitemap !== undefined) lines.push("", `Sitemap: ${sitemap}`);
+  return `${lines.join("\n")}\n`;
+}
+
+function jsonLdFor(name: string, origin: string, description: string, logo: string | undefined, social: readonly string[], whatsapp: string | undefined): string {
+  const data: Record<string, unknown> = {
+    "@context": "https://schema.org",
+    "@type": "OnlineStore",
+    name,
+    url: `${origin}/`,
+    ...(description ? { description } : {}),
+    ...(logo ? { logo: logo.startsWith("//") ? `https:${logo}` : logo } : {}),
+    areaServed: { "@type": "Country", name: "Chile" },
+    ...(social.length > 0 ? { sameAs: [...new Set(social)].slice(0, 6) } : {}),
+    ...(whatsapp ? { contactPoint: { "@type": "ContactPoint", contactType: "customer service", url: whatsapp } } : {}),
+  };
+  return `<script type="application/ld+json">\n${JSON.stringify(data, null, 2)}\n</script>\n`;
+}
+
+const MAX_BODY = 1_500_000;
+
+/** GET with redirects followed by hand: each hop must resolve to a public address. */
+export function safeGet(resolve?: (h: string) => Promise<{ address: string }[]>): Get {
+  return async (start, userAgent = BROWSER_UA) => {
+    let url = start;
+    for (let hop = 0; hop < 5; hop++) {
+      const u = new URL(url);
+      if (u.protocol !== "https:" && u.protocol !== "http:") return undefined;
+      if (u.port !== "" && u.port !== "443" && u.port !== "80") return undefined;
+      try {
+        await assertPublicHost(u.hostname, resolve);
+      } catch {
+        return undefined;
+      }
+      const t0 = Date.now();
+      let res: Response;
+      try {
+        res = await fetch(url, { redirect: "manual", headers: { "user-agent": userAgent, accept: "text/html,application/xhtml+xml,text/plain,application/xml;q=0.9,*/*;q=0.8", "accept-language": "es-CL,es;q=0.9" }, signal: AbortSignal.timeout(8_000) });
+      } catch {
+        return undefined;
+      }
+      const ms = Date.now() - t0;
+      const location = res.headers.get("location");
+      if (res.status >= 300 && res.status < 400 && location !== null) {
+        await res.body?.cancel().catch(() => {});
+        url = new URL(location, url).href;
+        continue;
+      }
+      let body = "";
+      try {
+        const reader = res.body?.getReader();
+        const decoder = new TextDecoder();
+        let size = 0;
+        while (reader !== undefined) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          size += value.byteLength;
+          body += decoder.decode(value, { stream: true });
+          if (size > MAX_BODY) {
+            await reader.cancel().catch(() => {});
+            break;
+          }
+        }
+      } catch {
+        // Keep what arrived.
+      }
+      const headers: Record<string, string> = {};
+      res.headers.forEach((v, k) => (headers[k] = v));
+      return { status: res.status, url, headers, body, ms };
+    }
+    return undefined;
+  };
+}
+
+/** Reads the pages and analyses them. Throws BadUrl for an address that is not a public site or does not answer. */
+export async function review(raw: string, get: Get = safeGet()): Promise<Review> {
+  const start = normalizeUrl(raw);
+  const home = await get(`${start.origin}/`);
+  if (home === undefined || home.status >= 400 || home.body.trim() === "") {
+    throw new BadUrl(home === undefined ? "Tu sitio no respondió. Revisa la dirección" : `Tu sitio respondió con el código ${home.status}`);
+  }
+  const origin = new URL(home.url).origin;
+  const productUrl = findProductUrl(home.body, origin);
+  const [asBot, robots, llms, sitemap, product] = await Promise.all([
+    get(`${origin}/`, AI_BOT_UA),
+    get(`${origin}/robots.txt`),
+    get(`${origin}/llms.txt`),
+    get(`${origin}/sitemap.xml`),
+    productUrl === undefined ? Promise.resolve(undefined) : get(productUrl),
+  ]);
+  return analyse({ home, ...(asBot ? { asBot } : {}), ...(robots ? { robots } : {}), ...(llms ? { llms } : {}), ...(sitemap ? { sitemap } : {}), ...(product ? { product } : {}) });
+}
