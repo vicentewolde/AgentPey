@@ -1,0 +1,128 @@
+import { describe, expect, it } from "vitest";
+
+import { analyse, BadUrl, findProductUrl, jsonLdNodes, productData, review, robotsBlocks, safeGet, visibleWords, type Fetched, type Get } from "./revision.js";
+import { reviewHtml } from "./revision-page.js";
+
+const page = (url: string, body: string, status = 200, ms = 300, headers: Record<string, string> = {}): Fetched => ({ status, url, headers, body, ms });
+
+const words = Array.from({ length: 200 }, (_, i) => `palabra${i % 10}x`).join(" ");
+const HOME = `<!doctype html><html><head><title>Tienda Ejemplo | Ropa de montaña</title>
+<meta name="description" content="Ropa y equipo de montaña con despacho a todo Chile desde Santiago, cambios gratis en 30 días.">
+<meta property="og:site_name" content="Tienda Ejemplo"><meta property="og:image" content="https://cdn.ejemplo.cl/logo.png">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"Tienda Ejemplo"}</script>
+</head><body><p>${words}</p>
+<a href="/products/chaqueta-pluma">Chaqueta</a><a href="/pages/despacho">Despacho</a><a href="/pages/cambios">Cambios y devoluciones</a>
+<a href="https://wa.me/56900000000">WhatsApp</a><a href="https://www.instagram.com/tiendaejemplo">IG</a></body></html>`;
+const PRODUCT = `<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Product","name":"Chaqueta","brand":{"@type":"Brand","name":"X"},"offers":{"@type":"Offer","price":"49990","priceCurrency":"CLP","availability":"https://schema.org/InStock"}}]}</script>`;
+
+describe("robotsBlocks", () => {
+  it("counts only a whole-site Disallow, and the bot's own group wins over *", () => {
+    const robots = "User-agent: *\nDisallow: /admin\n\nUser-agent: GPTBot\nUser-agent: CCBot\nDisallow: /\n\nUser-agent: OAI-SearchBot\nAllow: /\n";
+    expect(robotsBlocks(robots, "GPTBot")).toBe(true);
+    expect(robotsBlocks(robots, "CCBot")).toBe(true);
+    expect(robotsBlocks(robots, "OAI-SearchBot")).toBe(false);
+    expect(robotsBlocks(robots, "PerplexityBot")).toBe(false);
+    expect(robotsBlocks("User-agent: *\nDisallow: /\n", "PerplexityBot")).toBe(true);
+    expect(robotsBlocks("User-agent: *\nDisallow: /\nAllow: /\n", "PerplexityBot")).toBe(false);
+    expect(robotsBlocks("", "Googlebot")).toBe(false);
+  });
+});
+
+describe("page reading", () => {
+  it("finds Product data inside @graph, and in microdata", () => {
+    expect(jsonLdNodes(PRODUCT).map((n) => n["@type"])).toEqual(["Product"]);
+    expect(productData(PRODUCT)).toEqual({ found: true, price: true, availability: true, brand: true });
+    expect(productData('<div itemscope itemtype="https://schema.org/Product"><span itemprop="price">1</span></div>')).toEqual({ found: true, price: true, availability: false, brand: false });
+    expect(productData("<p>nada</p>").found).toBe(false);
+    expect(jsonLdNodes('<script type="application/ld+json">{roto</script>')).toEqual([]);
+  });
+
+  it("counts words outside scripts and finds a product link on the same host", () => {
+    expect(visibleWords("<script>var a = 'hola mundo'</script><p>Hola mundo bonito</p>")).toBe(3);
+    expect(findProductUrl('<a href="https://otra.cl/products/x">x</a><a href="/products/y">y</a>', "https://www.tienda.cl")).toBe("https://www.tienda.cl/products/y");
+    expect(findProductUrl('<a href="/zapatilla-azul/p">z</a>', "https://tienda.cl")).toBe("https://tienda.cl/zapatilla-azul/p");
+    expect(findProductUrl('<a href="/blog/post">b</a>', "https://tienda.cl")).toBeUndefined();
+  });
+});
+
+describe("analyse", () => {
+  it("gives a complete store full marks and only flags search bots as a failure", () => {
+    const r = analyse({
+      home: page("https://tienda.cl/", HOME),
+      asBot: page("https://tienda.cl/", HOME),
+      robots: page("https://tienda.cl/robots.txt", "User-agent: GPTBot\nDisallow: /\n\nUser-agent: *\nDisallow: /cart\nSitemap: https://tienda.cl/sitemap.xml\n"),
+      product: page("https://tienda.cl/products/chaqueta-pluma", PRODUCT),
+    }, "2026-12-26T12:00:00.000Z");
+    expect(r.score).toBe(100);
+    expect(r.name).toBe("Tienda Ejemplo");
+    expect(r.checks.find((c) => c.key === "bots")!.found).toContain("GPTBot");
+    expect(r.bots.find((b) => b.bot === "GPTBot")!.allowed).toBe(false);
+    expect(r.files.robotsTxt).toContain("No necesitas cambiar nada");
+    expect(r.files.jsonLd).toContain('"sameAs"');
+    expect(r.files.jsonLd).toContain("https://wa.me/56900000000");
+    expect(r.files.llmsTxt).toContain("[Despacho](https://tienda.cl/pages/despacho)");
+  });
+
+  it("fails a site that shuts search bots out, hides behind a firewall and has no product data", () => {
+    const r = analyse({
+      home: page("https://tienda.cl/", HOME, 200, 2500),
+      asBot: page("https://tienda.cl/", "<html>cf-chl challenge</html>", 403),
+      robots: page("https://tienda.cl/robots.txt", "User-agent: OAI-SearchBot\nDisallow: /\n"),
+      product: page("https://tienda.cl/products/chaqueta-pluma", "<p>sin datos</p>"),
+    });
+    const by = Object.fromEntries(r.checks.map((c) => [c.key, c.status]));
+    expect(by).toMatchObject({ bots: "falla", firewall: "aviso", producto: "falla", velocidad: "falla", llms: "info" });
+    expect(r.files.robotsTxt).toContain("User-agent: OAI-SearchBot\nAllow: /");
+    expect(r.files.robotsTxt).toContain("Sitemap: https://tienda.cl/sitemap.xml");
+    expect(r.score).toBeLessThan(70);
+  });
+
+  it("leaves out what it could not check, and never scores llms.txt", () => {
+    const withLlms = analyse({ home: page("https://tienda.cl/", HOME), llms: page("https://tienda.cl/llms.txt", "# Tienda\n> algo útil para las IAs") });
+    const without = analyse({ home: page("https://tienda.cl/", HOME) });
+    expect(withLlms.score).toBe(without.score);
+    expect(without.checks.find((c) => c.key === "producto")!.status).toBe("info");
+    // An SPA that answers every path with its HTML shell is not a robots.txt.
+    expect(analyse({ home: page("https://tienda.cl/", HOME), robots: page("https://tienda.cl/robots.txt", "<!doctype html><html>User-agent: *\nDisallow: /</html>") }).checks[0]!.status).toBe("ok");
+  });
+});
+
+describe("review", () => {
+  it("reads home, robots, llms, sitemap, one product and the home as an AI bot", async () => {
+    const asked: string[] = [];
+    const get: Get = async (url, ua) => {
+      asked.push(`${url}${ua?.includes("OAI-SearchBot") ? " (bot)" : ""}`);
+      if (url.endsWith("/products/chaqueta-pluma")) return page(url, PRODUCT);
+      if (url.endsWith("/robots.txt") || url.endsWith("/llms.txt") || url.endsWith("/sitemap.xml")) return page(url, "", 404);
+      return page("https://tienda.cl/", HOME);
+    };
+    const r = await review("tienda.cl", get);
+    expect(r.domain).toBe("tienda.cl");
+    expect(asked).toHaveLength(6);
+    expect(asked).toContain("https://tienda.cl/ (bot)");
+  });
+
+  it("refuses private hosts and sites that do not answer", async () => {
+    await expect(review("localhost", async () => undefined)).rejects.toBeInstanceOf(BadUrl);
+    await expect(review("tienda.cl", async () => undefined)).rejects.toThrow("no respondió");
+    await expect(review("tienda.cl", async (u) => page(u, "nope", 500))).rejects.toThrow("500");
+  });
+
+  it("safeGet will not fetch a host that resolves to a private address", async () => {
+    const get = safeGet(async () => [{ address: "10.0.0.5" }]);
+    expect(await get("https://tienda.cl/")).toBeUndefined();
+  });
+});
+
+describe("reviewHtml", () => {
+  it("is indexable alone and noindex with a result, which links the full diagnosis", () => {
+    expect(reviewHtml()).toContain('<link rel="canonical" href="https://agentpey.com/chile/revision-ia">');
+    expect(reviewHtml()).toContain("index, follow");
+    const r = analyse({ home: page("https://tienda.cl/", HOME) }, "2026-12-26T12:00:00.000Z");
+    const html = reviewHtml({ value: "tienda.cl", review: r });
+    expect(html).toContain('content="noindex"');
+    expect(html).toContain("https://panel.agentpey.com/diagnostico");
+    expect(html).toContain("&lt;script type=&quot;application/ld+json&quot;&gt;");
+    expect(reviewHtml({ value: "<x>", error: "mal" })).not.toContain("<x>");
+  });
+});
