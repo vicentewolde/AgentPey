@@ -176,3 +176,35 @@ Arreglo: reutilizar el lector pineado, `AbortSignal.timeout`, `redirect: "manual
 ## Tests faltantes en caminos criticos
 - Flujo x402 "pagado pero sin orden" (VIT-01); `POST /orders/:id/fulfil` sin autenticacion (VIT-02); barrido de sesiones (VIT-03); reintento de createOrder tras timeout con orden ya creada (VIT-02); `shippingCountries` en x402 (VIT-12).
 - `createVitrineePool` sin pruebas; `ucp-client.ts` sin pruebas de timeout/SSRF; `verifyHttpMessageSignature` sin prueba de repeticion.
+
+
+---
+
+## Estado de los arreglos
+
+Rama `cc/fix-vitrinee`, sin push, sin merge, sin despliegue. Cambio de operación a tener en cuenta: `GET /orders` y `POST /orders/:id/fulfil` ahora exigen `Authorization: Bearer <ORDERS_ADMIN_TOKEN>` (variable nueva, mínimo 24 caracteres; sin ella esas rutas responden 401 a todos). En la plataforma el token se hereda del entorno y vale para todas las tiendas. El panel `vitrinee-dashboard` lo pide una vez por pestaña y la consola `vitrinee-console` lo lee de su entorno. Hay que definir `ORDERS_ADMIN_TOKEN` antes de desplegar o el panel dejará de listar pedidos.
+
+| Hallazgo | Estado |
+|---|---|
+| VIT-01 | ARREGLADO EN PARTE. Se quitó la causa que probaba el test: ahora una compra lee cada producto una sola vez (caché de 5 s en `product-cache.ts`), así que el precio cobrado y el de la orden no pueden divergir. Además el caso "pago que no puede respaldar un recibo" deja un log estructurado `SETTLEMENT_UNACCOUNTED`. NO ARREGLADO: persistir una "liquidación huérfana" para recuperarla tras un reinicio o una caída de la base (necesita tabla o campo nuevo en el `OrderStore` y su pruebas contra Postgres). |
+| VIT-02 | ARREGLADO. (a) `/orders` y `/fulfil` solo con token de operador; (b) `createOrder` de Jumpseller (lista las últimas 100 órdenes y busca `Vitrinee <reference>`) y de Shopify (etiqueta `vitrinee-ref-<reference>` y consulta por etiqueta) devuelve la orden ya creada en vez de hacer otra. NO ARREGLADO: (c) derivar el `reference` del hash de la liquidación al reconciliar UCP (hoy el `orderId` nuevo sigue distinto), y la búsqueda de Jumpseller es de mejor esfuerzo porque su API no busca por nota. |
+| VIT-03 | ARREGLADO EN PARTE. Barrido de sesiones vencidas en memoria al crear nuevas (`sweepExpired`) y tope de 120 sesiones por minuto por IP (429). NO ARREGLADO: el barrido de `vitrinee.checkout_sessions` en Postgres (el SQL no se puede probar sin tocar una base). |
+| VIT-04 | NO ARREGLADO. Exigir AP2 siempre que haya lista blanca cambia una decisión ya tomada (VT-49, T172) y puede romper tiendas que usan solo la lista; es decisión del dueño. El test sigue como `it.fails`. |
+| VIT-05 | ARREGLADO. Caché de búsquedas de slug acotada a 1.000 entradas. Falta el límite por IP antes de `routeHost` (infra). |
+| VIT-06 | ARREGLADO EN PARTE. Una compra lee el producto una vez y las repeticiones dentro de 5 s no tocan al comerciante; se invalida al crear una orden. NO ARREGLADO: limitador por IP en el resto de rutas públicas (`/products`, `/receipts`): conviene hacerlo en el gateway de delante. |
+| VIT-07 | ARREGLADO. `checkSettlement` con timeout de 5 s, nunca lanza (devuelve `ok:false` con motivo) y pagina los efectos de Horizon (hasta 5 páginas de 200). Falta limitar por IP las llamadas a `/receipts/verify`. |
+| VIT-08 | ARREGLADO EN PARTE. "Local" se decide por el host de la URL, no por una búsqueda de texto, y con `VITRINEE_DATABASE_CA` la conexión verifica el certificado. NO ARREGLADO: sin esa variable se mantiene `rejectUnauthorized: false` (hace falta que el dueño consiga la CA del pooler de Supabase). |
+| VIT-09 | ARREGLADO EN PARTE. Máximo de 5 tiendas por cuenta y 10 registros por hora por IP. NO ARREGLADO: reservar el slug antes de financiar la llave (necesita una operación atómica en la base) y la verificación de propiedad de la marca. |
+| VIT-10 | ARREGLADO. Un reto vivo por cuenta (pedir otro reemplaza al anterior), al llegar al tope se descarta el más viejo en vez de bloquear a todos, y 30 retos por minuto por IP. |
+| VIT-11 | ARREGLADO. `OrderLineInput.unitPriceLocal` lleva lo cobrado y los adaptadores de Shopify y Jumpseller lo usan; el gateway lo envía siempre. NO ARREGLADO: dejar de validar stock tras el cobro (tests existentes exigen `OutOfStock` en `createOrder`; es decisión de producto, ver reembolso por escrow). |
+| VIT-12 | ARREGLADO. El checkout x402 responde 400 antes del 402 para un país fuera de `policies.shippingCountries`. |
+| VIT-13 | ARREGLADO EN PARTE. El cliente UCP ahora tiene timeout de 10 s, no sigue redirecciones, limita el cuerpo a 2 MB y rechaza http no local y direcciones privadas o de metadatos. NO ARREGLADO: nombres de host que resuelven a una IP privada (rebinding), que exige el lector fijado del gateway. |
+| VIT-14 | ARREGLADO. Las respuestas públicas llevan `platform_rejected` y `anchor_failed` en vez del texto; el detalle solo lo ve el operador (`/orders`, `/fulfil`). |
+| VIT-15 | ARREGLADO. La cookie lleva `jti` y `logout` la revoca en memoria del proceso (se pierde al reiniciar, y expira de todos modos a las 12 h). |
+| VIT-16 | ARREGLADO. `created` más viejo que `maxAgeSeconds` (300 s por defecto) da `expired` cuando el verificador pasa `now`. |
+| VIT-17 | ARREGLADO EN PARTE. `ShopifyHttpError`, `ShopifyGraphqlError` y `JumpsellerHttpError` ahora son `VitrineeError`. NO ARREGLADO: los flotantes de Jumpseller (su API exige números JSON; ya se valida y hoy solo se usa CLP sin decimales). |
+| VIT-18 | ARREGLADO. Las claves de idempotencia del cliente entran al `Set` con prefijo `idem:`. |
+| VIT-19 | ARREGLADO. La repetición escribe la orden que tiene la tienda ahora, no la copia vieja. |
+| VIT-20 | ARREGLADO. Una sola reconstrucción por slug aunque lleguen dos peticiones a la vez; al reconstruir o desactivar una tienda también se detiene su `AnchorWorker`. |
+| VIT-21 | ARREGLADO EN PARTE. Se avisa en el log cuando la evidencia de disputas se guarda solo en memoria. NO ARREGLADO: rehusar `ESCROW_CONTRACT_ID` sin almacén persistente y mover los datos personales fuera de la query del GET (cambia el contrato público). |
+| VIT-22 | NO ARREGLADO. Fijar saltos de `trust proxy` y exigir `PUBLIC_BASE_URL` depende de la topología real de Render y Cloudflare; hay que confirmarla con el dueño. |
