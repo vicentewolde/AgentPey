@@ -132,6 +132,8 @@ export type AgentPassErrorCode =
   | "TermsAmountMismatch"
   /** The mandate's `grant.payTo` does not list the account the venue asks to be paid. */
   | "TermsPayeeNotAllowed"
+  /** An intent already authorised for one total came back with another. */
+  | "IntentContentMismatch"
   /** A `MandateVault` file is not well-formed JSON Lines of vault records. */
   | "VaultCorrupted"
   /** A spend was asked to be released for an intent that has no recorded spend to give back. */

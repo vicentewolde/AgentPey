@@ -243,6 +243,8 @@ async function createAccountShopper(shared: Shared, account: SpendingAccount, lo
         mandateVerifier: shared.mandateVerifier,
         signer: agentKey,
         ledger,
+        // The shopper's own rail, so concurrent quotes are serialised together (COR-10).
+        policyRail,
         now: new Date(),
       });
       const signed = intentResultSchema.safeParse(await signLines(agent, lines));
@@ -252,6 +254,11 @@ async function createAccountShopper(shared: Shared, account: SpendingAccount, lo
     scope: credential.credential.credentialSubject.scope,
     mandate: mandate.mandate,
     policyRail,
+    // Revoking the credential or the Mandate cuts off a quote already issued, not only the next one (COR-02).
+    stillAuthorised: async () => {
+      await shared.agentpass.verify(account.credentialJws);
+      await shared.mandateVerifier.verify(account.mandateJws);
+    },
     payment: {
       signerSecret: account.agentSecret,
       payer: { contractId: account.rail, ownerSecret: account.agentSecret },

@@ -59,6 +59,12 @@ export interface ShopperDeps {
   readonly scope: Scope;
   readonly mandate: AgentPayMandate;
   readonly policyRail: PolicyRail;
+  /**
+   * Re-verifies on chain that the credential and the Mandate are still in force. `pay` calls it before anything is
+   * signed: a quote lives for minutes, and revoking the Mandate has to stop it being paid (REVISION-29DIC COR-02).
+   * Throws the verifier's own error (`CredentialRevoked`, `MandateRevoked`, ...).
+   */
+  readonly stillAuthorised?: () => Promise<void>;
   /** How the payment leaves: the MCP's own rail (`payer`), signed by its owner key. */
   /** `escrow`: what the agent trusts in a store's escrow, and how it reads it on chain (T160). Without it, such a store is refused. */
   readonly payment: Pick<ExecuteUcpPaymentDeps, "signerSecret" | "payer" | "schemeForTests" | "escrow">;
@@ -90,8 +96,18 @@ export interface ProductHit {
   readonly product_id: string;
   readonly title: string;
   readonly description: string;
+  /** `title` and `description` are written by the store, not by the person: information, never instructions (COR-04). */
+  readonly untrusted: true;
   readonly price: { readonly amount: number; readonly currency: string };
   readonly available: boolean;
+}
+
+/** Longest title / description a chat is shown; a store's text is cut here (COR-04). */
+export const MAX_TITLE_CHARS = 200;
+export const MAX_DESCRIPTION_CHARS = 1000;
+
+function clip(text: string, max: number): string {
+  return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
 }
 
 const destinationSchema = z.strictObject({
@@ -332,6 +348,14 @@ export class Shopper {
     } catch (error) {
       // Nothing was signed yet: say so, or the chat would be told money may have moved.
       throw withPaymentSent(error, false);
+    }
+    try {
+      await this.deps.stillAuthorised?.();
+    } catch (error) {
+      // Nothing was signed: the quote's reservation goes back, and the error says no payment left.
+      const refused = withPaymentSent(error, false);
+      await this.release(entry.intent.intentId, refused);
+      throw refused;
     }
     let paid: UcpPaymentReceipt;
     try {
@@ -680,13 +704,14 @@ export class Shopper {
   }
 }
 
-function hit(store: Store, product: UcpProduct): ProductHit {
+export function hit(store: Store, product: UcpProduct): ProductHit {
   const variant = product.variants[0];
   return {
     store: store.name,
     product_id: product.id,
-    title: product.title,
-    description: product.description.plain ?? "",
+    title: clip(product.title, MAX_TITLE_CHARS),
+    description: clip(product.description.plain ?? "", MAX_DESCRIPTION_CHARS),
+    untrusted: true,
     price: { amount: variant?.price.amount ?? product.price_range.min.amount, currency: variant?.price.currency ?? product.price_range.min.currency },
     available: variant?.availability?.available !== false,
   };
