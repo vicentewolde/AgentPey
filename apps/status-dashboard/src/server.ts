@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { timingSafeEqual } from "node:crypto";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -50,6 +51,20 @@ export interface StatusDashboardDependencies {
    * discovered empty by a purchase failing.
    */
   readonly reserveAddress: string;
+  /**
+   * The operator's Bearer token (`STATUS_TOKEN`). When set, every status route answers 401 without
+   * `Authorization: Bearer <token>`; `main()` refuses to start without one unless `STATUS_ALLOW_ANONYMOUS=1`
+   * (REVISION-29DIC WEB-12).
+   */
+  readonly operatorToken?: string;
+}
+
+function hasOperatorToken(request: IncomingMessage, token: string): boolean {
+  const presented = /^Bearer (.+)$/.exec(request.headers.authorization ?? "")?.[1];
+  if (presented === undefined) return false;
+  const a = Buffer.from(presented);
+  const b = Buffer.from(token);
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 type Json = null | boolean | number | string | Json[] | { readonly [key: string]: Json };
@@ -233,6 +248,12 @@ export function createStatusServer(dependencies: StatusDashboardDependencies): S
       return;
     }
 
+    if (dependencies.operatorToken !== undefined && !hasOperatorToken(request, dependencies.operatorToken)) {
+      response.setHeader("www-authenticate", "Bearer");
+      sendJson(response, 401, { error: "unauthorized", message: "Send Authorization: Bearer <STATUS_TOKEN>." });
+      return;
+    }
+
     try {
       if (url.pathname === "/api/status/mandates") {
         const status = await readMandatesStatus(dependencies.directory, parseTenantId(url.searchParams.get("tenantId")));
@@ -337,6 +358,14 @@ async function reserveAddress(): Promise<string> {
 }
 
 async function main(): Promise<void> {
+  const operatorToken = process.env.STATUS_TOKEN;
+  if ((operatorToken === undefined || operatorToken === "") && process.env.STATUS_ALLOW_ANONYMOUS !== "1") {
+    throw new AgentPassError(
+      "ConfigError",
+      "STATUS_TOKEN is not set: the status dashboard will not serve tenant data without an operator token (set STATUS_ALLOW_ANONYMOUS=1 to opt out on a trusted machine)",
+      { details: { key: "STATUS_TOKEN" } },
+    );
+  }
   const connectionString = await databaseUrl();
   const directory: Directory = await createDirectory({ connectionString });
   const server = createStatusServer({
@@ -344,8 +373,10 @@ async function main(): Promise<void> {
     vaultFactory: (tenantId) => createPostgresMandateVault({ connectionString, tenantId }),
     readRailBalance: readRailUsdcBalance,
     reserveAddress: await reserveAddress(),
+    ...(operatorToken === undefined || operatorToken === "" ? {} : { operatorToken }),
   });
-  server.listen(PORT, () => console.log(`Status dashboard listening on http://localhost:${PORT} (repo: ${REPO_ROOT})`));
+  // Loopback by default: this is an internal tool, not a public service (REVISION-29DIC WEB-12).
+  server.listen(PORT, process.env.STATUS_HOST ?? "127.0.0.1", () => console.log(`Status dashboard listening on http://localhost:${PORT} (repo: ${REPO_ROOT})`));
 }
 
 if (process.argv[1] !== undefined && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {

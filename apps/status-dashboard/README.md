@@ -8,8 +8,12 @@ mandates, or append vault records.
 Run it with the repository's `DATABASE_URL` from `.env.local`:
 
 ```bash
-pnpm --filter @agentpey/status-dashboard run dev
+STATUS_TOKEN=choose-a-long-random-token pnpm --filter @agentpey/status-dashboard run dev
 ```
+
+It listens on `127.0.0.1` only and refuses to start without `STATUS_TOKEN`
+(`STATUS_ALLOW_ANONYMOUS=1` opts out on a trusted machine). Every route then
+needs the header `Authorization: Bearer <STATUS_TOKEN>`.
 
 Open `http://localhost:8790`, enter a tenant ID, or use the read-only JSON
 routes directly:

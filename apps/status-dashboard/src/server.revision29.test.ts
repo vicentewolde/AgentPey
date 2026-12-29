@@ -18,7 +18,7 @@ const tenant: Tenant = {
 
 const servers: ReturnType<typeof createStatusServer>[] = [];
 
-async function start(): Promise<string> {
+async function start(operatorToken?: string): Promise<string> {
   const server = createStatusServer({
     directory: {
       countFundedRails: async () => 0,
@@ -29,6 +29,7 @@ async function start(): Promise<string> {
     vaultFactory: async () => ({ list: () => [], verify: () => ({ ok: true }), spentOn: async () => "0" }),
     readRailBalance: async () => "0",
     reserveAddress: "GAK6E5E7L63ZYFZZZFXDTYVG6MVAKILSHI5FITGH5U4ORACEZQ4GFP2K",
+    ...(operatorToken === undefined ? {} : { operatorToken }),
   });
   servers.push(server);
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -40,11 +41,18 @@ afterEach(async () => {
 });
 
 describe("WEB-12: the status dashboard requires an operator credential", () => {
-  // REVISION-29DIC WEB-12: createStatusServer has no authentication at all.
-  it.fails("answers 401 to a tenant status request with no Authorization header (REVISION-29DIC WEB-12)", async () => {
-    const baseUrl = await start();
+  it("answers 401 to a tenant status request with no Authorization header (REVISION-29DIC WEB-12)", async () => {
+    const baseUrl = await start("operator-secret");
     const response = await fetch(`${baseUrl}/api/status/mandates?tenantId=${tenant.id}`);
     expect(response.status).toBe(401);
+    const wrong = await fetch(`${baseUrl}/api/status/mandates?tenantId=${tenant.id}`, { headers: { authorization: "Bearer nope" } });
+    expect(wrong.status).toBe(401);
+  });
+
+  it("serves the request when the operator token is presented (REVISION-29DIC WEB-12)", async () => {
+    const baseUrl = await start("operator-secret");
+    const response = await fetch(`${baseUrl}/api/status/mandates?tenantId=${tenant.id}`, { headers: { authorization: "Bearer operator-secret" } });
+    expect(response.status).toBe(200);
   });
 
   it("is read only: a write method on a known route is refused", async () => {
