@@ -5,7 +5,7 @@
 import { Keypair } from "@stellar/stellar-sdk";
 import { describe, expect, it } from "vitest";
 
-import { run } from "./index.js";
+import { redactSecrets, run } from "./index.js";
 import { fakeIO } from "./test-io.js";
 
 describe("REVISION-29DIC COR-08: a secret seed passed in the wrong place", () => {
@@ -20,15 +20,20 @@ describe("REVISION-29DIC COR-08: a secret seed passed in the wrong place", () =>
     expect(io.err.join("")).toContain("InvalidArguments");
   });
 
-  it("CONFIRMED mechanism: the seed is echoed to stderr inside the error details (characterisation)", async () => {
+  it("the error still reports the mistake, with the seed masked", async () => {
     const io = fakeIO();
 
     await run(["issue", "--subject", secret, "--scope", "scope.json"], io, {});
 
-    expect(io.err.join("")).toContain(secret);
+    expect(io.err.join("")).toContain("[redacted secret key]");
   });
 
-  it.fails("`issue --subject <S...>` must not write the secret to stderr or stdout (REVISION-29DIC COR-08)", async () => {
+  it("redactSecrets leaves public addresses and ordinary text untouched", () => {
+    const pub = Keypair.random().publicKey();
+    expect(redactSecrets(`address ${pub} ok`)).toBe(`address ${pub} ok`);
+  });
+
+  it("`issue --subject <S...>` must not write the secret to stderr or stdout (REVISION-29DIC COR-08)", async () => {
     const io = fakeIO();
 
     await run(["issue", "--subject", secret, "--scope", "scope.json"], io, {});
@@ -45,7 +50,7 @@ describe("REVISION-29DIC COR-08: a secret seed passed in the wrong place", () =>
     expect(io.err.join("")).toContain("InvalidArguments");
   });
 
-  it.fails("`verify <S...>` (a secret pasted where a JWS or file belongs) must not write the secret to stderr (REVISION-29DIC COR-08)", async () => {
+  it("`verify <S...>` (a secret pasted where a JWS or file belongs) must not write the secret to stderr (REVISION-29DIC COR-08)", async () => {
     const io = fakeIO();
 
     await run(["verify", secret], io, {});
