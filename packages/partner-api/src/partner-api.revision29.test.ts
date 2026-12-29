@@ -44,7 +44,7 @@ const MUST_BE_PRIVATE: readonly (readonly [string, string])[] = [
   ["ff02::1", "multicast"],
 ];
 
-/** Real gaps today (REVISION-29DIC PAR-14): the list misses these ranges. */
+/** Ranges PAR-14 found missing (REVISION-29DIC PAR-14), now covered. */
 const GAPS: readonly (readonly [string, string])[] = [
   ["198.18.0.1", "198.18.0.0/15 benchmarking, low half"],
   ["198.19.255.255", "198.18.0.0/15 benchmarking, high half"],
@@ -60,7 +60,7 @@ describe("PAR-14 / COM-03: isPrivateAddress covers every non-public range", () =
     expect(isPrivateAddress(address)).toBe(true);
   });
 
-  it.fails.each(GAPS)("classifies %s as private (%s) (REVISION-29DIC PAR-14)", (address) => {
+  it.each(GAPS)("classifies %s as private (%s) (REVISION-29DIC PAR-14)", (address) => {
     expect(isPrivateAddress(address)).toBe(true);
   });
 
@@ -90,7 +90,7 @@ describe("COM-03: odd IPv4 spellings are normalised by URL parsing and refused a
 });
 
 describe("PAR-03: untyped errors must not leak their text to the partner", () => {
-  it.fails("toErrorEnvelope hides the message of a non-AgentPassError (REVISION-29DIC PAR-03)", () => {
+  it("toErrorEnvelope hides the message of a non-AgentPassError (REVISION-29DIC PAR-03)", () => {
     const envelope = toErrorEnvelope(new Error("connect ECONNREFUSED 10.0.0.5:5432 (db.internal)"));
     expect(envelope.message).not.toContain("10.0.0.5");
     expect(envelope.message).not.toContain("ECONNREFUSED");
@@ -104,7 +104,7 @@ describe("PAR-03: untyped errors must not leak their text to the partner", () =>
 });
 
 describe("PAR-15: canonicalize must not depend on the process locale", () => {
-  it.fails("orders keys by UTF-16 code unit, not localeCompare (REVISION-29DIC PAR-15)", () => {
+  it("orders keys by UTF-16 code unit, not localeCompare (REVISION-29DIC PAR-15)", () => {
     // Code-unit order puts "B" (0x42) before "a" (0x61); ICU localeCompare puts "a" before "B".
     expect(Object.keys(canonicalize({ a: 1, B: 2 }) as Record<string, number>)).toEqual(["B", "a"]);
   });
@@ -115,11 +115,11 @@ describe("PAR-15: canonicalize must not depend on the process locale", () => {
 });
 
 describe("PAR-16: return_url origins", () => {
-  it.fails("a registered origin must be https (REVISION-29DIC PAR-16)", () => {
+  it("a registered origin must be https (REVISION-29DIC PAR-16)", () => {
     expect(returnOriginSchema.safeParse("http://shop.example").success).toBe(false);
   });
 
-  it.fails("a return_url over http to a public host is refused (REVISION-29DIC PAR-16)", () => {
+  it("a return_url over http to a public host is refused (REVISION-29DIC PAR-16)", () => {
     expect(() => requireAllowedReturnUrl("http://shop.example/done", ["http://shop.example"])).toThrow();
   });
 
