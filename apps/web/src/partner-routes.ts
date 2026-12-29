@@ -207,6 +207,8 @@ const STATUS_BY_CODE: Readonly<Record<string, number>> = {
   MissingApiKey: 401,
   InvalidApiKey: 401,
   ScopeNotGranted: 403,
+  PartnerSuspended: 403,
+  TenantSuspended: 403,
   IdempotencyKeyRequired: 400,
   IdempotencyKeyConflict: 409,
   InvalidArguments: 400,
@@ -273,8 +275,23 @@ function requireQueryParam(searchParams: URLSearchParams, name: string): string 
  * new one written by copying any existing one inherits the limit, and the
  * tier follows from the scope it names.
  */
-function authorize(input: PartnerRouteRequest, scope: ApiScope): Promise<AuthorizedRequest> {
-  return authorizeRequest(input.authorizationHeader, scope, input.directory.authenticate, input.rateLimiter);
+async function authorize(input: PartnerRouteRequest, scope: ApiScope): Promise<AuthorizedRequest> {
+  const auth = await authorizeRequest(input.authorizationHeader, scope, input.directory.authenticate, input.rateLimiter);
+  // COM-08: suspending a partner has to stop its keys. `authenticate` filters on
+  // it too; this is the check the route layer owns, so a directory that forgets
+  // it cannot let a suspended partner act.
+  const partner = await input.directory.findPartner(auth.partnerId);
+  if (partner === undefined || partner.status !== "active") {
+    throw new AgentPassError("PartnerSuspended", "this partner is not active", { details: { partnerId: auth.partnerId } });
+  }
+  return auth;
+}
+
+/** COM-08: a suspended tenant keeps its data but cannot spend or authorize anything. */
+function assertTenantActive(tenant: Tenant): void {
+  if (tenant.status !== "active") {
+    throw new AgentPassError("TenantSuspended", "this tenant is not active", { details: { tenantId: tenant.id } });
+  }
 }
 
 /** `404`, never `403`, when the tenant exists but belongs to another partner. */
@@ -339,6 +356,9 @@ async function respondOrCache(
   execute: () => Promise<PartnerRouteResponse>,
 ): Promise<PartnerRouteResponse> {
   const result = await execute().catch((error: unknown) => ({ status: statusForError(error), body: toErrorEnvelope(error) }));
+  // A 5xx is a transient failure of ours, not an answer: caching it would pin
+  // the failure to this key until the TTL and make the retry useless.
+  if (result.status >= 500) return result;
   await directory.recordIdempotentResponse({
     partnerId,
     key: idempotencyKey,
@@ -429,7 +449,7 @@ async function handleCreateConsentSession(input: PartnerRouteRequest, now: Date)
 
   return respondOrCache(input.directory, auth.partnerId, input.idempotencyKeyHeader!, input.body, async () => {
     const request = parseBody(createConsentSessionRequestSchema, input.body);
-    await requireOwnedTenant(input.directory, request.tenant_id, auth.partnerId);
+    assertTenantActive(await requireOwnedTenant(input.directory, request.tenant_id, auth.partnerId));
 
     const validFrom = request.valid_from === undefined ? now : new Date(request.valid_from);
 
@@ -499,7 +519,7 @@ async function handleCreatePurchase(input: PartnerRouteRequest, now: Date): Prom
 
   return respondOrCache(input.directory, auth.partnerId, input.idempotencyKeyHeader!, input.body, async () => {
     const request = parseBody(createPurchaseRequestSchema, input.body);
-    await requireOwnedTenant(input.directory, request.tenant_id, auth.partnerId);
+    assertTenantActive(await requireOwnedTenant(input.directory, request.tenant_id, auth.partnerId));
     // After the tenant, so another partner's tenant is still a `TenantNotFound`
     // that says nothing about the Mandate. A Mandate that is not this tenant's
     // is a mistake in the request, not a decision about it: `404`, and no

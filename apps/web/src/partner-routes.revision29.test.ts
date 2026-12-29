@@ -99,14 +99,16 @@ function createFake(): Fake {
     async recordIdempotentResponse(input) {
       const id = `${input.partnerId}:${input.key}`;
       const existing = idempotency.get(id);
+      // Mirrors the production SQL: a row inside its TTL is never overwritten (the first answer stays and is
+      // returned); an expired one is taken over and its `created_at` renewed.
+      if (existing !== undefined && clock.now.getTime() - existing.createdAt.getTime() < 24 * 3_600_000) return existing;
       const record: IdempotencyRecord = {
         partnerId: input.partnerId,
         key: input.key,
         requestHash: input.requestHash,
         responseStatus: input.responseStatus,
         responseBody: input.responseBody,
-        // Same as the production SQL: `do update set` does not touch created_at.
-        createdAt: existing?.createdAt ?? clock.now,
+        createdAt: clock.now,
       };
       idempotency.set(id, record);
       return record;
@@ -262,7 +264,7 @@ describe("COM-01 / PAR-01: Idempotency-Key on POST /v1/purchases", () => {
     expect(counter.calls).toBe(1);
   });
 
-  it.fails("after the 24h TTL the key is re-armed: the renewed response replays instead of executing forever (REVISION-29DIC COM-01)", async () => {
+  it("after the 24h TTL the key is re-armed: the renewed response replays instead of executing forever (REVISION-29DIC COM-01)", async () => {
     const fake = createFake();
     const tenant = fake.seedTenant(PARTNER_A);
     const counter = { calls: 0 };
@@ -280,7 +282,7 @@ describe("COM-01 / PAR-01: Idempotency-Key on POST /v1/purchases", () => {
     expect(counter.calls).toBe(2);
   });
 
-  it.fails("a transient 5xx is not cached: the retry with the same key can succeed (REVISION-29DIC COM-01)", async () => {
+  it("a transient 5xx is not cached: the retry with the same key can succeed (REVISION-29DIC COM-01)", async () => {
     const fake = createFake();
     const tenant = fake.seedTenant(PARTNER_A);
     let attempts = 0;
@@ -337,7 +339,7 @@ describe("PAR-03: untyped errors do not leak their text to the partner", () => {
 });
 
 describe("COM-08: suspended partner / tenant", () => {
-  it.fails("a key of a suspended partner is refused (REVISION-29DIC COM-08)", async () => {
+  it("a key of a suspended partner is refused (REVISION-29DIC COM-08)", async () => {
     const fake = createFake();
     const tenant = fake.seedTenant(PARTNER_A);
     fake.partnerStatus.value = "suspended";
@@ -345,7 +347,7 @@ describe("COM-08: suspended partner / tenant", () => {
     expect(response.status).toBeGreaterThanOrEqual(400);
   });
 
-  it.fails("a suspended tenant cannot spend: executePurchase is never called (REVISION-29DIC COM-08)", async () => {
+  it("a suspended tenant cannot spend: executePurchase is never called (REVISION-29DIC COM-08)", async () => {
     const fake = createFake();
     const tenant = fake.seedTenant(PARTNER_A, "suspended");
     const counter = { calls: 0 };

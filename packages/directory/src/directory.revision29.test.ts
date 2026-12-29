@@ -90,13 +90,13 @@ describe("COM-01 / PAR-01: idempotency storage (SQL inspection)", () => {
     return lastSql();
   }
 
-  it.fails("an expired key's upsert refreshes created_at so the key replays again after the TTL (REVISION-29DIC COM-01)", async () => {
+  it("an expired key's upsert refreshes created_at so the key replays again after the TTL (REVISION-29DIC COM-01)", async () => {
     const sql = await recordOnce();
     const doUpdate = sql.slice(sql.indexOf("do update set"));
     expect(doUpdate).toContain("created_at");
   });
 
-  it.fails("a conflicting insert does not silently overwrite the first response (REVISION-29DIC COM-01 / PAR-01)", async () => {
+  it("a conflicting insert does not silently overwrite the first response (REVISION-29DIC COM-01 / PAR-01)", async () => {
     const sql = await recordOnce();
     // Correct design: reserve with `on conflict do nothing` and return the existing row.
     expect(sql).not.toContain("do update set request_hash");
@@ -109,7 +109,7 @@ describe("COM-01 / PAR-01: idempotency storage (SQL inspection)", () => {
 });
 
 describe("COM-08: partner / tenant suspension is enforced when authenticating (SQL inspection)", () => {
-  it.fails("authenticate refuses a key whose partner is suspended (REVISION-29DIC COM-08)", async () => {
+  it("authenticate refuses a key whose partner is suspended (REVISION-29DIC COM-08)", async () => {
     log.nextRows = [apiKeyRow()];
     await directory.authenticate(SECRET);
     const sql = lastSql();
