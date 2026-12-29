@@ -149,8 +149,10 @@ export interface VerifySignatureInput {
   keyFor: (keyid: string) => EcPublicJwk | undefined;
   /** Components the verifier needs covered beyond UCP's minimum (a receiver that dedupes by `webhook-id` needs it signed). */
   requiredComponents?: readonly string[];
-  /** Unix seconds, to refuse a signature whose `expires` has passed. */
+  /** Unix seconds, to refuse a signature whose `expires` has passed or whose `created` is too old. */
   now?: number;
+  /** Oldest `created` accepted when `now` is given (seconds, default 300): a captured request cannot be replayed forever. */
+  maxAgeSeconds?: number;
 }
 
 /** `label=(…);param=value;…`: one member of a `Signature-Input` dictionary. */
@@ -188,6 +190,8 @@ export function verifyHttpMessageSignature(input: VerifySignatureInput): Signatu
   if (alg !== undefined && alg !== ES256_ALGORITHM) return fail("bad_signature_input");
   const expires = parameters.get("expires");
   if (expires !== undefined && input.now !== undefined && input.now > Number(expires)) return fail("expired");
+  const createdParam = parameters.get("created");
+  if (createdParam !== undefined && input.now !== undefined && input.now - Number(createdParam) > (input.maxAgeSeconds ?? 300)) return fail("expired");
 
   const url = new URL(input.url);
   const required = ["@method", "@authority", "@path"];

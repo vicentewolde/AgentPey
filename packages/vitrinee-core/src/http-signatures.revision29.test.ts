@@ -34,7 +34,7 @@ const check = (headers: Record<string, string>, extra: { now?: number } = {}) =>
   verifyHttpMessageSignature({ method: "POST", url, headers, body, keyFor: (kid) => (kid === store.publicJwk.kid ? store.publicJwk : undefined), ...extra });
 
 describe("VIT-16: verifyHttpMessageSignature does not require freshness", () => {
-  it.fails("a signature created a day ago is refused when the verifier says what time it is (REVISION-29DIC VIT-16)", () => {
+  it("a signature created a day ago is refused when the verifier says what time it is (REVISION-29DIC VIT-16)", () => {
     const old = sign(NOW - 86_400);
     expect(check(old, { now: NOW })).toEqual({ ok: false, reason: "expired" });
   });
