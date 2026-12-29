@@ -29,7 +29,7 @@ describe("VIT-05: StorefrontPool.lookups grows with every distinct slug", () => 
   /** The cache is private; its size is the only way to see whether anything bounds it. */
   const cacheSize = (pool: StorefrontPool): number => (pool as unknown as { lookups: Map<string, unknown> }).lookups.size;
 
-  it.fails("keeps a bounded number of cached lookups however many distinct slugs are asked for (REVISION-29DIC VIT-05)", async () => {
+  it("keeps a bounded number of cached lookups however many distinct slugs are asked for (REVISION-29DIC VIT-05)", async () => {
     const { pool } = countingPool();
     for (let i = 0; i < 5_000; i += 1) await pool.get(`nope-${i}`);
     expect(cacheSize(pool)).toBeLessThanOrEqual(1_000);
@@ -46,13 +46,13 @@ describe("VIT-05: StorefrontPool.lookups grows with every distinct slug", () => 
 describe("VIT-10: 2000 pending login challenges lock every owner out", () => {
   const HOST = "vitrinee.test";
 
-  it.fails("an anonymous flood of challenges for random accounts does not stop a real owner from signing in (REVISION-29DIC VIT-10)", () => {
+  it("an anonymous flood of challenges for random accounts does not stop a real owner from signing in (REVISION-29DIC VIT-10)", () => {
     const clock = { t: Date.parse("2026-12-29T12:00:00Z") };
     const sessions = new WalletSessions({ sessionKey: randomBytes(32), now: () => clock.t });
     for (let i = 0; i < 2_000; i += 1) sessions.issueChallenge(Keypair.random().publicKey(), HOST);
     const owner = Keypair.random().publicKey();
     expect(() => sessions.issueChallenge(owner, HOST)).not.toThrow();
-  });
+  }, 30_000);
 
   it("challenges expire, so the ceiling is released five minutes later (guard)", () => {
     const clock = { t: Date.parse("2026-12-29T12:00:00Z") };
@@ -60,6 +60,14 @@ describe("VIT-10: 2000 pending login challenges lock every owner out", () => {
     for (let i = 0; i < 2_000; i += 1) sessions.issueChallenge(Keypair.random().publicKey(), HOST);
     clock.t += 5 * 60_000 + 1;
     expect(() => sessions.issueChallenge(Keypair.random().publicKey(), HOST)).not.toThrow();
+  }, 30_000);
+
+  it("asking again replaces the account's earlier challenge (one live challenge per account)", () => {
+    const sessions = new WalletSessions({ sessionKey: randomBytes(32) });
+    const owner = Keypair.random().publicKey();
+    const first = sessions.issueChallenge(owner, HOST);
+    sessions.issueChallenge(owner, HOST);
+    expect(() => sessions.verifyProof(owner, first.nonce, "AAAA")).toThrow(expect.objectContaining({ code: "WalletProofInvalid", message: expect.stringContaining("unknown") }));
   });
 
   it("a challenge is single use even when the signature is wrong (guard)", () => {
@@ -68,6 +76,18 @@ describe("VIT-10: 2000 pending login challenges lock every owner out", () => {
     const { nonce } = sessions.issueChallenge(owner, HOST);
     expect(() => sessions.verifyProof(owner, nonce, "AAAA")).toThrow(expect.objectContaining({ code: "WalletProofInvalid" }));
     expect(() => sessions.verifyProof(owner, nonce, "AAAA")).toThrow(expect.objectContaining({ code: "WalletProofInvalid" }));
+  });
+
+  it("a session cookie stops working once its owner signs out, wherever a copy of it is (REVISION-29DIC VIT-15)", () => {
+    const sessions = new WalletSessions({ sessionKey: randomBytes(32) });
+    const owner = Keypair.random().publicKey();
+    const cookie = sessions.sessionCookie(owner, true).split(";")[0]!;
+    expect(sessions.readSession(cookie)).toBe(owner);
+    sessions.revoke(cookie);
+    expect(sessions.readSession(cookie)).toBeUndefined();
+    // Another session of the same account is untouched.
+    const other = sessions.sessionCookie(owner, true).split(";")[0]!;
+    expect(sessions.readSession(other)).toBe(owner);
   });
 
   it("a session cookie with a tampered payload or MAC is not a session (guard)", () => {

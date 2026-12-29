@@ -53,11 +53,16 @@ export async function resolveOrderLines(lines: readonly OrderLineInput[], getPro
   return products;
 }
 
+/** The unit price an order line carries: what the buyer was charged when the line says so, else the product's price now (VIT-11). */
+export function lineUnitPriceLocal(line: OrderLineInput, product: Product): string {
+  return line.unitPriceLocal ?? product.priceLocal;
+}
+
 /** The order's total in the store's currency, Σ unit × quantity, exact (VT-7). */
 export function orderTotalLocal(lines: readonly OrderLineInput[], products: ReadonlyMap<string, Product>, currency: string): string {
   const decimals = currencyDecimals(currency);
   let total = 0n;
-  for (const line of lines) total += parseDecimal(products.get(line.productId)!.priceLocal, decimals) * BigInt(line.quantity);
+  for (const line of lines) total += parseDecimal(lineUnitPriceLocal(line, products.get(line.productId)!), decimals) * BigInt(line.quantity);
   return formatUnits(total, decimals);
 }
 

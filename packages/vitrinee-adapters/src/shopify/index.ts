@@ -13,7 +13,7 @@
  */
 import { VitrineeError, currencyDecimals } from "@vitrinee/core";
 
-import { MAX_ORDER_LINES, orderTotalLocal, platformLines, resolveOrderLines } from "../lines.js";
+import { MAX_ORDER_LINES, assertOrderLines, lineUnitPriceLocal, orderTotalLocal, platformLines, resolveOrderLines } from "../lines.js";
 import type { CreateOrderInput, PlatformOrder, Product, StoreAdapter } from "../types.js";
 import { ShopifyClient, ShopifyGraphqlError, ShopifyHttpError } from "./client.js";
 import type { ShopifyClientOptions, ShopifyCredentials } from "./client.js";
@@ -74,6 +74,19 @@ const ORDER_QUERY = `
     }
   }
 `;
+
+const ORDERS_BY_TAG_QUERY = `
+  query OrderByTag($query: String!) {
+    orders(first: 1, query: $query) { nodes { id } }
+  }
+`;
+
+/** The tag that lets the order of a reference be found again. Shopify tags are at most 255 characters. */
+const referenceTag = (reference: string): string => `vitrinee-ref-${reference}`.slice(0, 255);
+
+interface OrdersByTagResponse {
+  orders: { nodes: { id: string }[] };
+}
 
 interface ProductsResponse {
   shop: { currencyCode: string };
@@ -181,7 +194,11 @@ export class ShopifyStoreAdapter implements StoreAdapter {
   }
 
   async createOrder(input: CreateOrderInput): Promise<PlatformOrder> {
-    const products = await resolveOrderLines(input.lines, (id) => this.getProduct(id));
+    // A retry after a lost response must not make a second order (VIT-02): the money is already taken.
+    assertOrderLines(input.lines);
+    const existing = await this.findOrderByReference(input.reference);
+    if (existing !== null) return existing;
+        const products = await resolveOrderLines(input.lines, (id) => this.getProduct(id));
     const totalLocal = orderTotalLocal(input.lines, products, this.currency);
     const money = (amount: string) => ({ shopMoney: { amount, currencyCode: this.currency } });
     const pay = input.paymentRef;
@@ -195,7 +212,7 @@ export class ShopifyStoreAdapter implements StoreAdapter {
         email: this.email(input),
         ...this.acceptsMarketing(input),
         note,
-        tags: ["vitrinee", "x402"],
+        tags: ["vitrinee", "x402", referenceTag(input.reference)],
         customAttributes: [
           { key: "vitrinee_reference", value: input.reference },
           { key: "x402_network", value: pay.network },
@@ -205,7 +222,7 @@ export class ShopifyStoreAdapter implements StoreAdapter {
           { key: "x402_payer", value: pay.payerAccount },
           ...consentAttributes(input),
         ],
-        lineItems: input.lines.map((line) => ({ variantId: variantGid(line.productId), quantity: line.quantity, priceSet: money(products.get(line.productId)!.priceLocal) })),
+        lineItems: input.lines.map((line) => ({ variantId: variantGid(line.productId), quantity: line.quantity, priceSet: money(lineUnitPriceLocal(line, products.get(line.productId)!)) })),
         transactions: [{ kind: "SALE", status: "SUCCESS", gateway: "Vitrinee x402", amountSet: money(totalLocal) }],
         shippingLines: [{ title: this.shippingMethodName, priceSet: money("0") }],
         shippingAddress: shipping,
@@ -237,6 +254,13 @@ export class ShopifyStoreAdapter implements StoreAdapter {
       createdAt: order.createdAt ?? new Date().toISOString(),
       adminUrl: `https://admin.shopify.com/store/${this.client.handle}/orders/${platformOrderId}`,
     };
+  }
+
+  /** The order tagged with this reference, if any: `createOrder` tags every order it makes. */
+  async findOrderByReference(reference: string): Promise<PlatformOrder | null> {
+    const data = await this.call<OrdersByTagResponse>(ORDERS_BY_TAG_QUERY, { query: `tag:${referenceTag(reference)}` });
+    const found = data.orders.nodes[0];
+    return found === undefined ? null : this.getOrder(numericId(found.id));
   }
 
   async getOrder(platformOrderId: string): Promise<PlatformOrder | null> {

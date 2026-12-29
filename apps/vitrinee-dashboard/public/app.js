@@ -65,13 +65,30 @@ const statusCell = ({ cls, label }) => el("span", { className: cls }, [el("span"
 
 let orders = [];
 
+function operatorHeaders() {
+  try {
+    const token = sessionStorage.getItem("vitrinee-operator-token");
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  } catch {
+    return {};
+  }
+}
+
 async function load() {
   $("refresh-state").textContent = "actualizando…";
   try {
     const [ordersRes, manifestRes] = await Promise.all([
-      fetch("/orders", { headers: { Accept: "application/json" } }),
+      fetch("/orders", { headers: { Accept: "application/json", ...operatorHeaders() } }),
       fetch("/.well-known/agent-storefront.json", { headers: { Accept: "application/json" } }),
     ]);
+    if (ordersRes.status === 401) {
+      // The order list is the operator's (REVISION-29DIC VIT-02): ask for the token once, keep it for this tab only.
+      const token = window.prompt("Operator token (ORDERS_ADMIN_TOKEN)");
+      if (token) {
+        try { sessionStorage.setItem("vitrinee-operator-token", token); } catch { /* private window */ }
+        return load();
+      }
+    }
     if (!ordersRes.ok) throw new Error(`GET /orders → ${ordersRes.status}`);
     orders = (await ordersRes.json()).orders ?? [];
 

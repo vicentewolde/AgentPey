@@ -42,7 +42,9 @@ import { deriveStoreWebhookKey } from "./ucp/webhook-key.js";
 import { deriveStoreAp2Key } from "./ucp/ap2.js";
 import { buildUcpProfile, ucpLeafProfilePath } from "./ucp/profile.js";
 import { MemoryCheckoutSessions, type CheckoutSessionPersistence } from "./ucp/sessions.js";
+import { requireOperator } from "./operator.js";
 import { PayerGuard } from "./payer-guard.js";
+import { withProductCache } from "./product-cache.js";
 import { QueryFreeResourceServer, createFacilitatorClient, createX402Server } from "./x402.js";
 
 export interface AppDeps {
@@ -129,7 +131,7 @@ const verifyBodySchema = z.object({ receiptJws: z.string().min(1).max(20_000) })
  */
 export function createApp({
   config,
-  adapter,
+  adapter: platformAdapter,
   facilitator = createFacilitatorClient(config),
   orders = new OrderStore(config.ordersFile),
   sessions = new MemoryCheckoutSessions(),
@@ -163,6 +165,8 @@ export function createApp({
   if (config.escrowId !== undefined && config.escrow?.contract !== config.escrowId) {
     throw new VitrineeError("ConfigError", "the store's escrow was not verified on chain: run verifyStoreEscrow before createApp", { details: { escrow: config.escrowId } });
   }
+  // One purchase reads each product once, and an anonymous flood does not reach the merchant's API every time (VIT-01, VIT-06).
+  const adapter = withProductCache(platformAdapter);
   const app = express() as unknown as VitrineeApp;
   app.disable("x-powered-by");
   // Render and every other PaaS terminate TLS in front of the app.
@@ -431,8 +435,10 @@ export function createApp({
   app.get("/checkout/:productId", completeCheckout(deps));
   app.post("/checkout/:productId", completeCheckout(deps));
 
-  app.get("/orders", (_req, res) => {
-    res.json({ orders: orders.list().map(orderResponse) });
+  // The operator's own routes (VIT-02): nobody else lists every order or retries a platform order.
+  const operatorOnly = requireOperator(config.ordersAdminToken);
+  app.get("/orders", operatorOnly, (_req, res) => {
+    res.json({ orders: orders.list().map((record) => orderResponse(record, { operator: true })) });
   });
 
   app.get("/orders/:orderId", (req, res) => {
@@ -447,8 +453,8 @@ export function createApp({
   // A sale that was paid and could not be fulfilled (`paid_unfulfilled`) is
   // retried here, without charging again (VT-26). It takes no input: what is
   // sent to the platform is what the order record already holds.
-  app.post("/orders/:orderId/fulfil", async (req, res) => {
-    res.json(orderResponse(await fulfilOrder(deps, String(req.params.orderId))));
+  app.post("/orders/:orderId/fulfil", operatorOnly, async (req, res) => {
+    res.json(orderResponse(await fulfilOrder(deps, String(req.params.orderId)), { operator: true }));
   });
 
   // The same verification as a page, for the owner who clicks "Receipt" in

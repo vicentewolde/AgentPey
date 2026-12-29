@@ -131,7 +131,9 @@ app.get("/api/bazaar", async (_req, res) => {
 
 /** Orders this storefront has issued, so the console can show history. */
 app.get("/api/orders", async (_req, res) => {
-  const response = await fetch(`${GATEWAY_URL}/orders`);
+  // The gateway lists orders only to its operator (REVISION-29DIC VIT-02): this console is the operator's.
+  const token = process.env["ORDERS_ADMIN_TOKEN"];
+  const response = await fetch(`${GATEWAY_URL}/orders`, token === undefined ? {} : { headers: { authorization: `Bearer ${token}` } });
   res.status(response.status).json(await response.json());
 });
 

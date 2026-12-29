@@ -45,12 +45,43 @@ export interface UcpClientOptions {
   readonly agentProfile?: string;
 }
 
+/** A storefront profile or catalogue page is small; anything bigger is not one (REVISION-29DIC VIT-13). */
+const MAX_BODY_BYTES = 2_000_000;
+const REQUEST_TIMEOUT_MS = 10_000;
+
+/** Loopback is allowed over plain http for local stores and tests; everything else must be https. */
+const LOOPBACK = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/;
+/** IP literals of private, link-local (cloud metadata) and unique-local ranges. */
+const PRIVATE_LITERAL = /^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0\.|\[(::1|fc|fd|fe80))/i;
+
+/**
+ * Refuses a URL this client should not fetch on someone's behalf (REVISION-29DIC VIT-13): not http(s), http to anywhere
+ * but loopback, or an address literal in a private range. A hostname that resolves to one is not caught here: that needs
+ * the resolved address, which the gateway's pinned reader (`ucp/platform-profile.ts`) checks.
+ * @throws VitrineeError `ValidationError`
+ */
+export function assertFetchableUrl(url: string): void {
+  if (!URL.canParse(url)) throw new VitrineeError("ValidationError", `not a URL: ${url}`, { details: { url } });
+  const parsed = new URL(url);
+  const loopback = LOOPBACK.test(parsed.hostname);
+  if (parsed.protocol === "http:" ? !loopback : parsed.protocol !== "https:") {
+    throw new VitrineeError("ValidationError", `${url} must be https`, { details: { url } });
+  }
+  if (!loopback && PRIVATE_LITERAL.test(parsed.hostname)) {
+    throw new VitrineeError("ValidationError", `${url} points at a private address`, { details: { url } });
+  }
+}
+
 async function getJson(options: UcpClientOptions, url: string, init?: RequestInit): Promise<unknown> {
+  assertFetchableUrl(url);
   const fetchImpl = options.fetchImpl ?? fetch;
   let res: Response;
   try {
     res = await fetchImpl(url, {
       ...init,
+      // A redirect is an answer, not something to follow: it could lead anywhere, the private network included.
+      redirect: "manual",
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       headers: { accept: "application/json", "UCP-Agent": `profile="${options.agentProfile ?? DEFAULT_UCP_AGENT_PROFILE}"`, ...init?.headers },
     });
   } catch (error) {
@@ -58,8 +89,11 @@ async function getJson(options: UcpClientOptions, url: string, init?: RequestIni
   }
   if (!res.ok) throw new VitrineeError("NetworkError", `${url} answered ${res.status}`, { details: { url, status: res.status } });
   try {
-    return await res.json();
+    const text = await res.text();
+    if (text.length > MAX_BODY_BYTES) throw new VitrineeError("ValidationError", `${url} answered more than ${MAX_BODY_BYTES} bytes`, { details: { url } });
+    return JSON.parse(text) as unknown;
   } catch (error) {
+    if (error instanceof VitrineeError) throw error;
     throw new VitrineeError("ValidationError", `${url} did not answer JSON`, { details: { url }, cause: error });
   }
 }

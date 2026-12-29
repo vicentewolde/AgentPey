@@ -38,7 +38,7 @@ const shirt = {
 type Handler = (body: { query: string; variables: Record<string, unknown> }) => unknown;
 
 /** A fetch stub: the token exchange answers by itself, GraphQL bodies go to `graphql`. */
-function stubFetch(graphql: Handler, tokenStatus = 200) {
+function stubFetch(graphql: Handler, tokenStatus = 200, lookupNodes: { id: string }[] = []) {
   const calls: { url: string; headers: Record<string, string>; body: string }[] = [];
   const impl = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
@@ -48,6 +48,8 @@ function stubFetch(graphql: Handler, tokenStatus = 200) {
     if (url.endsWith("/admin/oauth/access_token")) {
       return new Response(JSON.stringify(tokenStatus === 200 ? { access_token: "tok-1", scope: "read_products", expires_in: 86399 } : { error: "invalid_client" }), { status: tokenStatus });
     }
+    // The lookup of the order a reference may already have produced (VIT-02): nothing, unless a test says so.
+    if (body.includes("OrderByTag")) return new Response(JSON.stringify({ data: { orders: { nodes: lookupNodes } } }), { status: 200 });
     return new Response(JSON.stringify(graphql(JSON.parse(body))), { status: 200 });
   });
   return { impl: impl as unknown as typeof globalThis.fetch, calls };
@@ -67,8 +69,8 @@ const orderInput = ({ productId = "11", quantity = 2, ...overrides }: Partial<Cr
   ...overrides,
 });
 
-const adapterWith = (graphql: Handler, extra: { onWarning?: (m: string, d: Record<string, unknown>) => void } = {}) => {
-  const { impl, calls } = stubFetch(graphql);
+const adapterWith = (graphql: Handler, extra: { onWarning?: (m: string, d: Record<string, unknown>) => void } = {}, lookupNodes: { id: string }[] = []) => {
+  const { impl, calls } = stubFetch(graphql, 200, lookupNodes);
   return { adapter: new ShopifyStoreAdapter({ credentials: CREDENTIALS, fetch: impl, ...extra }), calls };
 };
 
@@ -209,6 +211,28 @@ describe("createOrder", () => {
     expect(JSON.stringify(sent["customAttributes"])).toContain("abc123");
     expect(seen[0]?.options).toMatchObject({ inventoryBehaviour: "DECREMENT_IGNORING_POLICY", sendReceipt: false });
     expect(sent["shippingAddress"]).toMatchObject({ firstName: "Vinny", lastName: "Wolde", city: "Ñuñoa", countryCode: "CL" });
+  });
+
+  it("prices the order with what was charged, not with the price today (REVISION-29DIC VIT-11)", async () => {
+    const seen: { order?: Record<string, unknown> }[] = [];
+    const { adapter } = adapterWith((body) => {
+      if (body.query.includes("orderCreate")) seen.push(body.variables as never);
+      return handler(body);
+    });
+    const order = await adapter.createOrder(orderInput({ lines: [{ productId: "11", quantity: 2, unitPriceLocal: "2000" }] }));
+    expect(order.totalLocal).toBe("4000");
+    expect((seen[0]?.order as Record<string, unknown>)["lineItems"]).toEqual([{ variantId: "gid://shopify/ProductVariant/11", quantity: 2, priceSet: { shopMoney: { amount: "2000", currencyCode: "CLP" } } }]);
+  });
+
+  it("returns the order a reference already produced instead of creating a second one (REVISION-29DIC VIT-02)", async () => {
+    const { adapter, calls } = adapterWith((body) => {
+      if (body.query.includes("orderCreate")) throw new Error("must not create");
+      if (body.query.includes("Order(")) return { data: { order: { id: "gid://shopify/Order/555", customAttributes: [{ key: "vitrinee_reference", value: "vtr_001" }] } } };
+      return handler(body);
+    }, {}, [{ id: "gid://shopify/Order/555" }]);
+    const order = await adapter.createOrder(orderInput());
+    expect(order).toMatchObject({ platformOrderId: "555", reference: "vtr_001" });
+    expect(calls.some((c) => c.body.includes("orderCreate("))).toBe(false);
   });
 
   it("refuses more than the stock, before anything is written", async () => {

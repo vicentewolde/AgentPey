@@ -36,25 +36,25 @@ export function isShopifyShopHost(value: string): boolean {
 }
 
 /** A non-2xx response. `stage` says whether it came from the token exchange or from the API. */
-export class ShopifyHttpError extends Error {
+export class ShopifyHttpError extends VitrineeError {
   constructor(
     readonly status: number,
     readonly path: string,
     readonly apiMessage: string,
     readonly stage: "token" | "api",
   ) {
-    super(`Shopify responded ${status} on ${path}: ${apiMessage}`);
+    super("AdapterError", `Shopify responded ${status} on ${path}: ${apiMessage}`, { details: { status, path, stage } });
     this.name = "ShopifyHttpError";
   }
 }
 
 /** The API answered 200 with a top-level `errors` list (the way GraphQL reports failures). */
-export class ShopifyGraphqlError extends Error {
+export class ShopifyGraphqlError extends VitrineeError {
   constructor(
     readonly messages: string[],
     readonly codes: string[],
   ) {
-    super(`Shopify GraphQL error: ${messages.join("; ")}`);
+    super("AdapterError", `Shopify GraphQL error: ${messages.join("; ")}`, { details: { codes } });
     this.name = "ShopifyGraphqlError";
   }
 }

@@ -46,7 +46,7 @@ describe("VIT-03: anonymous checkout sessions are never swept or capped", () => 
     close = undefined;
   });
 
-  it.fails("expired sessions are removed once new ones are created (REVISION-29DIC VIT-03)", async () => {
+  it("expired sessions are removed once new ones are created (REVISION-29DIC VIT-03)", async () => {
     const s = await store();
     close = s.close;
     for (let i = 0; i < 20; i += 1) expect((await s.open()).status).toBe(201);
@@ -57,7 +57,7 @@ describe("VIT-03: anonymous checkout sessions are never swept or capped", () => 
     expect(storedCount(s.sessions)).toBeLessThan(21);
   });
 
-  it.fails("an anonymous caller that opens hundreds of sessions in a row is throttled at some point (REVISION-29DIC VIT-03)", async () => {
+  it("an anonymous caller that opens hundreds of sessions in a row is throttled at some point (REVISION-29DIC VIT-03)", async () => {
     const s = await store();
     close = s.close;
     const statuses: number[] = [];

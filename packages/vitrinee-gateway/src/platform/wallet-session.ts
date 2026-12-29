@@ -47,6 +47,10 @@ interface Pending {
 
 export class WalletSessions {
   private readonly pending = new Map<string, Pending>();
+  /** The live challenge of each account, so asking again replaces it without scanning. */
+  /** Session ids ended by `revoke`, with the time each would have expired. */
+  private readonly revoked = new Map<string, number>();
+  private readonly byAccount = new Map<string, string>();
   private readonly key: Buffer;
   private readonly clock: () => number;
 
@@ -60,9 +64,11 @@ export class WalletSessions {
   issueChallenge(account: string, host: string): Challenge {
     if (!isStellarAccount(account)) throw new VitrineeError("ValidationError", "not a Stellar account public key (G...)");
     this.prune();
-    if (this.pending.size >= MAX_PENDING) {
-      throw new VitrineeError("NetworkError", "too many sign-ins in progress; try again in a minute");
-    }
+    // One live challenge per account: asking again replaces the earlier one, so a flood from one account is one entry.
+    const earlier = this.byAccount.get(account);
+    if (earlier !== undefined) this.drop(earlier);
+    // At the ceiling the oldest challenge makes room, instead of locking everyone out (REVISION-29DIC VIT-10).
+    while (this.pending.size >= MAX_PENDING) this.drop(this.pending.keys().next().value as string);
     const nonce = randomBytes(16).toString("hex");
     const expiresAt = this.clock() + CHALLENGE_TTL_MS;
     const message = [
@@ -73,6 +79,7 @@ export class WalletSessions {
       `Expires: ${new Date(expiresAt).toISOString()}`,
     ].join("\n");
     this.pending.set(nonce, { account, message, expiresAt });
+    this.byAccount.set(account, nonce);
     return { nonce, message, expiresAt: new Date(expiresAt).toISOString() };
   }
 
@@ -84,7 +91,7 @@ export class WalletSessions {
    */
   verifyProof(account: string, nonce: string, signature: string): string {
     const found = this.pending.get(nonce);
-    this.pending.delete(nonce);
+    this.drop(nonce);
     if (found === undefined || found.expiresAt <= this.clock()) {
       throw new VitrineeError("WalletProofInvalid", "the sign-in challenge is unknown, expired or already used; start again");
     }
@@ -100,7 +107,7 @@ export class WalletSessions {
   /** The `Set-Cookie` value that opens a session for `account`. */
   sessionCookie(account: string, secure: boolean): string {
     const expiresAt = this.clock() + SESSION_TTL_MS;
-    const payload = Buffer.from(JSON.stringify({ v: 1, sub: account, exp: expiresAt }), "utf8").toString("base64url");
+    const payload = Buffer.from(JSON.stringify({ v: 1, sub: account, exp: expiresAt, jti: randomBytes(12).toString("hex") }), "utf8").toString("base64url");
     const value = `${payload}.${this.mac(payload)}`;
     // No `Domain`: host-only, so it never reaches `<slug>.vitrinee.agentpey.com`.
     return [`${SESSION_COOKIE}=${value}`, "Path=/", "HttpOnly", "SameSite=Strict", `Max-Age=${SESSION_TTL_MS / 1000}`, ...(secure ? ["Secure"] : [])].join("; ");
@@ -110,8 +117,26 @@ export class WalletSessions {
     return [`${SESSION_COOKIE}=`, "Path=/", "HttpOnly", "SameSite=Strict", "Max-Age=0", ...(secure ? ["Secure"] : [])].join("; ");
   }
 
-  /** The account of a valid, unexpired session in `cookieHeader`, or `undefined`. Never throws. */
+  /**
+   * Ends the session in `cookieHeader` for good (REVISION-29DIC VIT-15): a copy of that cookie stops working too, not
+   * just the browser's. Revoked ids are remembered until their session would have expired anyway.
+   */
+  revoke(cookieHeader: string | undefined): void {
+    const claims = this.claimsOf(cookieHeader);
+    if (claims?.jti === undefined) return;
+    const now = this.clock();
+    for (const [jti, exp] of this.revoked) if (exp <= now) this.revoked.delete(jti);
+    this.revoked.set(claims.jti, claims.exp);
+  }
+
+  /** The account of a valid, unexpired, unrevoked session in `cookieHeader`, or `undefined`. Never throws. */
   readSession(cookieHeader: string | undefined): string | undefined {
+    const claims = this.claimsOf(cookieHeader);
+    if (claims === undefined || (claims.jti !== undefined && this.revoked.has(claims.jti))) return undefined;
+    return claims.sub;
+  }
+
+  private claimsOf(cookieHeader: string | undefined): { sub: string; exp: number; jti?: string } | undefined {
     const raw = readCookie(cookieHeader, SESSION_COOKIE);
     if (raw === undefined) return undefined;
     const [payload, mac, ...rest] = raw.split(".");
@@ -120,10 +145,10 @@ export class WalletSessions {
     const given = Buffer.from(mac, "utf8");
     if (expected.length !== given.length || !timingSafeEqual(expected, given)) return undefined;
     try {
-      const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { v?: unknown; sub?: unknown; exp?: unknown };
+      const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { v?: unknown; sub?: unknown; exp?: unknown; jti?: unknown };
       if (claims.v !== 1 || typeof claims.sub !== "string" || typeof claims.exp !== "number") return undefined;
       if (claims.exp <= this.clock() || !isStellarAccount(claims.sub)) return undefined;
-      return claims.sub;
+      return { sub: claims.sub, exp: claims.exp, ...(typeof claims.jti === "string" ? { jti: claims.jti } : {}) };
     } catch {
       return undefined;
     }
@@ -135,7 +160,14 @@ export class WalletSessions {
 
   private prune(): void {
     const now = this.clock();
-    for (const [nonce, entry] of this.pending) if (entry.expiresAt <= now) this.pending.delete(nonce);
+    for (const [nonce, entry] of this.pending) if (entry.expiresAt <= now) this.drop(nonce);
+  }
+
+  /** Forgets a challenge and the account's pointer to it. */
+  private drop(nonce: string): void {
+    const entry = this.pending.get(nonce);
+    if (entry !== undefined && this.byAccount.get(entry.account) === nonce) this.byAccount.delete(entry.account);
+    this.pending.delete(nonce);
   }
 }
 

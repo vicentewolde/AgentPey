@@ -62,6 +62,12 @@ export interface PaymentRef {
 export interface OrderLineInput {
   productId: string;
   quantity: number;
+  /**
+   * The unit price the buyer was charged, in the store's currency (REVISION-29DIC VIT-11). When present the
+   * platform order carries it instead of the product's price today, so a repricing between the quote and the
+   * order never makes the order disagree with the payment and the receipt.
+   */
+  unitPriceLocal?: string;
 }
 
 export interface CreateOrderInput {
@@ -139,4 +145,9 @@ export interface StoreAdapter {
   /** Creates a *paid* order. Must decrement stock or fail with `OutOfStock`. */
   createOrder(input: CreateOrderInput): Promise<PlatformOrder>;
   getOrder(platformOrderId: string): Promise<PlatformOrder | null>;
+  /**
+   * The order already created for a Vitrinee `reference`, if the platform has one (REVISION-29DIC VIT-02). `createOrder`
+   * of the platform adapters calls it first, so a retry after a lost response never makes a second order.
+   */
+  findOrderByReference?(reference: string): Promise<PlatformOrder | null>;
 }

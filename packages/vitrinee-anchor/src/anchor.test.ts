@@ -197,3 +197,21 @@ describe("verifyReceipt", () => {
     expect(result.checks.anchored).toEqual({ ok: false, reason: "no receipt registry configured", registry: null });
   });
 });
+
+describe("REVISION-29DIC VIT-07: checkSettlement never throws and never hangs", () => {
+  it("answers ok:false for a Horizon that returns something that is not JSON", async () => {
+    const broken = (async () => new Response("<html>bad gateway</html>", { status: 200 })) as unknown as typeof fetch;
+    const check = await checkSettlement(claims(), { horizonUrl: "https://h", fetchImpl: broken });
+    expect(check.ok).toBe(false);
+    expect(check.reason).toContain("could not read the settlement");
+  });
+
+  it("gives up on a Horizon that never answers, within the timeout", async () => {
+    const hanging = ((_url: string, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("aborted"))))) as unknown as typeof fetch;
+    const started = Date.now();
+    const check = await checkSettlement(claims(), { horizonUrl: "https://h", fetchImpl: hanging, timeoutMs: 50 });
+    expect(check.ok).toBe(false);
+    expect(Date.now() - started).toBeLessThan(2_000);
+  });
+});

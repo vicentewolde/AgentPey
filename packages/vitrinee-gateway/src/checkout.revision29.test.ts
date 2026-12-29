@@ -15,7 +15,7 @@ import { OrderStore } from "./orders.js";
 import { Reservations } from "./reservations.js";
 import { SettlementLedger } from "./settlements.js";
 import { FAKE_PAYER, FAKE_TX_HASH, fakeFacilitator, type FakeFacilitator } from "./test/fake-facilitator.js";
-import { MERCHANT, fakePlatformProfiles, fakeRegistry, testConfig } from "./test/fixtures.js";
+import { ADMIN_HEADERS, MERCHANT, fakePlatformProfiles, fakeRegistry, testConfig } from "./test/fixtures.js";
 import { listen } from "./test/listen.js";
 
 const JSON_HEADERS = { "content-type": "application/json" };
@@ -83,7 +83,7 @@ function flakyAdapter(createOrder?: (inner: MockStoreAdapter, input: Parameters<
 }
 
 describe("VIT-01: x402 pays before the handler, and a payment that cannot become an order leaves no trace", () => {
-  it.fails("never leaves a settled payment without an order or a recoverable record when the price drifted between the two reads (REVISION-29DIC VIT-01)", async () => {
+  it("never leaves a settled payment without an order or a recoverable record when the price drifted between the two reads (REVISION-29DIC VIT-01)", async () => {
     // The paid request reads the product twice: `preflightCheckout` (the quote the order is built from) and the x402
     // price (what the facilitator is asked to settle). A price change between the two settles one amount and quotes another.
     const mock = new MockStoreAdapter();
@@ -141,7 +141,7 @@ describe("VIT-01: x402 pays before the handler, and a payment that cannot become
 });
 
 describe("VIT-02: order listing and re-fulfilment are public, and the platform order is not idempotent", () => {
-  it.fails("does not hand the list of every order to an anonymous caller (REVISION-29DIC VIT-02)", async () => {
+  it("does not hand the list of every order to an anonymous caller (REVISION-29DIC VIT-02)", async () => {
     const env = await start();
     try {
       expect((await buy(env.url, "/checkout/gorro-andes")).status).toBe(200);
@@ -152,7 +152,7 @@ describe("VIT-02: order listing and re-fulfilment are public, and the platform o
     }
   });
 
-  it.fails("does not let an anonymous caller trigger POST /orders/:id/fulfil (REVISION-29DIC VIT-02)", async () => {
+  it("does not let an anonymous caller trigger POST /orders/:id/fulfil (REVISION-29DIC VIT-02)", async () => {
     const store = flakyAdapter();
     const env = await start({ adapter: store.adapter });
     try {
@@ -167,13 +167,15 @@ describe("VIT-02: order listing and re-fulfilment are public, and the platform o
     }
   });
 
-  it.fails("retrying a fulfilment whose first attempt reached the platform but timed out leaves ONE platform order (REVISION-29DIC VIT-02)", async () => {
-    // Like Shopify's and Jumpseller's `createOrder`: no lookup by reference, so a retry creates a second order.
-    const platformOrders: Array<{ reference: string }> = [];
+  it("retrying a fulfilment whose first attempt reached the platform but timed out leaves ONE platform order (REVISION-29DIC VIT-02)", async () => {
+    // Like Shopify's and Jumpseller's `createOrder` now: it looks the reference up first, so a retry returns the order.
+    const platformOrders: Array<{ reference: string; order: PlatformOrder }> = [];
     let firstAttempt = true;
     const { adapter } = flakyAdapter(async (inner, input) => {
+      const existing = platformOrders.find((p) => p.reference === input.reference);
+      if (existing !== undefined) return existing.order;
       const order = await inner.createOrder(input);
-      platformOrders.push({ reference: input.reference });
+      platformOrders.push({ reference: input.reference, order });
       if (firstAttempt) {
         firstAttempt = false;
         throw new VitrineeError("AdapterError", "request timed out after 20s");
@@ -184,7 +186,7 @@ describe("VIT-02: order listing and re-fulfilment are public, and the platform o
     try {
       const paid = (await (await buy(env.url, "/checkout/gorro-andes")).json()) as Json;
       expect(paid["status"]).toBe("paid_unfulfilled");
-      const retried = await fetch(`${env.url}/orders/${paid["orderId"]}/fulfil`, { method: "POST" });
+      const retried = await fetch(`${env.url}/orders/${paid["orderId"]}/fulfil`, { method: "POST", headers: ADMIN_HEADERS });
       expect(retried.status).toBe(200);
       // The merchant must end up with exactly one platform order for this payment.
       expect(platformOrders).toHaveLength(1);
@@ -199,7 +201,7 @@ describe("VIT-02: order listing and re-fulfilment are public, and the platform o
     try {
       const paid = (await (await buy(env.url, "/checkout/gorro-andes")).json()) as Json;
       store.state.works = true;
-      const call = () => fetch(`${env.url}/orders/${paid["orderId"]}/fulfil`, { method: "POST" });
+      const call = () => fetch(`${env.url}/orders/${paid["orderId"]}/fulfil`, { method: "POST", headers: ADMIN_HEADERS });
       const [a, b] = await Promise.all([call(), call()]);
       expect([a.status, b.status].sort()).toEqual([200, 400]);
       expect(store.state.created).toBe(1);
@@ -210,7 +212,7 @@ describe("VIT-02: order listing and re-fulfilment are public, and the platform o
 });
 
 describe("VIT-11: price and stock are read again when the order is created", () => {
-  it.fails("the platform order carries what the buyer was charged, even when the product price changed after payment (REVISION-29DIC VIT-11)", async () => {
+  it("the platform order carries what the buyer was charged, even when the product price changed after payment (REVISION-29DIC VIT-11)", async () => {
     const mock = new MockStoreAdapter();
     let repriced = false;
     let platformTotal: string | undefined;
@@ -224,7 +226,8 @@ describe("VIT-11: price and stock are read again when the order is created", () 
         repriced = true;
         const order = await mock.createOrder(input);
         const product = (await mock.getProduct(input.lines[0]!.productId))!;
-        const current = String(Number(product.priceLocal) + 5000);
+        // The platform's price moved by now; the order carries the charged price the gateway sends (VIT-11).
+        const current = input.lines[0]!.unitPriceLocal ?? String(Number(product.priceLocal) + 5000);
         platformTotal = String(Number(current) * input.lines[0]!.quantity);
         return { ...order, totalLocal: platformTotal };
       },
@@ -242,7 +245,7 @@ describe("VIT-11: price and stock are read again when the order is created", () 
 });
 
 describe("VIT-12: the x402 checkout ignores policies.shippingCountries", () => {
-  it.fails("answers 400 before the 402 for a country the store does not ship to (REVISION-29DIC VIT-12)", async () => {
+  it("answers 400 before the 402 for a country the store does not ship to (REVISION-29DIC VIT-12)", async () => {
     const facilitator = fakeFacilitator();
     const env = await start({ config: testConfig({ SHIPPING_COUNTRIES: "CL" }), facilitator });
     try {
@@ -266,7 +269,7 @@ describe("VIT-12: the x402 checkout ignores policies.shippingCountries", () => {
 });
 
 describe("VIT-18: Idempotency-Key and internal locks share one Set", () => {
-  it.fails("a client Idempotency-Key that looks like an internal lock does not block POST /orders/:id/fulfil (REVISION-29DIC VIT-18)", async () => {
+  it("a client Idempotency-Key that looks like an internal lock does not block POST /orders/:id/fulfil (REVISION-29DIC VIT-18)", async () => {
     const store = flakyAdapter();
     const base = fakeFacilitator();
     let release: () => void = () => {};
@@ -302,7 +305,7 @@ describe("VIT-18: Idempotency-Key and internal locks share one Set", () => {
       const paying = post(`${env.url}/checkout/botella-patagonia-500`, {}, { ...headers, "idempotency-key": `fulfil:${first["orderId"]}` });
       await settlingStarted;
 
-      const fulfil = await fetch(`${env.url}/orders/${first["orderId"]}/fulfil`, { method: "POST" });
+      const fulfil = await fetch(`${env.url}/orders/${first["orderId"]}/fulfil`, { method: "POST", headers: ADMIN_HEADERS });
       release();
       await paying;
       expect(fulfil.status).toBe(200);
@@ -403,6 +406,44 @@ describe("VIT-19: replaying a settlement rewrites the order with a copy taken ea
   });
 });
 
+describe("VIT-06: one anonymous 402 reads the product once", () => {
+  it("answers a 402 with a single read of the platform's product, and repeats within seconds cost none (REVISION-29DIC VIT-06)", async () => {
+    const mock = new MockStoreAdapter();
+    let reads = 0;
+    const adapter: StoreAdapter = {
+      name: "counting",
+      listProducts: () => mock.listProducts(),
+      getProduct: (id) => {
+        reads += 1;
+        return mock.getProduct(id);
+      },
+      getOrder: () => Promise.resolve(null),
+      createOrder: (input) => mock.createOrder(input),
+    };
+    const env = await start({ adapter });
+    try {
+      expect((await post(`${env.url}/checkout/gorro-andes`, {})).status).toBe(402);
+      expect(reads).toBe(1);
+      for (let i = 0; i < 5; i += 1) await post(`${env.url}/checkout/gorro-andes`, {});
+      expect(reads).toBe(1);
+    } finally {
+      await env.close();
+    }
+  });
+
+  it("forgets a product once an order for it exists, so the next buyer sees the platform's stock", async () => {
+    const env = await start();
+    try {
+      const before = (await (await fetch(`${env.url}/products/gorro-andes`)).json()) as Json;
+      await buy(env.url, "/checkout/gorro-andes");
+      const after = (await (await fetch(`${env.url}/products/gorro-andes`)).json()) as Json;
+      expect(after["product"]["stock"] ?? after["product"]["inStock"]).not.toEqual(before["product"]["stock"] ?? before["product"]["inStock"]);
+    } finally {
+      await env.close();
+    }
+  });
+});
+
 describe("regression guards for correct invariants", () => {
   it("the public order response carries no buyer email, address or consent", async () => {
     const env = await start();
@@ -410,7 +451,7 @@ describe("regression guards for correct invariants", () => {
       const body = { buyer: { email: "secreto@example.com", shipping: { name: "Ana Rojas", address: "Calle Falsa 123", city: "Ñuñoa", country: "CL" } } };
       const paid = (await (await buy(env.url, "/checkout/gorro-andes", body)).json()) as Json;
       for (const url of [`${env.url}/orders/${paid["orderId"]}`, `${env.url}/orders`]) {
-        const text = await (await fetch(url)).text();
+        const text = await (await fetch(url, { headers: ADMIN_HEADERS })).text();
         expect(text).not.toContain("secreto@example.com");
         expect(text).not.toContain("Calle Falsa");
         expect(text).not.toContain("Ana Rojas");

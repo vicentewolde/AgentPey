@@ -207,6 +207,11 @@ export interface CheckoutSessionPersistence {
    * settlement. Absent for a persistence that cannot list them: those stores reconcile nothing.
    */
   listStranded?(): Promise<CheckoutSession[]>;
+  /**
+   * Forgets the sessions that expired and never reached a payment (REVISION-29DIC VIT-03). Absent for a persistence
+   * that sweeps by other means: the Postgres one is swept by the platform's own maintenance, not by requests.
+   */
+  sweepExpired?(now: Date): Promise<void>;
 }
 
 /** Sessions of one process, gone on restart. The single-store gateway and the tests use it. */
@@ -220,6 +225,17 @@ export class MemoryCheckoutSessions implements CheckoutSessionPersistence {
 
   async save(session: CheckoutSession): Promise<void> {
     this.sessions.set(session.id, structuredClone(checkoutSessionSchema.parse(session)));
+  }
+
+  async sweepExpired(now: Date): Promise<void> {
+    for (const [id, session] of this.sessions) {
+      // A session whose payment may have moved stays, whatever its age: reconciliation still has to find it.
+      if (Date.parse(session.expiresAt) < now.getTime() && session.status !== "complete_in_progress" && session.settlement === null) this.sessions.delete(id);
+    }
+  }
+
+  get size(): number {
+    return this.sessions.size;
   }
 
   async listStranded(): Promise<CheckoutSession[]> {

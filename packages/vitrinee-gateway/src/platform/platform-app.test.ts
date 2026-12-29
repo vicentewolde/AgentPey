@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { OrderPersistence, OrderRecord } from "../orders.js";
 import { fakeFacilitator } from "../test/fake-facilitator.js";
-import { REGISTRY_ID, fakeRegistry } from "../test/fixtures.js";
+import { ADMIN_HEADERS, REGISTRY_ID, TEST_ADMIN_TOKEN, fakeRegistry } from "../test/fixtures.js";
 import { listen } from "../test/listen.js";
 import { MemoryComercioStore, sealComercio, type Comercio } from "./comercios.js";
 import { createPlatformApp } from "./platform-app.js";
@@ -15,7 +15,7 @@ import { createSecretBox, generateMasterKey } from "./secret-box.js";
 import { StorefrontPool } from "./storefronts.js";
 
 const PLATFORM = "vitrinee.test";
-const ENV = { RECEIPT_REGISTRY_ID: REGISTRY_ID, FX_RATE_CLP_USD: "950" };
+const ENV = { RECEIPT_REGISTRY_ID: REGISTRY_ID, FX_RATE_CLP_USD: "950", ORDERS_ADMIN_TOKEN: TEST_ADMIN_TOKEN };
 
 interface Reply {
   status: number;
@@ -195,8 +195,8 @@ describe("the multi-merchant platform (T103, C-142)", () => {
     expect(paid.status).toBe(200);
     const orderId = (paid.body as { orderId: string }).orderId;
 
-    const ordersA = (await call(base, "tienda-a.vitrinee.test", "/orders")).body as { orders: { orderId: string }[] };
-    const ordersB = (await call(base, "tienda-b.vitrinee.test", "/orders")).body as { orders: unknown[] };
+    const ordersA = (await call(base, "tienda-a.vitrinee.test", "/orders", { headers: ADMIN_HEADERS })).body as { orders: { orderId: string }[] };
+    const ordersB = (await call(base, "tienda-b.vitrinee.test", "/orders", { headers: ADMIN_HEADERS })).body as { orders: unknown[] };
     expect(ordersA.orders.map((o) => o.orderId)).toEqual([orderId]);
     expect(ordersB.orders).toEqual([]);
     expect((await call(base, "tienda-b.vitrinee.test", `/orders/${orderId}`)).status).toBe(404);
@@ -206,7 +206,7 @@ describe("the multi-merchant platform (T103, C-142)", () => {
   it("finds the same orders after a restart, because they live in storage, not in the process", async () => {
     const fresh = await listen(createPlatformApp({ platformHost: PLATFORM, pool: pool(), comercios, rootComercio: undefined }));
     try {
-      const orders = (await call(fresh.url, "tienda-a.vitrinee.test", "/orders")).body as { orders: unknown[] };
+      const orders = (await call(fresh.url, "tienda-a.vitrinee.test", "/orders", { headers: ADMIN_HEADERS })).body as { orders: unknown[] };
       expect(orders.orders).toHaveLength(1);
       expect((await call(fresh.url, PLATFORM, MANIFEST_PATH)).status).toBe(404);
     } finally {
@@ -242,6 +242,22 @@ describe("a storefront rebuilt after its comercio changes (T147)", () => {
     expect(calls).toEqual(["stop", "idle"]);
     second!.orderEvents.stop();
     second!.anchors.stop();
+    first!.anchors.stop();
+  });
+
+  it("builds ONE new app when two requests see the changed comercio at once (REVISION-29DIC VIT-20)", async () => {
+    const box = createSecretBox(generateMasterKey());
+    let current = sealComercio({ slug: "tienda-d", name: "Tienda D", payTo: Keypair.random().publicKey(), signingSecret: Keypair.random().secret(), credentials: { kind: "mock" } }, box, new Date("2026-10-05T10:00:00.000Z"));
+    const comercios = { create: async () => {}, list: async () => [current], getBySlug: async (slug: string) => (slug === current.slug ? current : undefined) };
+    const table = new Table();
+    const pool = new StorefrontPool({ comercios, box, env: ENV, ordersFor: (c) => table.for(c), lookupTtlMs: 0, appDeps: () => ({ facilitator: fakeFacilitator(), ...fakeRegistry() }) });
+    const first = await pool.get("tienda-d");
+    current = { ...current, updatedAt: "2026-10-05T11:00:00.000Z" };
+    const [a, b] = await Promise.all([pool.get("tienda-d"), pool.get("tienda-d")]);
+    expect(a).toBe(b);
+    expect(a).not.toBe(first);
+    a!.orderEvents.stop();
+    a!.anchors.stop();
     first!.anchors.stop();
   });
 });

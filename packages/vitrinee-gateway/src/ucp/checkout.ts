@@ -56,6 +56,7 @@ import { applyConsent, buyerConsentOf, consentGaps, defaultConsent, parseConsent
 import { isDeliverableUrl, type OrderEvents } from "./order-events.js";
 import type { PlatformP256Key } from "./platform-profile.js";
 import { platformRefusal } from "./platform-policy.js";
+import { RateLimiter } from "../rate-limit.js";
 import { IdempotencyCache, requestHash } from "./idempotency.js";
 import { ucpPlatformOf, ucpVersionOf } from "./negotiation.js";
 import { stellarX402Config, stellarX402HandlerVersion } from "./profile.js";
@@ -821,6 +822,9 @@ async function idempotent(
   await run();
 }
 
+/** How many checkout sessions one address may open in a minute. */
+const SESSIONS_PER_MINUTE = 120;
+
 export function registerUcpCheckout(app: Express, prefix: string, deps: UcpCheckoutDeps, originOf: (req: Request) => string): void {
   const viewOf = (req: Request, res: Response): View => {
     const platform = ucpPlatformOf(res);
@@ -841,11 +845,17 @@ export function registerUcpCheckout(app: Express, prefix: string, deps: UcpCheck
   const idempotency = new IdempotencyCache(deps.now);
   const notFound = (res: Response, id: string) => sendError(res, 404, "not_found", `no checkout session "${id}"`);
 
+  // Opening a session is anonymous and reads the merchant's platform: one caller cannot open them without end (VIT-03).
+  const openLimiter = new RateLimiter(SESSIONS_PER_MINUTE, 60_000);
   app.post(
     `${prefix}/checkout-sessions`,
-    ucpRoute(deps, (req, res) => idempotent(idempotency, req, res, async () => {
+    ucpRoute(deps, async (req, res) => {
+      if (!openLimiter.hit(req.ip ?? "unknown")) return sendError(res, 429, "rate_limited", "too many checkout sessions opened: try again in a minute");
+      return idempotent(idempotency, req, res, async () => {
       const input = sessionInput.parse(req.body ?? {});
       const now = deps.now();
+      // Sessions past their expiry are of no use to anyone: forget them as new ones come (VIT-03).
+      await deps.sessions.sweepExpired?.(now);
       const session: CheckoutSession = {
         id: newSessionId(now),
         status: "incomplete",
@@ -883,7 +893,8 @@ export function registerUcpCheckout(app: Express, prefix: string, deps: UcpCheck
       const messages = [...(await refresh(deps, session)), ...consentNotice(consent)];
       await deps.sessions.save(session);
       res.status(201).json(await checkoutResponse(deps, session, view, messages));
-    })),
+    });
+    }),
   );
 
   app.get(

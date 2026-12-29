@@ -10,7 +10,7 @@
  */
 import { VitrineeError, currencyDecimals } from "@vitrinee/core";
 
-import { orderTotalLocal, platformLines, resolveOrderLines } from "../lines.js";
+import { assertOrderLines, lineUnitPriceLocal, orderTotalLocal, platformLines, resolveOrderLines } from "../lines.js";
 
 import type { CreateOrderInput, PlatformOrder, Product, StoreAdapter } from "../types.js";
 import { JumpsellerClient, JumpsellerHttpError } from "./client.js";
@@ -97,7 +97,11 @@ export class JumpsellerStoreAdapter implements StoreAdapter {
   }
 
   async createOrder(input: CreateOrderInput): Promise<PlatformOrder> {
-    const products = await resolveOrderLines(input.lines, (id) => this.getProduct(id));
+    // A retry after a lost response must not make a second order (VIT-02): the money is already taken.
+    assertOrderLines(input.lines);
+    const existing = await this.findOrderByReference(input.reference);
+    if (existing !== null) return existing;
+        const products = await resolveOrderLines(input.lines, (id) => this.getProduct(id));
     const decimals = currencyDecimals(this.currency);
     const totalLocal = orderTotalLocal(input.lines, products, this.currency);
 
@@ -112,7 +116,7 @@ export class JumpsellerStoreAdapter implements StoreAdapter {
           customer: this.toCustomer(input),
           products: input.lines.map((line) => {
             const product = products.get(line.productId)!;
-            return { id: Number(product.id), qty: line.quantity, price: apiNumberFromDecimal(product.priceLocal, decimals, "price") };
+            return { id: Number(product.id), qty: line.quantity, price: apiNumberFromDecimal(lineUnitPriceLocal(line, product), decimals, "price") };
           }),
         },
       },
@@ -133,6 +137,18 @@ export class JumpsellerStoreAdapter implements StoreAdapter {
       buyer: structuredClone(input.buyer),
       createdAt: created.order.created_at ?? new Date().toISOString(),
     };
+  }
+
+  /**
+   * Looks for the order a reference already produced among the store's latest orders: Jumpseller cannot search by
+   * note, but `annotate` writes `Vitrinee <reference>` there. A failed lookup propagates: better a sale waiting for
+   * its retry than a second order for the same payment.
+   */
+  async findOrderByReference(reference: string): Promise<PlatformOrder | null> {
+    const envelopes = await this.call<JumpsellerOrderEnvelope[]>("/orders.json", { query: { limit: PAGE_SIZE, page: 1 } });
+    if (!Array.isArray(envelopes)) return null;
+    const match = envelopes.find((envelope) => referenceFrom(envelope.order.additional_information ?? "") === reference);
+    return match === undefined ? null : this.toPlatformOrder(match.order);
   }
 
   async getOrder(platformOrderId: string): Promise<PlatformOrder | null> {

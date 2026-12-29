@@ -40,6 +40,10 @@ export const ERROR_CODES = [
   "DownloadDenied",
   // The digital file could not be fetched from where the store keeps it (T188).
   "DownloadUnavailable",
+  // An operator-only route called without the store's operator token (REVISION-29DIC VIT-02).
+  "OperatorRequired",
+  // Too many requests from one caller in a window (REVISION-29DIC VIT-03, VIT-09, VIT-10).
+  "RateLimited",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -77,6 +81,8 @@ export const ERROR_HTTP_STATUS: Readonly<Record<ErrorCode, number>> = {
   EvidenceReadDenied: 401,
   DownloadDenied: 401,
   DownloadUnavailable: 502,
+  OperatorRequired: 401,
+  RateLimited: 429,
 };
 
 export interface VitrineeErrorOptions {

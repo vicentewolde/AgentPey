@@ -12,12 +12,17 @@ export const MERCHANT = USDC_TESTNET.issuer;
 export const SIGNER = Keypair.random();
 export const REGISTRY_ID = "CADILO6QYG3CT2PXEWIKOYLUACPXEP4P645L5HF6WVI2K7BSVN23ZTM5";
 
+/** The operator token every test store is configured with (VIT-02). */
+export const TEST_ADMIN_TOKEN = "test-operator-token-0123456789";
+export const ADMIN_HEADERS = { authorization: `Bearer ${TEST_ADMIN_TOKEN}` };
+
 export function testConfig(env: Record<string, string> = {}): GatewayConfig {
   return loadConfig({
     MERCHANT_STELLAR_ACCOUNT: MERCHANT,
     MERCHANT_SIGNING_SECRET: SIGNER.secret(),
     RECEIPT_REGISTRY_ID: REGISTRY_ID,
     FX_RATE_CLP_USD: "950",
+    ORDERS_ADMIN_TOKEN: TEST_ADMIN_TOKEN,
     ...env,
   });
 }
