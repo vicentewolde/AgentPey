@@ -370,7 +370,7 @@ async function connectWallet() {
     setStatus(status, true, { key: "walletWaiting" });
     const address = (await AgentpeyWallet.connect()).address;
 
-    const { body: challenge } = await api("/api/wallet/challenge", { method: "POST" });
+    const { body: challenge } = await api("/api/wallet/challenge?purpose=consent", { method: "POST" });
     if (!challenge.ok) throw { body: challenge };
 
     setStatus(status, true, { key: "walletSignVerify" });

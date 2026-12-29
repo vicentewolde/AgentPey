@@ -795,7 +795,7 @@ async function apiCall(method,path,token,body){
   return {status:r.status,body:j};
 }
 async function walletSignIn(){
-  var ch=await apiCall("POST","/api/wallet/challenge");
+  var ch=await apiCall("POST","/api/wallet/challenge?purpose=cuenta");
   if(ch.status!==200)throw new Error("No se pudo pedir el desafío a agentpey.com.");
   var address=(await AgentpeyWallet.connect()).address;
   var sig=(await AgentpeyWallet.signMessage(ch.body.message,address)).signature;

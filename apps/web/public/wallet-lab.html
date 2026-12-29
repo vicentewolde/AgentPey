@@ -198,7 +198,7 @@
 
   document.getElementById("message").addEventListener("click", function () {
     status("message-status", null, t("waiting"));
-    post("/api/wallet/challenge").then(function (challenge) {
+    post("/api/wallet/challenge?purpose=lab").then(function (challenge) {
       if (!challenge.ok) throw challenge;
       return wallet.signMessage(challenge.message, address).then(function (signed) {
         report.signsMessage = true;

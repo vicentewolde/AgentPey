@@ -64,3 +64,40 @@ describe("challengeMessage", () => {
     expect(challengeMessage("n")).toContain("AgentPey");
   });
 });
+
+
+describe("challenge purposes (REVISION-29DIC WEB-07)", () => {
+  it("names the site and the purpose, so a signature for one purpose is not the message of another", async () => {
+    const { WALLET_CHALLENGE_PURPOSES, isChallengePurpose } = await import("./wallet-session.js");
+    expect(challengeMessage("n1", "cuenta")).toContain("Site: agentpey.com");
+    expect(challengeMessage("n1", "cuenta")).toContain("Purpose: cuenta");
+    for (const a of WALLET_CHALLENGE_PURPOSES) {
+      for (const b of WALLET_CHALLENGE_PURPOSES) {
+        if (a !== b) expect(challengeMessage("n1", a)).not.toBe(challengeMessage("n1", b));
+      }
+    }
+    expect(isChallengePurpose("cuenta")).toBe(true);
+    expect(isChallengePurpose("admin")).toBe(false);
+  });
+
+  it("a nonce signed for cuenta does not verify as a session message", async () => {
+    const { Keypair } = await import("@stellar/stellar-sdk");
+    const { signStellarMessage, verifyStellarMessage } = await import("@agentpass/core");
+    const keypair = Keypair.random();
+    const signature = signStellarMessage(keypair, challengeMessage("n2", "cuenta"));
+    expect(verifyStellarMessage(keypair.publicKey(), challengeMessage("n2", "cuenta"), signature)).toBe(true);
+    expect(verifyStellarMessage(keypair.publicKey(), challengeMessage("n2", "session"), signature)).toBe(false);
+  });
+});
+
+describe("sessionCookieHeader (REVISION-29DIC WEB-05)", () => {
+  it("is HttpOnly, SameSite=Lax, has a lifetime, and is Secure on https", async () => {
+    const { sessionCookieHeader } = await import("./wallet-session.js");
+    const header = sessionCookieHeader("abc", true);
+    expect(header).toContain("HttpOnly");
+    expect(header).toContain("SameSite=Lax");
+    expect(header).toMatch(/Max-Age=\d+/);
+    expect(header).toContain("Secure");
+    expect(sessionCookieHeader("abc", false)).not.toContain("Secure");
+  });
+});

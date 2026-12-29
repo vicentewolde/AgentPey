@@ -142,8 +142,10 @@ import {
   SESSION_COOKIE,
   WALLET_CHALLENGE_TTL_MS,
   challengeMessage,
+  isChallengePurpose,
   isValidSessionId,
   parseCookies,
+  sessionCookieHeader,
 } from "./wallet-session.js";
 
 const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
@@ -296,8 +298,9 @@ function getSession(req: IncomingMessage): DemoSession | undefined {
   return sessionId === undefined ? undefined : sessions.get(sessionId);
 }
 
-function withSessionCookie(res: ServerResponse, sessionId: string): void {
-  res.setHeader("set-cookie", `${SESSION_COOKIE}=${sessionId}; Path=/; HttpOnly; SameSite=Lax`);
+async function withSessionCookie(req: IncomingMessage, res: ServerResponse, sessionId: string): Promise<void> {
+  const secure = resolveBaseUrl(req, await readEnv()).startsWith("https://");
+  res.setHeader("set-cookie", sessionCookieHeader(sessionId, secure));
 }
 
 async function readScope(): Promise<CredentialRequest> {
@@ -1570,11 +1573,16 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   }
 
   if (req.method === "POST" && pathname === "/api/wallet/challenge") {
+    const requested = new URL(req.url ?? "/", "http://localhost").searchParams.get("purpose") ?? "session";
+    if (!isChallengePurpose(requested)) {
+      sendJson(res, 400, { ok: false, code: "InvalidArguments", message: "purpose must be one of session, cuenta, consent, revoke or lab" });
+      return;
+    }
     const nonce = randomUUID();
     const env = await readEnv();
     const walletSessionStore = await getWalletSessionStore(env);
     await walletSessionStore.issueChallenge(nonce, WALLET_CHALLENGE_TTL_MS);
-    sendJson(res, 200, { ok: true, nonce, message: challengeMessage(nonce) });
+    sendJson(res, 200, { ok: true, nonce, message: challengeMessage(nonce, requested) });
     return;
   }
 
@@ -1584,7 +1592,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     { method: req.method ?? "GET", pathname, host: req.headers.host, body: () => readJsonBody(req) },
     {
       takeChallenge: async (nonce) => (await getWalletSessionStore(await readEnv())).takeChallenge(nonce),
-      challengeMessage,
+      challengeMessage: (nonce) => challengeMessage(nonce, "lab"),
     },
   );
   if (lab !== undefined) {
@@ -1601,7 +1609,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
         return cuentaStorePromise;
       },
       takeChallenge: async (nonce) => (await getWalletSessionStore(await readEnv())).takeChallenge(nonce),
-      challengeMessage,
+      challengeMessage: (nonce) => challengeMessage(nonce, "cuenta"),
     },
   );
   if (cuenta !== undefined) {
@@ -1679,7 +1687,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       });
       return;
     }
-    if (!verifyStellarMessage(address, challengeMessage(nonce), signature)) {
+    if (!verifyStellarMessage(address, challengeMessage(nonce, "session"), signature)) {
       sendJson(res, 400, { ok: false, code: "InvalidSignature", message: "la firma no corresponde a esa wallet" });
       return;
     }
@@ -1705,7 +1713,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       });
 
       await walletSessionStore.setWalletAddressForSession(tenant.id, address);
-      withSessionCookie(res, tenant.id);
+      await withSessionCookie(req, res, tenant.id);
       sendJson(res, 200, { ok: true, address });
     } catch (error) {
       logError("wallet verification request failed", error, { method: req.method ?? "unknown", path: pathname, status: 400 });
@@ -1717,7 +1725,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (req.method === "POST" && pathname === "/api/session/start") {
     try {
       const sessionId = readSessionId(req) ?? randomUUID();
-      withSessionCookie(res, sessionId);
+      await withSessionCookie(req, res, sessionId);
       const started = await startSession(sessionId);
 
       if (started.kind === "pending-wallet-consent") {
@@ -1951,7 +1959,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       });
       return;
     }
-    if (!verifyStellarMessage(address, challengeMessage(nonce), signature)) {
+    if (!verifyStellarMessage(address, challengeMessage(nonce, "consent"), signature)) {
       sendJson(res, 400, { ok: false, code: "InvalidSignature", message: "la firma no corresponde a esa wallet" });
       return;
     }
@@ -2233,7 +2241,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       // replayed is a challenge, and that is consumed here, once.
       const mandate = await proveOwnership(
         directory,
-        { takeChallenge: (value) => walletSessionStore.takeChallenge(value), challengeMessage },
+        { takeChallenge: (value) => walletSessionStore.takeChallenge(value), challengeMessage: (nonce) => challengeMessage(nonce, "revoke") },
         mandateId,
         { address, nonce, signature },
       );
