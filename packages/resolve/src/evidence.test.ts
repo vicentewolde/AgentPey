@@ -106,22 +106,24 @@ describe("an evidence code, the way a file reaches a claim from a chat (T185)", 
 describe("a read link for a sealed file", () => {
   const reader = Keypair.random();
   const read: Omit<EvidenceRead, "reader"> = { escrow: "CDSCZJEM6QR6ZZKGRTLAX36GVN6UVFRISDDW7MGMGCWKZO5JVF6E3UML", orderId: "ord_1", sha256: evidenceFileHash(PNG), expiresAt: 1_800_000_000 };
+  /** A clock inside the link's window (the link is only good for EVIDENCE_READ_MAX_SECONDS before its expiry). */
+  const NOW = read.expiresAt - 60;
 
   it("is signed by the reader's own key and checks against it", () => {
     const query = signEvidenceRead(reader, read);
     expect(query.get("reader")).toBe(reader.publicKey());
-    expect(verifyEvidenceRead({ ...read, reader: reader.publicKey() }, query.get("sig")!)).toBe(true);
+    expect(verifyEvidenceRead({ ...read, reader: reader.publicKey() }, query.get("sig")!, NOW)).toBe(true);
   });
 
   it("does not open another file, order, store or expiry, nor carry another signer", () => {
     const sig = signEvidenceRead(reader, read).get("sig")!;
     const signed = { ...read, reader: reader.publicKey() };
-    expect(verifyEvidenceRead({ ...signed, sha256: evidenceFileHash(PDF) }, sig)).toBe(false);
-    expect(verifyEvidenceRead({ ...signed, orderId: "ord_2" }, sig)).toBe(false);
-    expect(verifyEvidenceRead({ ...signed, escrow: "CBQFELK5" }, sig)).toBe(false);
-    expect(verifyEvidenceRead({ ...signed, expiresAt: signed.expiresAt + 3600 }, sig)).toBe(false);
-    expect(verifyEvidenceRead({ ...signed, reader: Keypair.random().publicKey() }, sig)).toBe(false);
-    expect(verifyEvidenceRead(signed, "zz")).toBe(false);
-    expect(verifyEvidenceRead({ ...signed, reader: "not-a-key" }, sig)).toBe(false);
+    expect(verifyEvidenceRead({ ...signed, sha256: evidenceFileHash(PDF) }, sig, NOW)).toBe(false);
+    expect(verifyEvidenceRead({ ...signed, orderId: "ord_2" }, sig, NOW)).toBe(false);
+    expect(verifyEvidenceRead({ ...signed, escrow: "CBQFELK5" }, sig, NOW)).toBe(false);
+    expect(verifyEvidenceRead({ ...signed, expiresAt: signed.expiresAt + 30 }, sig, NOW)).toBe(false);
+    expect(verifyEvidenceRead({ ...signed, reader: Keypair.random().publicKey() }, sig, NOW)).toBe(false);
+    expect(verifyEvidenceRead(signed, "zz", NOW)).toBe(false);
+    expect(verifyEvidenceRead({ ...signed, reader: "not-a-key" }, sig, NOW)).toBe(false);
   });
 });

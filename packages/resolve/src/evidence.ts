@@ -122,8 +122,13 @@ export function signEvidenceRead(keypair: Keypair, read: Omit<EvidenceRead, "rea
   return new URLSearchParams({ reader: full.reader, exp: String(full.expiresAt), sig: Buffer.from(keypair.sign(evidenceReadMessage(full))).toString("hex") });
 }
 
-/** Whether `sig` is the reader's signature over this read. Never throws: a malformed key or signature is `false`. */
-export function verifyEvidenceRead(read: EvidenceRead, sigHex: string): boolean {
+/**
+ * Whether `sig` is the reader's signature over this read, and the link is still inside its window: not expired and
+ * not reaching further ahead than {@link EVIDENCE_READ_MAX_SECONDS}. Never throws: a malformed key or signature is
+ * `false`. `nowSeconds` is injectable (unix seconds) for tests.
+ */
+export function verifyEvidenceRead(read: EvidenceRead, sigHex: string, nowSeconds: number = Math.floor(Date.now() / 1000)): boolean {
+  if (read.expiresAt < nowSeconds || read.expiresAt > nowSeconds + EVIDENCE_READ_MAX_SECONDS) return false;
   if (!/^[0-9a-f]{128}$/.test(sigHex)) return false;
   try {
     return Keypair.fromPublicKey(read.reader).verify(evidenceReadMessage(read), Buffer.from(sigHex, "hex"));
