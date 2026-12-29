@@ -373,7 +373,11 @@ describe("POST /checkout/:productId — failures after the money moved", () => {
       const paid = await buy(env.url, "/checkout/gorro-andes");
       expect(paid.status).toBe(200);
       const order = (await paid.json()) as Record<string, any>;
-      expect(order).toMatchObject({ status: "paid_unfulfilled", platformOrderId: null, platformError: "Jumpseller returned 503" });
+      expect(order).toMatchObject({ status: "paid_unfulfilled", platformOrderId: null, platformError: "platform_rejected" });
+      // The detail is the operator's, not the public's (REVISION-29DIC VIT-14).
+      expect(JSON.stringify(order)).not.toContain("Jumpseller returned 503");
+      const listed = (await (await fetch(`${env.url}/orders`, { headers: ADMIN_HEADERS })).json()) as { orders: Array<Record<string, any>> };
+      expect(listed.orders[0]).toMatchObject({ platformError: "Jumpseller returned 503" });
       expect(checkReceiptSignature(order["receipt"]["jws"]).claims?.platformOrderId).toBeNull();
       await env.app.anchors.idle();
       expect(env.deps.orders!.list()[0]!.anchor?.status).toBe("anchored");

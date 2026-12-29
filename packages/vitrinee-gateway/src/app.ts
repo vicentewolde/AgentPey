@@ -438,7 +438,7 @@ export function createApp({
   // The operator's own routes (VIT-02): nobody else lists every order or retries a platform order.
   const operatorOnly = requireOperator(config.ordersAdminToken);
   app.get("/orders", operatorOnly, (_req, res) => {
-    res.json({ orders: orders.list().map(orderResponse) });
+    res.json({ orders: orders.list().map((record) => orderResponse(record, { operator: true })) });
   });
 
   app.get("/orders/:orderId", (req, res) => {
@@ -454,7 +454,7 @@ export function createApp({
   // retried here, without charging again (VT-26). It takes no input: what is
   // sent to the platform is what the order record already holds.
   app.post("/orders/:orderId/fulfil", operatorOnly, async (req, res) => {
-    res.json(orderResponse(await fulfilOrder(deps, String(req.params.orderId))));
+    res.json(orderResponse(await fulfilOrder(deps, String(req.params.orderId)), { operator: true }));
   });
 
   // The same verification as a page, for the owner who clicks "Receipt" in

@@ -65,12 +65,27 @@ export const VITRINEE_SCHEMA_SQL: readonly string[] = [
    )`,
 ];
 
-export function createVitrineePool(connectionString: string): pg.Pool {
+/**
+ * The TLS settings for a connection (REVISION-29DIC VIT-08). "Local" is decided on the URL's host, never on a text
+ * search of the whole string: a remote URL that merely mentions "localhost" in its user or query keeps TLS. A remote
+ * database verifies its certificate when its CA is given (`VITRINEE_DATABASE_CA`, PEM); without one it keeps the old
+ * behaviour, TLS without verification, because Node's CA bundle does not carry Supabase's pooler chain.
+ */
+export function sslFor(connectionString: string, ca?: string): pg.ClientConfig["ssl"] {
+  let host: string;
+  try {
+    host = new URL(connectionString).hostname;
+  } catch {
+    host = "";
+  }
+  if (host === "localhost" || host === "127.0.0.1" || host === "[::1]") return undefined;
+  return ca === undefined || ca.trim() === "" ? { rejectUnauthorized: false } : { ca, rejectUnauthorized: true };
+}
+
+export function createVitrineePool(connectionString: string, ca: string | undefined = process.env["VITRINEE_DATABASE_CA"]): pg.Pool {
   const pool = new pg.Pool({
     connectionString,
-    // Same as SignalDesk and the directory: the pooler requires TLS, and Node's
-    // default CA bundle does not carry Supabase's chain.
-    ssl: /localhost|127\.0\.0\.1/.test(connectionString) ? undefined : { rejectUnauthorized: false },
+    ssl: sslFor(connectionString, ca),
     max: 5,
   });
   // An idle client the server drops is emitted here; unlistened, it crashes the process.

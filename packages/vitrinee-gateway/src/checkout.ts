@@ -682,8 +682,11 @@ export async function fulfilOrder(deps: CheckoutDeps, orderId: string): Promise<
  * needs one parser. `items` lists every line (T148); an order of one line
  * also keeps the `product` and `quantity` x402 clients read since day 1.
  */
-export function orderResponse(record: OrderRecord): Record<string, unknown> {
+export function orderResponse(record: OrderRecord, options: { operator?: boolean } = {}): Record<string, unknown> {
   const [only] = record.items;
+  // What the platform and the chain said is the operator's to read; anyone else gets a code (REVISION-29DIC VIT-14).
+  const platformError = options.operator === true || record.platformError === null ? record.platformError : "platform_rejected";
+  const anchor = options.operator === true || record.anchor === null || record.anchor.lastError === undefined ? record.anchor : { ...record.anchor, lastError: "anchor_failed" };
   return {
     orderId: record.orderId,
     status: record.status,
@@ -696,9 +699,9 @@ export function orderResponse(record: OrderRecord): Record<string, unknown> {
     currency: record.currency,
     platform: record.platform,
     platformOrderId: record.platformOrderId,
-    platformError: record.platformError,
+    platformError,
     settlement: record.settlement,
     receipt: record.receipt === null ? null : { ...record.receipt, verifyPath: `/receipts/${record.receipt.hash}/verify` },
-    anchor: record.anchor,
+    anchor,
   };
 }
