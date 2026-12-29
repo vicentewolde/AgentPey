@@ -91,12 +91,23 @@ function configError(message: string): AgentPassError {
   return new AgentPassError("ConfigError", message);
 }
 
+function isLoopbackHost(hostname: string): boolean {
+  const host = hostname.replace(/^\[|\]$/g, "");
+  return host === "localhost" || host.endsWith(".localhost") || host === "::1" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host);
+}
+
 function parseBaseUrl(value: string): URL {
   try {
     const url = new URL(value);
     if (url.protocol !== "http:" && url.protocol !== "https:") {
       throw configError("baseUrl must use http or https");
     }
+    // The API key travels in the Authorization header: plaintext http is for loopback development only.
+    if (url.protocol === "http:" && !isLoopbackHost(url.hostname)) {
+      throw configError("baseUrl must use https unless it points at localhost");
+    }
+    // Keep any path prefix ("https://host/api") when request paths are resolved against it.
+    if (!url.pathname.endsWith("/")) url.pathname = `${url.pathname}/`;
     return url;
   } catch (error) {
     if (error instanceof AgentPassError) throw error;
@@ -147,7 +158,7 @@ export function createPartnerClient(options: PartnerClientOptions): PartnerClien
     let response: Response;
 
     try {
-      response = await fetch(new URL(path, baseUrl), {
+      response = await fetch(new URL(path.replace(/^\/+/, ""), baseUrl), {
         ...init,
         headers: { Authorization: `Bearer ${options.apiKey}`, ...init.headers },
         signal: controller.signal,
@@ -180,7 +191,7 @@ export function createPartnerClient(options: PartnerClientOptions): PartnerClien
     let response: Response;
 
     try {
-      response = await fetch(new URL(path, baseUrl), {
+      response = await fetch(new URL(path.replace(/^\/+/, ""), baseUrl), {
         ...init,
         headers: {
           Authorization: `Bearer ${options.apiKey}`,

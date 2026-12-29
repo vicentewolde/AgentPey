@@ -25,8 +25,8 @@ afterEach(() => {
 });
 
 describe("PAR-12: the API key must not travel over plaintext http to a remote host", () => {
-  it.fails("rejects http:// to a public host at construction (REVISION-29DIC PAR-12)", () => {
-    expect(() => createPartnerClient({ baseUrl: "http://api.partner.example", apiKey: API_KEY })).toThrow();
+  it("rejects http:// to a public host at construction (REVISION-29DIC PAR-12)", () => {
+    expect(() => createPartnerClient({ baseUrl: "http://api.partner.example", apiKey: API_KEY })).toThrowError(expect.objectContaining({ code: "ConfigError" }));
   });
 
   it("still allows http:// to loopback for local development (good invariant)", () => {
@@ -41,7 +41,7 @@ describe("PAR-12: the API key must not travel over plaintext http to a remote ho
 });
 
 describe("PAR-13: a baseUrl path prefix is kept", () => {
-  it.fails("https://host/api + /v1/webhook_endpoints requests https://host/api/v1/webhook_endpoints (REVISION-29DIC PAR-13)", async () => {
+  it("https://host/api + /v1/webhook_endpoints requests https://host/api/v1/webhook_endpoints (REVISION-29DIC PAR-13)", async () => {
     const seen = stubFetch();
     const client = createPartnerClient({ baseUrl: "https://host.example/api", apiKey: API_KEY });
     await client.listWebhookEndpoints();
