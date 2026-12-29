@@ -22,12 +22,12 @@ describe("PAR-10: verifyEvidenceRead and expiry", () => {
     expect(verifyEvidenceRead(read, sig)).toBe(true);
   });
 
-  it.fails("a link whose expiresAt is already in the past does not verify (REVISION-29DIC PAR-10)", () => {
+  it("a link whose expiresAt is already in the past does not verify (REVISION-29DIC PAR-10)", () => {
     const { read, sig } = signed(Math.floor(Date.now() / 1000) - 3600);
     expect(verifyEvidenceRead(read, sig)).toBe(false);
   });
 
-  it.fails("a link valid for far longer than EVIDENCE_READ_MAX_SECONDS does not verify (REVISION-29DIC PAR-10)", () => {
+  it("a link valid for far longer than EVIDENCE_READ_MAX_SECONDS does not verify (REVISION-29DIC PAR-10)", () => {
     const { read, sig } = signed(Math.floor(Date.now() / 1000) + EVIDENCE_READ_MAX_SECONDS * 1000);
     expect(verifyEvidenceRead(read, sig)).toBe(false);
   });

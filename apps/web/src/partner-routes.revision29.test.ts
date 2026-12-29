@@ -216,7 +216,7 @@ function countingPort(counter: { calls: number }, behaviour: ExecutePurchase = s
 const tick = (ms = 10): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe("COM-01 / PAR-01: Idempotency-Key on POST /v1/purchases", () => {
-  it.fails("two concurrent requests with the same key execute the purchase exactly once (REVISION-29DIC PAR-01)", async () => {
+  it("two concurrent requests with the same key execute the purchase exactly once (REVISION-29DIC PAR-01)", async () => {
     const fake = createFake();
     const tenant = fake.seedTenant(PARTNER_A);
     const counter = { calls: 0 };
@@ -280,7 +280,7 @@ describe("COM-01 / PAR-01: Idempotency-Key on POST /v1/purchases", () => {
     expect(counter.calls).toBe(2);
   });
 
-  it.fails("a transient 5xx is not cached: the retry with the same key can succeed (REVISION-29DIC COM-01)", async () => {
+  it("a transient 5xx is not cached: the retry with the same key can succeed (REVISION-29DIC COM-01)", async () => {
     const fake = createFake();
     const tenant = fake.seedTenant(PARTNER_A);
     let attempts = 0;
@@ -296,6 +296,45 @@ describe("COM-01 / PAR-01: Idempotency-Key on POST /v1/purchases", () => {
   });
 });
 
+describe("PAR-01: a settled payment whose record could not be saved is never paid twice", () => {
+  it("answers PurchaseRecordFailed and replays that answer on retry without executing again", async () => {
+    const fake = createFake();
+    const tenant = fake.seedTenant(PARTNER_A);
+    fake.createPurchase = async () => {
+      throw new Error("connection terminated");
+    };
+    const counter = { calls: 0 };
+    const port = countingPort(counter);
+    const first = await routePartnerRequest(purchaseRequest(fake, tenant.id, "rec-1", port));
+    const retry = await routePartnerRequest(purchaseRequest(fake, tenant.id, "rec-1", port));
+    expect(first.status).toBe(500);
+    expect((first.body as { code: string }).code).toBe("PurchaseRecordFailed");
+    expect(JSON.stringify(first.body)).not.toContain("connection terminated");
+    expect(retry).toEqual(first);
+    expect(counter.calls).toBe(1);
+  });
+
+  it("answers 409 IdempotencyKeyInProgress to the second concurrent request instead of executing it", async () => {
+    const fake = createFake();
+    const tenant = fake.seedTenant(PARTNER_A);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const slow: ExecutePurchase = async (req) => {
+      await gate;
+      return settled(req);
+    };
+    const first = routePartnerRequest(purchaseRequest(fake, tenant.id, "busy-1", slow));
+    await tick();
+    const second = await routePartnerRequest(purchaseRequest(fake, tenant.id, "busy-1", slow));
+    release();
+    expect((await first).status).toBe(201);
+    expect(second.status).toBe(409);
+    expect((second.body as { code: string }).code).toBe("IdempotencyKeyInProgress");
+  });
+});
+
 describe("PAR-02: the webhook signing secret is returned once and never persisted in the idempotency table", () => {
   const body = { url: "https://partner.example/hooks/agentpey", events: ["payment.settled"] };
   const create = (fake: Fake, key: string) =>
@@ -308,14 +347,14 @@ describe("PAR-02: the webhook signing secret is returned once and never persiste
     expect(JSON.stringify(first.body)).toContain(WEBHOOK_SECRET);
   });
 
-  it.fails("the stored idempotency record does not contain the secret (REVISION-29DIC PAR-02)", async () => {
+  it("the stored idempotency record does not contain the secret (REVISION-29DIC PAR-02)", async () => {
     const fake = createFake();
     await create(fake, "whe-2");
     const stored = await fake.findIdempotentResponse(PARTNER_A, "whe-2");
     expect(JSON.stringify(stored?.responseBody)).not.toContain(WEBHOOK_SECRET);
   });
 
-  it.fails("a replay with the same key does not hand the secret out again (REVISION-29DIC PAR-02)", async () => {
+  it("a replay with the same key does not hand the secret out again (REVISION-29DIC PAR-02)", async () => {
     const fake = createFake();
     await create(fake, "whe-3");
     const replay = await create(fake, "whe-3");
@@ -324,7 +363,7 @@ describe("PAR-02: the webhook signing secret is returned once and never persiste
 });
 
 describe("PAR-03: untyped errors do not leak their text to the partner", () => {
-  it.fails("a raw database error is answered with a generic message (REVISION-29DIC PAR-03)", async () => {
+  it("a raw database error is answered with a generic message (REVISION-29DIC PAR-03)", async () => {
     const fake = createFake();
     const tenant = fake.seedTenant(PARTNER_A);
     const leaky: ExecutePurchase = async () => {

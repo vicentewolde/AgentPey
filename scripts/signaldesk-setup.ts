@@ -81,7 +81,8 @@ if (merchantSecret === undefined || merchantSecret === "") {
       `SIGNALDESK_FACILITATOR_SECRET=${facilitatorSecret}`,
       "",
     ].join("\n"),
-    { encoding: "utf8" },
+    // 0600 when the file is created here, like `bootstrap` does: it holds secret keys.
+    { encoding: "utf8", mode: 0o600 },
   );
   process.stdout.write("Minted SignalDesk's keys and appended them to .env.local\n");
 } else {

@@ -209,6 +209,10 @@ const STATUS_BY_CODE: Readonly<Record<string, number>> = {
   ScopeNotGranted: 403,
   IdempotencyKeyRequired: 400,
   IdempotencyKeyConflict: 409,
+  /** PAR-01: the first request with this key is still running; retry shortly. */
+  IdempotencyKeyInProgress: 409,
+  /** PAR-01: the payment settled but its record could not be saved; replayed as-is, never paid twice. */
+  PurchaseRecordFailed: 500,
   InvalidArguments: 400,
   InvalidExternalRef: 400,
   TenantAlreadyExists: 409,
@@ -331,22 +335,99 @@ async function requireOwnedConsentSession(
   return session;
 }
 
+/**
+ * Keys whose first request is still running, per directory instance. Two concurrent requests with the same
+ * `(partner, Idempotency-Key)` would both read "no record yet" and both execute (PAR-01): the first one reserves the
+ * key here, synchronously, and a second one is told to come back instead of paying twice. In-process only; the
+ * cross-process version needs a database reservation (see the Spanish fix notes in `docs/revision-29dic`).
+ */
+const inFlightKeys = new WeakMap<object, Set<string>>();
+
+function reserveInFlight(directory: object, partnerId: string, key: string): (() => void) | undefined {
+  let keys = inFlightKeys.get(directory);
+  if (keys === undefined) {
+    keys = new Set<string>();
+    inFlightKeys.set(directory, keys);
+  }
+  const id = JSON.stringify([partnerId, key]);
+  if (keys.has(id)) return undefined;
+  keys.add(id);
+  const held = keys;
+  return () => {
+    held.delete(id);
+  };
+}
+
+/** Responses that must not be remembered: a transient failure the caller should be able to retry (PAR-03). */
+function isTransientFailure(response: PartnerRouteResponse): boolean {
+  return response.status >= 500 || response.status === 429;
+}
+
+/**
+ * Errors that mean "money may have moved": they are cached even though they are 5xx, so a retry with the same key
+ * gets the same answer instead of paying again (PAR-01).
+ */
+const CACHED_SERVER_ERROR_CODES: ReadonlySet<string> = new Set(["PurchaseRecordFailed"]);
+
+function isCacheable(response: PartnerRouteResponse): boolean {
+  if (!isTransientFailure(response)) return true;
+  const code = (response.body as { code?: unknown } | null)?.code;
+  return typeof code === "string" && CACHED_SERVER_ERROR_CODES.has(code);
+}
+
+/** What goes into the idempotency table: never a secret the response carried once (PAR-02). */
+function redactForReplay(body: unknown): unknown {
+  if (body === null || typeof body !== "object" || !("data" in body)) return body;
+  const data = (body as { data: unknown }).data;
+  if (data === null || typeof data !== "object" || Array.isArray(data) || !("secret" in data)) return body;
+  return { ...body, data: { ...(data as Record<string, unknown>), secret: null } };
+}
+
 async function respondOrCache(
   directory: PartnerRoutesDirectory,
   partnerId: string,
   idempotencyKey: string,
   body: unknown,
+  now: Date,
   execute: () => Promise<PartnerRouteResponse>,
 ): Promise<PartnerRouteResponse> {
-  const result = await execute().catch((error: unknown) => ({ status: statusForError(error), body: toErrorEnvelope(error) }));
-  await directory.recordIdempotentResponse({
-    partnerId,
-    key: idempotencyKey,
-    requestHash: hashRequestBody(body),
-    responseStatus: result.status,
-    responseBody: result.body,
-  });
-  return result;
+  const release = reserveInFlight(directory, partnerId, idempotencyKey);
+  if (release === undefined) {
+    const inProgress = new AgentPassError("IdempotencyKeyInProgress", "a request with this Idempotency-Key is still being processed; retry shortly", {
+      details: { key: idempotencyKey },
+    });
+    return { status: statusForError(inProgress), body: toErrorEnvelope(inProgress) };
+  }
+  try {
+    // The first request may have finished between the caller's lookup and the reservation: look again, now that no
+    // other request in this process can be running the same key.
+    const again = await resolveIdempotency({
+      partnerId,
+      idempotencyKeyHeader: idempotencyKey,
+      body,
+      lookup: directory.findIdempotentResponse,
+      now,
+    }).catch((error: unknown) => ({ kind: "failed" as const, error }));
+    if (again.kind === "failed") return { status: statusForError(again.error), body: toErrorEnvelope(again.error) };
+    if (again.kind === "replay") return { status: again.record.responseStatus, body: again.record.responseBody };
+
+    const result = await execute().catch((error: unknown) => {
+      if (!isAgentPassError(error)) console.error("partner route failed", error);
+      return { status: statusForError(error), body: toErrorEnvelope(error) };
+    });
+    if (isCacheable(result)) {
+      await directory.recordIdempotentResponse({
+        partnerId,
+        key: idempotencyKey,
+        requestHash: hashRequestBody(body),
+        responseStatus: result.status,
+        responseBody: redactForReplay(result.body),
+      });
+    }
+    return result;
+  } finally {
+    release();
+  }
 }
 
 async function handleCreateTenant(input: PartnerRouteRequest, now: Date): Promise<PartnerRouteResponse> {
@@ -361,7 +442,7 @@ async function handleCreateTenant(input: PartnerRouteRequest, now: Date): Promis
   });
   if (outcome.kind === "replay") return { status: outcome.record.responseStatus, body: outcome.record.responseBody };
 
-  return respondOrCache(input.directory, auth.partnerId, input.idempotencyKeyHeader!, input.body, async () => {
+  return respondOrCache(input.directory, auth.partnerId, input.idempotencyKeyHeader!, input.body, now, async () => {
     const request = parseBody(createTenantRequestSchema, input.body);
     try {
       const tenant = await input.directory.createTenant({
@@ -427,7 +508,7 @@ async function handleCreateConsentSession(input: PartnerRouteRequest, now: Date)
   });
   if (outcome.kind === "replay") return { status: outcome.record.responseStatus, body: outcome.record.responseBody };
 
-  return respondOrCache(input.directory, auth.partnerId, input.idempotencyKeyHeader!, input.body, async () => {
+  return respondOrCache(input.directory, auth.partnerId, input.idempotencyKeyHeader!, input.body, now, async () => {
     const request = parseBody(createConsentSessionRequestSchema, input.body);
     await requireOwnedTenant(input.directory, request.tenant_id, auth.partnerId);
 
@@ -497,7 +578,7 @@ async function handleCreatePurchase(input: PartnerRouteRequest, now: Date): Prom
   });
   if (outcome.kind === "replay") return { status: outcome.record.responseStatus, body: outcome.record.responseBody };
 
-  return respondOrCache(input.directory, auth.partnerId, input.idempotencyKeyHeader!, input.body, async () => {
+  return respondOrCache(input.directory, auth.partnerId, input.idempotencyKeyHeader!, input.body, now, async () => {
     const request = parseBody(createPurchaseRequestSchema, input.body);
     await requireOwnedTenant(input.directory, request.tenant_id, auth.partnerId);
     // After the tenant, so another partner's tenant is still a `TenantNotFound`
@@ -521,7 +602,7 @@ async function handleCreatePurchase(input: PartnerRouteRequest, now: Date): Prom
     // Settled or refused, the attempt is recorded. A design that only stored
     // successes would make "why did my agent not buy this?" unanswerable —
     // the question a system like this most needs to answer.
-    const record = await input.directory.createPurchase({
+    const recording = input.directory.createPurchase({
       tenantId: request.tenant_id,
       agentId: result.agentId,
       mandateId: result.mandateId,
@@ -541,6 +622,16 @@ async function handleCreatePurchase(input: PartnerRouteRequest, now: Date): Prom
         result.kind === "settled"
           ? { resource_url: result.resourceUrl, resource: result.resource }
           : null,
+    });
+    const record = await recording.catch((error: unknown) => {
+      // The money already moved. Failing as a plain 5xx would let the retry pay a second time (PAR-01), so a
+      // settled payment whose row could not be saved is answered with a typed error that IS remembered for this key.
+      if (result.kind !== "settled") throw error;
+      console.error("purchase settled but could not be recorded", error);
+      throw new AgentPassError("PurchaseRecordFailed", "the payment settled but its record could not be saved; do not retry, contact support", {
+        details: { transactionHash: result.transactionHash ?? null, intentId: result.intentId ?? null },
+        cause: error,
+      });
     });
 
     // `201` for both outcomes. A Mandate saying no is this system working;
@@ -663,7 +754,7 @@ async function handleCreateWebhookEndpoint(input: PartnerRouteRequest, now: Date
   });
   if (outcome.kind === "replay") return { status: outcome.record.responseStatus, body: outcome.record.responseBody };
 
-  return respondOrCache(input.directory, auth.partnerId, input.idempotencyKeyHeader!, input.body, async () => {
+  return respondOrCache(input.directory, auth.partnerId, input.idempotencyKeyHeader!, input.body, now, async () => {
     const request = parseBody(createWebhookEndpointRequestSchema, input.body);
     // Throws `WebhookUrlNotAllowed`, with a reason a partner can act on — the
     // likeliest cause by far is an honest mistake, not an attack.

@@ -41,13 +41,14 @@ export type IdempotencyOutcome =
   | { readonly kind: "replay"; readonly record: IdempotencyRecord };
 
 /**
- * Canonical JSON: keys sorted at every level, so `{a:1,b:2}` and `{b:2,a:1}`
+ * Canonical JSON: keys sorted at every level (by UTF-16 code unit, never by locale, so two processes with
+ * different ICU data hash the same body identically), so `{a:1,b:2}` and `{b:2,a:1}`
  * hash identically. Arrays keep their order — order is part of their meaning.
  */
 export function canonicalize(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonicalize);
   if (value !== null && typeof value === "object") {
-    const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b));
+    const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
     return Object.fromEntries(entries.map(([key, entryValue]) => [key, canonicalize(entryValue)]));
   }
   return value;

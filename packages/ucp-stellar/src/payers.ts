@@ -26,7 +26,7 @@ import {
 
 import { fromAtomic } from "./amount.js";
 import { UcpStellarError, isUcpStellarError } from "./errors.js";
-import { STELLAR_DECIMALS, STELLAR_TESTNET } from "./wire.js";
+import { MAX_PAYMENT_TIMEOUT_SECONDS, STELLAR_DECIMALS, STELLAR_TESTNET } from "./wire.js";
 import type { UcpStellarPayer } from "./checkout.js";
 
 export type { ClientStellarSigner };
@@ -215,7 +215,7 @@ async function railPayload(
     const networkPassphrase = getNetworkPassphrase(network);
     const rpcUrl = getRpcUrl(network);
     const [{ sequence }, ledgerSeconds] = await Promise.all([getRpcClient(network).getLatestLedger(), getEstimatedLedgerCloseTimeSeconds(network)]);
-    const maxLedger = sequence + Math.ceil(maxTimeoutSeconds / ledgerSeconds);
+    const maxLedger = sequence + Math.ceil(Math.min(maxTimeoutSeconds, MAX_PAYMENT_TIMEOUT_SECONDS) / ledgerSeconds);
 
     // No source account: the facilitator rebuilds and sponsors the envelope.
     let tx: contract.AssembledTransaction<unknown>;

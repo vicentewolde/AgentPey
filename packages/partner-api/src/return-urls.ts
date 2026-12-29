@@ -25,6 +25,16 @@
 import { AgentPassError } from "@agentpass/core";
 import { z } from "zod";
 
+/** Plain http is only for local development: a return over http would hand the person back through a readable channel. */
+function isLoopbackHostname(hostname: string): boolean {
+  const host = hostname.replace(/^\[|\]$/g, "");
+  return host === "localhost" || host.endsWith(".localhost") || host === "::1" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host);
+}
+
+function isAcceptableProtocol(url: URL): boolean {
+  return url.protocol === "https:" || (url.protocol === "http:" && isLoopbackHostname(url.hostname));
+}
+
 /** A registered origin: scheme + host + port, nothing else. */
 export const returnOriginSchema = z
   .string()
@@ -38,8 +48,8 @@ export const returnOriginSchema = z
       ctx.addIssue({ code: "custom", message: "expected an absolute URL" });
       return;
     }
-    if (url.protocol !== "https:" && url.protocol !== "http:") {
-      ctx.addIssue({ code: "custom", message: "expected an http(s) origin" });
+    if (!isAcceptableProtocol(url)) {
+      ctx.addIssue({ code: "custom", message: "expected an https origin (http is only accepted for localhost)" });
       return;
     }
     if (url.origin !== value.replace(/\/+$/, "")) {
@@ -66,7 +76,7 @@ function originOf(candidate: string): string | undefined {
   } catch {
     return undefined;
   }
-  if (url.protocol !== "https:" && url.protocol !== "http:") return undefined;
+  if (!isAcceptableProtocol(url)) return undefined;
   if (url.username !== "" || url.password !== "") return undefined;
   return url.origin;
 }
@@ -96,7 +106,7 @@ export function requireAllowedReturnUrl(returnUrl: string, allowedOrigins: reado
   if (origin === undefined) {
     throw new AgentPassError(
       "ReturnUrlNotAllowed",
-      "a return URL must be an absolute http(s) URL with no embedded credentials",
+      "a return URL must be an absolute https URL (http only for localhost) with no embedded credentials",
       { details: { reason: "malformed" } },
     );
   }

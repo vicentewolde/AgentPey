@@ -200,6 +200,8 @@ export type AgentPassErrorCode =
   | "IdempotencyKeyRequired"
   /** The same `Idempotency-Key` was replayed with a different request body. */
   | "IdempotencyKeyConflict"
+  | "IdempotencyKeyInProgress"
+  | "PurchaseRecordFailed"
   /** No mandate visible to this partner has that id. */
   | "MandateNotFound"
   /** No consent session visible to this partner has that id. */
