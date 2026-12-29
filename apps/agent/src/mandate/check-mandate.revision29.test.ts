@@ -542,22 +542,11 @@ describe("REVISION-29DIC COR-01 (payTo is only as strong as the mandate's option
     expect(decision.authorised).toBe(true);
   });
 
-  it.fails("a payee named by the 402 that is not the venue's own account must be refused even when the mandate has no payTo (REVISION-29DIC COR-01)", async () => {
-    // Venue ids of fixed stores end in the venue's address; for an account-addressed venue that IS the payee.
-    const venue = makeVenueId("signaldesk", venueAccount);
-    const rail = createLocalPolicyRail({ ledger: createInMemorySpendLedger(), now: () => NOON });
-    const intent = intentFor({ venue });
-    const decision = await rail.authorise({
-      intent,
-      scope: scopeFor({ venues: [venue] }),
-      mandate: mandateFor({ venues: [venue] }),
-      terms: { venue, asset: USDC_TESTNET, amount: "18.50", payTo: attacker },
-    });
+  // COR-01, venue-account half: the rail never sees the venue registry (a platform merchant may legitimately be paid
+  // at an account other than its venue id's), so the "payee must be the venue's own account" rule lives in the
+  // adapter, `toPaymentTerms`, and is tested in payment/x402.revision29.test.ts.
 
-    expect(decision.authorised).toBe(false);
-  });
-
-  it.fails("when the mandate pins payTo but the challenge names no payee, the purchase must be refused, not silently unchecked (REVISION-29DIC COR-01)", () => {
+  it("when the mandate pins payTo but the challenge names no payee, the purchase must be refused, not silently unchecked (REVISION-29DIC COR-01)", () => {
     const intent = intentFor();
     const decision = reconcileTerms(intent, termsFor(intent), [venueAccount]);
 
@@ -574,7 +563,7 @@ describe("REVISION-29DIC COR-07 (window evaluated against the agent-written inte
     expect(decision.allowed).toBe(true);
   });
 
-  it.fails("a mandate that has expired by the RAIL's clock must refuse, even if the intent is dated inside the window (REVISION-29DIC COR-07)", async () => {
+  it("a mandate that has expired by the RAIL's clock must refuse, even if the intent is dated inside the window (REVISION-29DIC COR-07)", async () => {
     // Mandate expired on 2026-10-01; the rail's clock says 2026-10-02; the agent wrote issuedAt = 2026-09-30.
     const rail = createLocalPolicyRail({ ledger: createInMemorySpendLedger(), now: () => new Date("2026-10-02T00:00:00.000Z") });
     const decision = await rail.authorise({
@@ -587,7 +576,7 @@ describe("REVISION-29DIC COR-07 (window evaluated against the agent-written inte
     if (!decision.authorised) expect(decision.code).toBe("MandateWindowMismatch");
   });
 
-  it.fails("a mandate that is not yet valid by the RAIL's clock must refuse, even if the intent is dated inside the window (REVISION-29DIC COR-07)", async () => {
+  it("a mandate that is not yet valid by the RAIL's clock must refuse, even if the intent is dated inside the window (REVISION-29DIC COR-07)", async () => {
     const rail = createLocalPolicyRail({ ledger: createInMemorySpendLedger(), now: () => new Date("2026-08-01T00:00:00.000Z") });
     const decision = await rail.authorise({
       intent: intentFor({ issuedAt: "2026-09-15T00:00:00.000Z" }),
@@ -596,6 +585,22 @@ describe("REVISION-29DIC COR-07 (window evaluated against the agent-written inte
     });
 
     expect(decision.authorised).toBe(false);
+  });
+
+  it("checkMandate with a clock: in force at both the intent date and the clock is allowed; the old two-argument call is unchanged", () => {
+    const inside = intentFor({ issuedAt: "2026-09-15T00:00:00.000Z" });
+    expect(checkMandate(mandateFor({}, SHORT), inside, new Date("2026-09-20T00:00:00.000Z")).allowed).toBe(true);
+    expect(checkMandate(mandateFor({}, SHORT), inside).allowed).toBe(true);
+    // both edges inclusive
+    expect(checkMandate(mandateFor({}, SHORT), inside, new Date(SHORT.validUntil)).allowed).toBe(true);
+    expect(checkMandate(mandateFor({}, SHORT), inside, new Date(SHORT.validFrom)).allowed).toBe(true);
+  });
+
+  it("the rail still authorises a purchase made while the mandate is in force", async () => {
+    const rail = createLocalPolicyRail({ ledger: createInMemorySpendLedger(), now: () => new Date("2026-09-20T00:00:00.000Z") });
+    const decision = await rail.authorise({ intent: intentFor({ issuedAt: "2026-09-15T00:00:00.000Z" }), scope: scopeFor(), mandate: mandateFor({}, SHORT) });
+
+    expect(decision.authorised).toBe(true);
   });
 
   it("the rail does refuse when the intent is honestly dated outside the window", async () => {
@@ -612,7 +617,7 @@ describe("REVISION-29DIC COR-07 (window evaluated against the agent-written inte
 });
 
 describe("REVISION-29DIC COR-09 (dedup by global intentId is not bound to the content)", () => {
-  it("CONFIRMED mechanism: re-authorising a known intentId with a bigger total adds nothing to the day (characterisation)", async () => {
+  it("an intentId already authorised with another total is refused, not authorised for free (REVISION-29DIC COR-09)", async () => {
     const ledger = createInMemorySpendLedger();
     const rail = createLocalPolicyRail({ ledger, now: () => NOON });
     const scope = scopeFor({ limits: { perTx: "100.00", perDay: "100.00", currency: "USDC" } });
@@ -622,22 +627,18 @@ describe("REVISION-29DIC COR-09 (dedup by global intentId is not bound to the co
     await rail.authorise({ intent: first, scope, mandate });
     const swapped = await rail.authorise({ intent: { ...first, purchase: singlePurchase("90.00") }, scope, mandate });
 
-    expect(swapped.authorised).toBe(true);
+    expect(swapped.authorised).toBe(false);
+    if (!swapped.authorised) expect(swapped.code).toBe("IntentContentMismatch");
     expect(await ledger.spentOn(AGENT_DID, "USDC", NOON)).toBe("10.0000000");
   });
 
-  it.fails("an intentId already recorded with another total must not authorise the new total for free (REVISION-29DIC COR-09)", async () => {
+  it("re-authorising the SAME intent (T19 structural then T24 real-terms) still counts once and passes", async () => {
     const ledger = createInMemorySpendLedger();
     const rail = createLocalPolicyRail({ ledger, now: () => NOON });
-    const scope = scopeFor({ limits: { perTx: "100.00", perDay: "100.00", currency: "USDC" } });
-    const mandate = mandateFor({ limits: { perTx: "100.00", perDay: "100.00", currency: "USDC" } });
     const first = intentFor({ purchase: singlePurchase("10.00") });
 
-    await rail.authorise({ intent: first, scope, mandate });
-    const swapped = await rail.authorise({ intent: { ...first, purchase: singlePurchase("90.00") }, scope, mandate });
-
-    // Correct behaviour: either refused, or the 90.00 is counted (10 + 90 = 100 on the day).
-    const counted = (await ledger.spentOn(AGENT_DID, "USDC", NOON)) === "100.0000000";
-    expect(!swapped.authorised || counted).toBe(true);
+    expect((await rail.authorise({ intent: first, scope: scopeFor(), mandate: mandateFor() })).authorised).toBe(true);
+    expect((await rail.authorise({ intent: first, scope: scopeFor(), mandate: mandateFor() })).authorised).toBe(true);
+    expect(await ledger.spentOn(AGENT_DID, "USDC", NOON)).toBe("10.0000000");
   });
 });

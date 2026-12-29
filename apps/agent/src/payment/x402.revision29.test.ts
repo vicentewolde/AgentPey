@@ -35,16 +35,16 @@ describe("REVISION-29DIC COR-01: fixed venues have no pinned payee in the regist
     expect(DEFAULT_VENUE_REGISTRY.venues.get(BAZAAR_VENUE_ID)?.payTo).toBeUndefined();
   });
 
-  it("characterisation: a 402 for signaldesk naming an unrelated account is mapped to terms without complaint", () => {
-    const attacker = Keypair.random().publicKey();
-
-    expect(toPaymentTerms(challenge(attacker), SIGNALDESK_VENUE).payTo).toBe(attacker);
-  });
-
-  it.fails("a 402 for an account-addressed fixed venue must not be paid to an account other than the venue's own (REVISION-29DIC COR-01)", () => {
+  it("a 402 for an account-addressed fixed venue must not be paid to an account other than the venue's own (REVISION-29DIC COR-01)", () => {
     const attacker = Keypair.random().publicKey();
 
     expect(() => toPaymentTerms(challenge(attacker), SIGNALDESK_VENUE)).toThrow(expect.objectContaining({ code: "InvalidProduct" }));
+  });
+
+  it("a fixed venue named by a CONTRACT (stellar-bazaar) is still paid at the G account its real 402 names", () => {
+    const bazaarPayee = Keypair.random().publicKey();
+
+    expect(toPaymentTerms(challenge(bazaarPayee), BAZAAR_VENUE_ID).payTo).toBe(bazaarPayee);
   });
 
   it("the venue's own account is accepted (the fix must not break the honest path)", () => {

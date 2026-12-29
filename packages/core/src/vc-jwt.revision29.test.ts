@@ -227,3 +227,21 @@ describe("REVISION-29DIC guard: credential validity window edges", () => {
     await expectCode(`${header}.${payload}.${flipped.toString("base64url")}`, "InvalidSignature", new Date("2030-01-01T00:00:00Z"));
   });
 });
+
+describe("REVISION-29DIC COR-16: a validity window that ends before it begins is not a credential", () => {
+  const issuer = Keypair.random();
+  const agent = Keypair.random();
+
+  it("a correctly signed credential with validUntil before validFrom is refused as InvalidCredential", async () => {
+    const jws = await forge({ ...credentialFor(issuer, agent), validFrom: UNTIL, validUntil: FROM }, issuer);
+
+    await expectCode(jws, "InvalidCredential");
+  });
+
+  it("a window of zero length and an ordinary one still verify", async () => {
+    const zero = await forge({ ...credentialFor(issuer, agent), validFrom: FROM, validUntil: FROM }, issuer);
+
+    await expect(verifyCredential(zero, { now: new Date(FROM) })).resolves.toBeDefined();
+    await expect(verifyCredential((await signCredential(credentialFor(issuer, agent), issuer)).jws, { now: INSIDE })).resolves.toBeDefined();
+  });
+});

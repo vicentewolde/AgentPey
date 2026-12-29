@@ -150,3 +150,32 @@ Orden: severidad descendente.
 - Liberacion de reserva (`mayHaveBeenPaid`): cualquier error sin la marca `paymentSent:false` se trata como "pudo haberse pagado".
 - Vault Postgres: seccion critica con `pg_advisory_xact_lock` por tenant, `granted/released` con el dia original, `SpendAlreadySettled` al liberar algo anclado.
 - OAuth del MCP: ver lista en COR-13.
+
+---
+
+## Estado de los arreglos
+
+Rama `cc/fix-nucleo-mcp`. Cada cambio de autorizacion lleva un test que prueba el hallazgo y otro que prueba que el flujo valido de antes sigue pasando. Los tests `it.fails` de los hallazgos arreglados pasaron a `it`.
+
+- **COR-01: ARREGLADO.** `toPaymentTerms` fija el destinatario de las tiendas fijas cuyo id de venue nombra una cuenta (`G...`): un 402 con otro `payTo` se rechaza con `InvalidProduct`. `reconcileTerms` rechaza (`TermsPayeeNotAllowed`) cuando el Mandato fija `payTo` y el desafio no trae destinatario. No se hizo: volver `payTo` obligatorio en Mandatos nuevos (cambia el documento firmado; decision del dueno) ni fijar el destinatario de `stellar-bazaar`, cuyo id nombra un contrato y no una cuenta. El test del riel sobre venue fijo quedo como nota: el riel no conoce el registro, la regla vive en el adaptador.
+- **COR-02: ARREGLADO.** `Shopper.pay` llama a `stillAuthorised` antes de firmar nada; en `runtime.ts` verifica credencial y Mandato en cadena. Una revocacion entre `quote` y `pay` falla con `MandateRevoked`, marca `paymentSent:false` y libera la reserva. La mitad de expiracion cae por COR-07 (el riel usa su reloj).
+- **COR-03: NO ARREGLADO.** El libro diario del MCP sigue en memoria. Pasarlo al vault Postgres es una decision de infraestructura (base, credenciales, costo) y de alcance; hoy el limite vinculante tras un reinicio es el `per_day` del contrato. El `it.fails` de COR-03 sigue como prueba del hallazgo.
+- **COR-04: ARREGLADO (parcial).** `title` y `description` salen acotados (200 y 1000 caracteres), con `untrusted: true` en la salida y una nota en la descripcion de las herramientas. NO se hizo el `confirmation_token` para `pay`: cambia el protocolo de la herramienta y la experiencia del chat; decision de producto.
+- **COR-05: NO ARREGLADO.** Cambiar `mandateChallengeMessage` cambia el texto que firma la billetera: toda firma de billetera ya guardada dejaria de verificar y el navegador (wallet-kit) arma el mismo texto. Hace falta versionar el mensaje; decision del dueno.
+- **COR-06: ARREGLADO (parcial).** `tlsFor` avisa en voz alta en `NODE_ENV=production` sin `POSTGRES_CA_CERT`. No se hace fallar el arranque: tumbaria el despliegue actual en Render; exigirlo es decision del dueno (basta poner la CA y cambiar el aviso por error).
+- **COR-07: ARREGLADO.** `checkMandate(mandate, intent, at?)` exige ademas que la ventana del Mandato valga en el instante `at`; el riel pasa su propio reloj. `verifyIntent` rechaza (`InvalidIntent`) un intent con vida mayor a 1 hora o `expiresAt` anterior a `issuedAt` (el normal dura 15 min). Sin cambio en llamadas sin reloj.
+- **COR-08: ARREGLADO.** El CLI enmascara cualquier semilla `S...` en todo lo que imprime en errores (`redactSecrets`); el error de `--subject` y de `verify` se sigue mostrando.
+- **COR-09: ARREGLADO (parcial).** El riel recuerda el total con que autorizo cada `intentId` y rechaza (`IntentContentMismatch`, nuevo codigo en core) un `intentId` ya autorizado con otro total. La memoria es del proceso y acotada (10 000): ligarlo de forma durable exige guardar el monto en el vault, un cambio del formato de la cadena de auditoria que decide el dueno.
+- **COR-10: ARREGLADO.** `createAccountShopper` pasa su `policyRail` a `createAgent`, asi todos los `quote` se serializan en la misma cola.
+- **COR-11: ARREGLADO (parcial).** `verify(expectedHead?)` en los dos vaults: si el head recordado ya no esta en la cadena devuelve `ok:false, headNotFound:true` (revela truncado o reescritura consistente; una cadena que solo crecio sigue pasando). No se hizo: releer la base en `verify`, anclar el head periodicamente ni validar lineas con zod (cambios de formato/infra para el dueno).
+- **COR-12: NO ARREGLADO.** Limitar los rechazos que se registran cambia lo que guarda la cadena de auditoria, y los indices son una migracion de base; decision del dueno.
+- **COR-13: NO ARREGLADO.** El 403 en `/authorize/challenge` esta fijado por un test a proposito; anti-replay compartido requiere un almacen externo; la entropia de `MCP_OAUTH_SECRET` y la expiracion de `client_id` cambian configuracion y flujo ya en uso. Decision del dueno.
+- **COR-14: ARREGLADO.** `readOrder` usa `AbortSignal.timeout(10 s)` y rechaza respuestas de mas de 256 KB; un monto de recibo no entero lanza `ResolveReceiptInvalid` en vez de `SyntaxError`.
+- **COR-15: NO ARREGLADO.** Comparar el XDR firmado con el preparado exige decodificar el XDR y se re-simula con otro numero de secuencia/tarifas; no se puede validar sin testnet y un falso rechazo cortaria el anclaje por billetera. El `it.fails` sigue como prueba.
+- **COR-16: ARREGLADO (parcial).** Los esquemas de credencial y de Mandato rechazan `validUntil < validFrom`. No se hizo `perTx <= perDay` ni comparar la red del DID: podrian invalidar documentos ya guardados; decision del dueno.
+- **COR-17: NO ARREGLADO.** El hallazgo no esta verificado de punta a punta y la tienda (otra area) es quien comprueba al pagador; la forma del recibo para comparar `payer` no se puede validar aqui.
+- **COR-18: ARREGLADO (parcial).** Se agrego `ulid.test.ts`. La deuda de las tres copias de firma y la aritmetica duplicada queda (refactor sin cambio de comportamiento, fuera de este alcance).
+
+Ademas: el fixture de `apps/agent/src/agent.test.ts` "not yet valid" tenia `validUntil` anterior a `validFrom` (ahora rechazado por COR-16); se le dio una ventana valida.
+
+Pruebas: `pnpm run typecheck` pasa. `pnpm -r test` pasa en todos los paquetes salvo `apps/comercios` (3 archivos con timeout de hook por falta de Postgres, ajeno a esta rama); `vitest run` de la raiz pasa (300 tests).

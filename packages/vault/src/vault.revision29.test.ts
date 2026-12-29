@@ -215,15 +215,31 @@ describe("REVISION-29DIC COR-11: what the chain alone cannot see", () => {
     expect(await forged.spentOn("a", "USDC", DAY)).toBe("1.0000001");
   });
 
-  it.fails("verify() should be able to flag a truncated chain against a head the caller remembered (REVISION-29DIC COR-11)", async () => {
+  it("verify(expectedHead) flags a truncated chain against a head the caller remembered (REVISION-29DIC COR-11)", async () => {
     const { head } = await seed();
     const lines = readLines();
     lines.pop();
     writeLines(lines);
-    const truncated = createFileMandateVault({ path }) as unknown as { verify(expectedHead?: string): { ok: boolean } };
+    const truncated = createFileMandateVault({ path });
 
-    // The API this asserts does not exist yet: `verify` ignores its argument today.
-    expect(truncated.verify(head).ok).toBe(false);
+    expect(truncated.verify(head)).toEqual({ ok: false, headNotFound: true });
+  });
+
+  it("verify(expectedHead) flags a consistent rewrite, and still passes an intact or grown chain", async () => {
+    const { head } = await seed();
+    expect(createFileMandateVault({ path }).verify(head)).toEqual({ ok: true });
+
+    const grown = createFileMandateVault({ path });
+    await grown.record({ subject: "a", intentId: "i5", currency: "USDC", amount: "1.00", at: DAY });
+    expect(grown.verify(head)).toEqual({ ok: true });
+    expect(grown.verify()).toEqual({ ok: true });
+
+    const rewritten = createFileMandateVault({ path }).list().map((record) => ({
+      ...record,
+      entry: record.entry.kind === "granted" && record.entry.intentId === "i4" ? { ...record.entry, amount: "0.0000001" } : record.entry,
+    })) as VaultRecord[];
+    writeLines(rechain(rewritten));
+    expect(createFileMandateVault({ path }).verify(head)).toEqual({ ok: false, headNotFound: true });
   });
 
   it("a record whose entry was replaced by a schemaless object still loads (no zod on lines), but verify() flags it", async () => {

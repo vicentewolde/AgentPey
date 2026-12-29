@@ -220,3 +220,17 @@ describe("REVISION-29DIC guard: revocation cuts the mandate from outside (verify
     await expect(verifyMandateOnChain(fake, jws)).rejects.toSatisfy((error: unknown) => hasErrorCode(error, "RegistryMismatch"));
   });
 });
+
+describe("REVISION-29DIC COR-16: a Mandate window that ends before it begins is refused", () => {
+  it("a correctly signed Mandate with validUntil before validFrom is refused as InvalidMandate", async () => {
+    const jws = await forge({ ...aMandate(), validFrom: UNTIL, validUntil: FROM }, principal);
+
+    await expectCode(jws, "InvalidMandate");
+  });
+
+  it("an ordinary window still verifies", async () => {
+    const { jws } = await signMandate(aMandate(), principal);
+
+    await expect(verifyMandate(jws, { now: INSIDE })).resolves.toBeDefined();
+  });
+});

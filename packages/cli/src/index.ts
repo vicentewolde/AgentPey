@@ -70,13 +70,23 @@ export async function run(
     return 0;
   } catch (error) {
     if (isAgentPassError(error)) {
-      io.stderr(`${error.code}: ${error.message}\n`);
+      io.stderr(`${redactSecrets(`${error.code}: ${error.message}`)}\n`);
       if (Object.keys(error.details).length > 0) {
-        io.stderr(`${JSON.stringify(error.details, null, 2)}\n`);
+        io.stderr(`${redactSecrets(JSON.stringify(error.details, null, 2))}\n`);
       }
     } else {
-      io.stderr(`Unexpected failure: ${String(error)}\n`);
+      io.stderr(`${redactSecrets(`Unexpected failure: ${String(error)}`)}\n`);
     }
     return 1;
   }
+}
+
+/**
+ * A Stellar secret seed ("S" + 55 base32 chars) that an operator pasted by mistake must never reach a terminal, a
+ * CI log or shell history through an error message (REVISION-29DIC COR-08).
+ */
+const STELLAR_SECRET_SHAPE = /S[A-Z2-7]{55}/g;
+
+export function redactSecrets(text: string): string {
+  return text.replace(STELLAR_SECRET_SHAPE, "[redacted secret key]");
 }
