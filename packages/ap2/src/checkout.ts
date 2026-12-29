@@ -189,6 +189,11 @@ export interface VerifiedCheckoutMandate {
  * signature on it, are the caller's next steps (`verifyCheckoutJwt`,
  * {@link checkOpenCheckoutConstraints}).
  *
+ * **Anti-replay is the caller's.** The chain is bound to `aud` and `nonce` (the checkout's id) and to a short
+ * window, but this function keeps no "already seen" record: the same `open~~close` presented twice to the same
+ * checkout inside the window verifies twice. The business must refuse a repeated `complete` for a checkout (its own
+ * idempotency does). Nor does it look at whether the Mandate the open mandate came from was revoked (see `verify.ts`).
+ *
  * @throws AgentPassError `Ap2KeyNotFound` · `Ap2IssuerMismatch` · `Ap2ConstraintUnsupported` · `Ap2SignatureInvalid` · `Ap2MandateExpired` · `Ap2MandateNotYetValid` · `Ap2KeyBindingInvalid` · `Ap2MandateInvalid`
  */
 export async function verifyCheckoutMandateChain(chain: string, options: VerifyCheckoutMandateOptions): Promise<VerifiedCheckoutMandate> {

@@ -64,8 +64,9 @@ export interface PartnerClient {
    * Mandate, and can refuse there.
    *
    * There is deliberately no `createPurchase` here yet: `POST /v1/purchases`
-   * is reachable over plain HTTP and its absence from this client is a
-   * tracked gap, not a statement that a partner should only ever preview.
+   * is live (T75) and reachable over plain HTTP, and its absence from this
+   * client is a gap nobody has closed, not a statement that a partner should
+   * only ever preview.
    */
   previewPurchase(input: PreviewPurchaseRequest): Promise<PurchasePreviewResource>;
   /**
