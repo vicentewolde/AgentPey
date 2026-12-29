@@ -19,10 +19,12 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { buy, directIntent, loadRepoEnv, tamperAmount, type ShippingDetails } from "@vitrinee/agent";
-import { MANIFEST_PATH, isVitrineeError, storefrontManifestSchema, type ManifestProduct } from "@vitrinee/core";
+import { MANIFEST_PATH, VitrineeError, isVitrineeError, storefrontManifestSchema, type ManifestProduct } from "@vitrinee/core";
 import { createEd25519Signer } from "@x402/stellar";
 import express, { type Request, type Response } from "express";
 import { z } from "zod";
+
+import { capUsdc } from "./buy-limits.js";
 
 loadRepoEnv();
 
@@ -163,10 +165,14 @@ app.post("/api/buy", async (req: Request, res: Response) => {
 
   try {
     const manifestResponse = await fetch(`${GATEWAY_URL}${MANIFEST_PATH}`);
-    if (!manifestResponse.ok) throw new Error(`el gateway respondió HTTP ${manifestResponse.status} al manifest`);
+    if (!manifestResponse.ok) {
+      throw new VitrineeError("NetworkError", `el gateway respondió HTTP ${manifestResponse.status} al manifest`, { details: { status: manifestResponse.status } });
+    }
     const manifest = storefrontManifestSchema.parse(await manifestResponse.json());
     const product = manifest.products.find((p) => p.id === body.productId);
-    if (product === undefined) throw new Error(`el producto "${body.productId}" no está en el catálogo`);
+    if (product === undefined) {
+      throw new VitrineeError("ProductNotFound", `el producto "${body.productId}" no está en el catálogo`, { details: { productId: body.productId } });
+    }
 
     // Blank fields are absent fields: the gateway would reject an empty string.
     const filled = (value: string | undefined): string | undefined => (value === undefined || value.trim() === "" ? undefined : value.trim());
@@ -184,7 +190,7 @@ app.post("/api/buy", async (req: Request, res: Response) => {
       instruction: body.instruction ?? `${product.name} × ${body.quantity} → ${shipping.city ?? shipping.country}`,
       intent: directIntent(product, body.quantity, shipping),
       signerSecret: body.dryRun ? undefined : SECRET,
-      maxUsdc: body.maxUsdc,
+      maxUsdc: capUsdc(body.maxUsdc, MAX_USDC),
       dryRun: body.dryRun,
       log: (line) => send("log", { line }),
     });
@@ -215,7 +221,8 @@ app.use((error: unknown, _req: Request, res: Response, _next: express.NextFuncti
   res.status(isVitrineeError(error) ? error.httpStatus : 500).json({ error: "ConsoleError", message });
 });
 
-app.listen(PORT, () => {
+// Loopback by default: this console signs payments with the agent key and has no login (REVISION-29DIC WEB-13).
+app.listen(PORT, process.env["CONSOLE_HOST"] ?? "127.0.0.1", () => {
   const line = readFileSync(resolve(publicDir, "index.html"), "utf8").length > 0 ? "" : " (sin UI)";
   process.stdout.write(`\nComprador x402  http://localhost:${PORT}${line}\n`);
   process.stdout.write(`  storefront     ${GATEWAY_URL}\n`);
