@@ -709,7 +709,7 @@ async function startConsentSession(consentSessionId: string): Promise<StartConse
   const walletSessionStore = await getWalletSessionStore(env);
   const walletAddress = await walletSessionStore.getWalletAddressForConsentSession(consentSessionId);
   if (walletAddress === undefined) {
-    throw new AgentPassError("ConfigError", "conectá la wallet primero", { details: { consentSessionId } });
+    throw new AgentPassError("ConfigError", "conecta la wallet primero", { details: { consentSessionId } });
   }
 
   const directory = await getDirectory(env);
@@ -1700,7 +1700,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       sendJson(res, 400, {
         ok: false,
         code: "InvalidArguments",
-        message: "ese challenge no existe, ya se usó, o venció — pedí uno nuevo",
+        message: "ese challenge no existe, ya se usó, o venció — pide uno nuevo",
       });
       return;
     }
@@ -1785,7 +1785,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       sendJson(res, 400, {
         ok: false,
         code: "ConfigError",
-        message: "no hay ninguna sesión esperando la firma de la wallet — iniciá primero",
+        message: "no hay ninguna sesión esperando la firma de la wallet — inicia primero",
       });
       return;
     }
@@ -1973,7 +1973,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       sendJson(res, 400, {
         ok: false,
         code: "InvalidArguments",
-        message: "ese challenge no existe, ya se usó, o venció — pedí uno nuevo",
+        message: "ese challenge no existe, ya se usó, o venció — pide uno nuevo",
       });
       return;
     }
@@ -2131,7 +2131,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (req.method === "POST" && pathname === "/api/session/buy") {
     const current = getSession(req);
     if (current === undefined) {
-      sendJson(res, 400, { ok: false, code: "ConfigError", message: "no active session — iniciá primero" });
+      sendJson(res, 400, { ok: false, code: "ConfigError", message: "no active session — inicia primero" });
       return;
     }
     const body = await readJsonBody(req);
@@ -2151,7 +2151,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (req.method === "GET" && pathname === "/api/session/vault") {
     const current = getSession(req);
     if (current === undefined) {
-      sendJson(res, 400, { ok: false, code: "ConfigError", message: "no active session — iniciá primero" });
+      sendJson(res, 400, { ok: false, code: "ConfigError", message: "no active session — inicia primero" });
       return;
     }
     try {
@@ -2167,7 +2167,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (req.method === "POST" && pathname === "/api/session/revoke") {
     const current = getSession(req);
     if (current === undefined) {
-      sendJson(res, 400, { ok: false, code: "ConfigError", message: "no active session — iniciá primero" });
+      sendJson(res, 400, { ok: false, code: "ConfigError", message: "no active session — inicia primero" });
       return;
     }
     try {
@@ -2186,7 +2186,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (req.method === "POST" && pathname === "/api/session/wallet-revoke-submit") {
     const current = getSession(req);
     if (current === undefined) {
-      sendJson(res, 400, { ok: false, code: "ConfigError", message: "no active session — iniciá primero" });
+      sendJson(res, 400, { ok: false, code: "ConfigError", message: "no active session — inicia primero" });
       return;
     }
     const body = await readJsonBody(req);

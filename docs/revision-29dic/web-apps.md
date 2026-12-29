@@ -143,3 +143,35 @@ Resumen: 3 ALTA, 10 MEDIA, 9 BAJA. No se encontró ningún secreto real en el c�
 3. Doble concesión de créditos en SignalDesk bajo concurrencia (WEB-21).
 4. `apps/mcp` y `apps/comercios` quedaron fuera de este alcance; `comercios/src/visitas.ts` comparte el patrón de WEB-04.
 5. El comportamiento de `createReadStream` sobre directorios en el Node usado en producción: en Linux `open` funciona y `read` da `EISDIR`; no se ejecutó.
+
+
+---
+
+## Estado de los arreglos
+
+Rama `cc/fix-web-apps`, sin push, sin merge, sin despliegue. Los tests marcados `it.fails` de cada hallazgo pasaron a `it`.
+
+| Id | Estado | Qué se hizo o por qué no |
+|---|---|---|
+| WEB-01 | ARREGLADO | (commit previo) `serveStatic` comprueba que sea archivo y maneja el error del stream. |
+| WEB-02 | ARREGLADO | (commit previo) sin proveedor de correo y con https, `/entrar` responde 503 salvo `REALOPS_ALLOW_UNVERIFIED_LOGIN=1`. |
+| WEB-03 | ARREGLADO (parcial) | `session-registry.ts`: las sesiones demo caducan a las 6 h y hay un tope de 500. `/api/session/start` tiene límite de 10 por IP/hora y 200 globales por hora (429). El pool de Postgres ya era compartido desde T84, así que esa parte del hallazgo estaba desactualizada. NO se hizo: exigir wallet verificada para `buy` ni atar el `perDay` al pagador en vez de al `sessionId`; es una decisión de producto sobre el modelo de cupos. |
+| WEB-04 | ARREGLADO | El gateway reescribe `X-Forwarded-For` contando saltos desde la derecha (`GATEWAY_TRUSTED_PROXY_HOPS`, por defecto 0; `render.yaml` lo pone en 1). Web lee el último valor (`client-address.ts`) y el limitador de auditoría tiene tope duro de claves. Pendiente de confirmar en vivo cuántos saltos hay realmente (si hay Cloudflare delante, poner 2). `apps/comercios/src/visitas.ts` queda fuera de esta área. |
+| WEB-05 | PARCIAL | La cookie ahora lleva `Secure` (si el sitio es https) y `Max-Age` de 8 h. NO se separó el token de sesión del id del tenant, ni hay expiración del lado servidor ni logout que borre la fila: requiere tabla nueva de sesiones (cambio de esquema y de modelo) y decisión del dueño. |
+| WEB-06 | ARREGLADO | El gateway añade `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Content-Security-Policy: frame-ancestors 'self'`, `Referrer-Policy: same-origin` y HSTS a todas las respuestas, salvo que la app ya traiga el suyo. No se añadió una CSP completa: podría romper los scripts en línea de las páginas actuales. |
+| WEB-07 | ARREGLADO | El mensaje a firmar nombra el sitio y un propósito (`session`, `cuenta`, `consent`, `revoke`, `lab`); cada ruta recalcula el mensaje con su propio propósito, así que una firma de un propósito no sirve en otro. `POST /api/wallet/challenge?purpose=...` (sin parámetro es `session`); se actualizaron las cuatro páginas y `scripts/f9-acceptance.ts`. Cualquier cliente externo que firme sin pasar `purpose` ya no servirá en consent, revoke ni cuenta. |
+| WEB-08 | ARREGLADO | `pinned-fetch.ts`: la entrega de webhooks conecta con un `lookup` que rechaza cualquier dirección privada en el momento de conectar, así que no hay segunda resolución. |
+| WEB-09 | ARREGLADO (parcial) | Límite por IP de 30/hora en `/api/wallet/challenge` y en `/api/cuenta/sesion`. NO se hizo: cuota por IP para los registros de emisor, tope de sesiones por dirección ni limpieza periódica extra de `wallet_challenges` (ya existe una limpieza por TTL, T70). |
+| WEB-10 | ARREGLADO (parcial) | `/entrar` de RealOps: 3 intentos por correo y 30 por IP cada 15 min (429). NO se movió la creación de la cuenta al canje del enlace ni se añadió CAPTCHA o campo trampa. |
+| WEB-11 | PARCIAL | `buildPgSsl()` unifica las opciones TLS de los cinco pools de web (y RealOps y SignalDesk ahora honran `POSTGRES_CA_CERT`). Con `POSTGRES_REQUIRE_VERIFIED_TLS=1` falta de CA es `ConfigError`. NO se hizo estricto por defecto: el modo compatible está documentado y exigir el CA sin tenerlo tumbaría el despliegue. Además el gateway no pasa `POSTGRES_CA_CERT` a los procesos hijos (no está en `envKeys` de `hosts.ts`), por lo que hoy esa variable nunca llega a web; añadirla activa la verificación y es una decisión de infraestructura que se deja al dueño. |
+| WEB-12 | ARREGLADO | El dashboard exige `Authorization: Bearer <STATUS_TOKEN>` (401 sin él), se niega a arrancar sin token salvo `STATUS_ALLOW_ANONYMOUS=1`, y escucha en `127.0.0.1` por defecto (`STATUS_HOST`). |
+| WEB-13 | ARREGLADO | `capUsdc`: el `maxUsdc` del cuerpo nunca supera `AGENT_MAX_USDC`; escucha en `127.0.0.1` por defecto (`CONSOLE_HOST`). No se añadió validación de `Host`. |
+| WEB-14 | ARREGLADO | `parseCookies` (web) y `readCookie` (RealOps) ya no lanzan con escapes mal formados; los segmentos de ruta mal formados responden 400. |
+| WEB-15 | ARREGLADO | `GET /entrar/<token>` solo muestra un botón; canjear es `POST`. |
+| WEB-16 | ARREGLADO | `/salir` es solo `POST` (el menú usa un formulario) y RealOps guarda `sha256(id)` de la sesión. Las sesiones guardadas antes del cambio dejan de valer una vez. |
+| WEB-17 | ARREGLADO | 408 y 429 son reintentables; la cola de fallidos registra también los 4xx del primer intento. (Sigue sin usarla nadie fuera de los tests.) |
+| WEB-18 | NO ARREGLADO | La lista pública de `GET /ucp/webhooks/orders` es diseño documentado (sin cuerpos ni id de orden); el anti-replay persistente necesita tabla nueva; y el cubo de lecturas de perfil se protege a propósito. Se deja a decisión del dueño. |
+| WEB-19 | ARREGLADO | `GatewayError` (gateway), `AgentPassError` (RealOps/Resend) y `VitrineeError` (consola). Quedan `new Error` en `cuenta-cripto.ts`, `storefronts.ts` y `smoke.ts`, que son lecturas best-effort y un script de humo. |
+| WEB-20 | ARREGLADO | `readJsonBody` responde 413 (más de 1 MB) o 400 (JSON inválido o no objeto) en vez de `{}`. |
+| WEB-21 | ARREGLADO | Los créditos se otorgan en la misma escritura atómica que registra la entrega (`recordDelivery(paymentTx, record, grant)`; en Postgres, una sola sentencia con CTE). Un duplicado concurrente no otorga dos veces y un fallo de escritura no deja créditos. El saldo que muestra el comprobante se lee antes del otorgamiento, así que con compras simultáneas de una misma cuenta puede quedar desfasado. |
+| WEB-22 | PARCIAL | Corregido el comentario del gateway y los mensajes en rioplatense de `server.ts` y `revocation.ts`. NO se unificó el parser de `.env` ni se añadieron tests de rutas de `server.ts`/RealOps `server.ts`. |
