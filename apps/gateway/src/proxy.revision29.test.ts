@@ -43,18 +43,18 @@ async function throughGateway(clientHeaders: Record<string, string>): Promise<{ 
 }
 
 describe("proxyRequest headers (REVISION-29DIC)", () => {
-  it.fails("a client-supplied X-Forwarded-For is replaced by the real socket address (REVISION-29DIC WEB-04)", async () => {
+  it("a client-supplied X-Forwarded-For is replaced by the real socket address (REVISION-29DIC WEB-04)", async () => {
     const { seenByApp } = await throughGateway({ "x-forwarded-for": "6.6.6.6" });
     expect(String(seenByApp["x-forwarded-for"] ?? "")).not.toContain("6.6.6.6");
   });
 
-  it.fails("responses carry X-Frame-Options or a frame-ancestors CSP (REVISION-29DIC WEB-06)", async () => {
+  it("responses carry X-Frame-Options or a frame-ancestors CSP (REVISION-29DIC WEB-06)", async () => {
     const { response } = await throughGateway({});
     const csp = String(response["content-security-policy"] ?? "");
     expect(response["x-frame-options"] !== undefined || csp.includes("frame-ancestors")).toBe(true);
   });
 
-  it.fails("responses carry X-Content-Type-Options: nosniff (REVISION-29DIC WEB-06)", async () => {
+  it("responses carry X-Content-Type-Options: nosniff (REVISION-29DIC WEB-06)", async () => {
     const { response } = await throughGateway({});
     expect(response["x-content-type-options"]).toBe("nosniff");
   });
@@ -62,5 +62,25 @@ describe("proxyRequest headers (REVISION-29DIC)", () => {
   it("the original Host header and the upstream status and body survive the hop", async () => {
     const { seenByApp } = await throughGateway({ host: "realops.agentpey.com" });
     expect(seenByApp.host).toBe("realops.agentpey.com");
+  });
+});
+
+import { resolveClientAddress } from "./proxy.js";
+
+describe("resolveClientAddress (REVISION-29DIC WEB-04)", () => {
+  it("trusts nothing by default: the socket peer is the client", () => {
+    expect(resolveClientAddress("6.6.6.6", "10.0.0.1", 0)).toBe("10.0.0.1");
+  });
+
+  it("with one trusted proxy, the last forwarded entry is the client and what a visitor wrote on the left is ignored", () => {
+    expect(resolveClientAddress("6.6.6.6, 203.0.113.7", "10.0.0.1", 1)).toBe("203.0.113.7");
+  });
+
+  it("with two trusted proxies (Cloudflare and Render), the entry two hops from the right", () => {
+    expect(resolveClientAddress("6.6.6.6, 203.0.113.7, 172.70.0.1", "10.0.0.1", 2)).toBe("203.0.113.7");
+  });
+
+  it("falls back to the socket when the chain is shorter than the trusted hops", () => {
+    expect(resolveClientAddress(undefined, "10.0.0.1", 3)).toBe("10.0.0.1");
   });
 });

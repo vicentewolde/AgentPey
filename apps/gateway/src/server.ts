@@ -1,7 +1,7 @@
 /**
  * The gateway's entrypoint (T86): one Render service, one process listening
  * on the one port Render assigns, forwarding to genuinely separate child
- * processes (three from T86, four since Vitrinee joined in T102) chosen by
+ * processes (three from T86, six today: web, RealOps, SignalDesk, Vitrinee, the MCP and comercios) chosen by
  * the request's own `Host` header.
  *
  * Read `hosts.ts` first — it is the map this file wires up — then
@@ -39,6 +39,14 @@ import { fileURLToPath } from "node:url";
 import { APP_TARGETS, buildHostMap, missingEnv, resolveTarget, type AppName } from "./hosts.js";
 import { memoryLine, readProcs } from "./memoria.js";
 import { proxyRequest } from "./proxy.js";
+
+/**
+ * Proxies in front of this process that append to `X-Forwarded-For` (`GATEWAY_TRUSTED_PROXY_HOPS`). Unset or invalid
+ * means 0: the socket's peer is the client. On Render set it to 1 (2 behind Cloudflare), or every visitor shares the
+ * balancer's address and per-address limits collapse into one bucket.
+ */
+const parsedHops = Number.parseInt(process.env.GATEWAY_TRUSTED_PROXY_HOPS ?? "", 10);
+const TRUSTED_PROXY_HOPS = Number.isInteger(parsedHops) && parsedHops >= 0 && parsedHops <= 5 ? parsedHops : 0;
 import { spawnApp, waitForLateApp, waitForPort } from "./supervisor.js";
 
 const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
@@ -204,7 +212,7 @@ server = createServer((req, res) => {
     res.end(`${target.name} is not running on this deployment\n`);
     return;
   }
-  proxyRequest(req, res, { host: "127.0.0.1", port: target.port });
+  proxyRequest(req, res, { host: "127.0.0.1", port: target.port }, { trustedProxyHops: TRUSTED_PROXY_HOPS });
 });
 
 /**

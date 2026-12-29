@@ -60,6 +60,11 @@ services:
       # data lives in the pilot's Postgres, `comercios` schema, not on disk.
       - panel.agentpey.com
     envVars:
+      # REVISION-29DIC WEB-04: Render's load balancer is one proxy that appends the visitor's address to
+      # X-Forwarded-For; the gateway believes only that hop and drops whatever the visitor wrote. Use 2 if
+      # Cloudflare is ever put in front of Render.
+      - key: GATEWAY_TRUSTED_PROXY_HOPS
+        value: "1"
       # pnpm@11.24.0 (pinned via packageManager in package.json) requires
       # Node >=22.13 to run under Corepack — 22.11.0 makes Corepack crash
       # with ERR_VM_DYNAMIC_IMPORT_CALLBACK_MISSING instead of a clean

@@ -119,6 +119,7 @@ import { ensureSharedPayerIdentity, ensureVisitorTenant } from "./shared-identit
 import { ensureTenantAgent } from "./tenant-agent.js";
 import { ensureTenantPolicyRail } from "./tenant-rail.js";
 import { executeTenantPurchase, previewTenantPurchase } from "./tenant-purchase.js";
+import { clientAddress } from "./client-address.js";
 import { drainWebhooks, resolveHostAddresses } from "./webhook-drain.js";
 import { readTenantActivity } from "./tenant-activity.js";
 import { createStoresDirectory, type StoresPage } from "./stores-directory.js";
@@ -1355,13 +1356,6 @@ function auditRequestStore(): Promise<AuditRequestStore> {
   // A failed start is not cached: the next request tries again.
   auditRequestStorePromise.catch(() => { auditRequestStorePromise = undefined; });
   return auditRequestStorePromise;
-}
-
-/** The visitor's address as Render's proxy reports it (first hop), else the socket's. Only used to count requests. */
-function clientAddress(req: IncomingMessage): string {
-  const forwarded = req.headers["x-forwarded-for"];
-  const first = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(",")[0]?.trim();
-  return first !== undefined && first !== "" ? first : (req.socket.remoteAddress ?? "unknown");
 }
 
 let cuentaStorePromise: Promise<CuentaStore> | undefined;

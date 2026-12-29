@@ -48,6 +48,8 @@ export function parseAuditRequest(body: Record<string, unknown>): ParsedAuditReq
   return { kind: "ok", request: parsed.data };
 }
 
+const MAX_TRACKED_KEYS = 10_000;
+
 /** At most `maxPerWindow` requests per key (the client address) per window. A bound, not an identity check. */
 export function createAuditRequestLimiter(options: { maxPerWindow: number; windowMs: number; clock?: () => number }) {
   const clock = options.clock ?? Date.now;
@@ -62,9 +64,13 @@ export function createAuditRequestLimiter(options: { maxPerWindow: number; windo
       }
       recent.push(now);
       hits.set(key, recent);
-      // Keep the map from growing without end: drop keys whose hits are all old.
-      if (hits.size > 10_000) {
-        for (const [k, at] of hits) if (at.every((t) => now - t >= options.windowMs)) hits.delete(k);
+      // Keep the map from growing without end: past the cap, drop the oldest keys (a Map keeps insertion order) down
+      // to 90% of it, so a flood of distinct addresses cannot grow memory (REVISION-29DIC WEB-04).
+      if (hits.size > MAX_TRACKED_KEYS) {
+        for (const k of hits.keys()) {
+          if (hits.size <= MAX_TRACKED_KEYS * 0.9) break;
+          hits.delete(k);
+        }
       }
       return true;
     },
