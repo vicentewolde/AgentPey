@@ -196,6 +196,10 @@ export type AgentPassErrorCode =
   | "InvalidApiKey"
   /** The API key authenticated, but its `scopes` do not cover this route. */
   | "ScopeNotGranted"
+  /** The key belongs to a partner that was suspended: none of its keys act until it is reactivated (COM-08). */
+  | "PartnerSuspended"
+  /** The tenant was suspended: it cannot spend or authorize anything until it is reactivated (COM-08). */
+  | "TenantSuspended"
   /** A `/v1` route that creates state was called without `Idempotency-Key`. */
   | "IdempotencyKeyRequired"
   /** The same `Idempotency-Key` was replayed with a different request body. */

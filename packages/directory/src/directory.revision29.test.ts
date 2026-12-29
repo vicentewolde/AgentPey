@@ -9,6 +9,8 @@
  */
 import { createHash } from "node:crypto";
 
+import { stellarAddressToDid } from "@agentpass/core";
+
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 interface RecordedQuery {
@@ -36,6 +38,7 @@ vi.mock("pg", () => ({
 }));
 
 import { createDirectory, type Directory } from "./directory.js";
+import { newId } from "./ids.js";
 
 const PARTNER_ID = "ptn_01ARZ3NDEKTSV4RRFFQ69G5FAV";
 const SECRET = "ap_test_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
@@ -90,13 +93,13 @@ describe("COM-01 / PAR-01: idempotency storage (SQL inspection)", () => {
     return lastSql();
   }
 
-  it.fails("an expired key's upsert refreshes created_at so the key replays again after the TTL (REVISION-29DIC COM-01)", async () => {
+  it("an expired key's upsert refreshes created_at so the key replays again after the TTL (REVISION-29DIC COM-01)", async () => {
     const sql = await recordOnce();
     const doUpdate = sql.slice(sql.indexOf("do update set"));
     expect(doUpdate).toContain("created_at");
   });
 
-  it.fails("a conflicting insert does not silently overwrite the first response (REVISION-29DIC COM-01 / PAR-01)", async () => {
+  it("a conflicting insert does not silently overwrite the first response (REVISION-29DIC COM-01 / PAR-01)", async () => {
     const sql = await recordOnce();
     // Correct design: reserve with `on conflict do nothing` and return the existing row.
     expect(sql).not.toContain("do update set request_hash");
@@ -109,7 +112,7 @@ describe("COM-01 / PAR-01: idempotency storage (SQL inspection)", () => {
 });
 
 describe("COM-08: partner / tenant suspension is enforced when authenticating (SQL inspection)", () => {
-  it.fails("authenticate refuses a key whose partner is suspended (REVISION-29DIC COM-08)", async () => {
+  it("authenticate refuses a key whose partner is suspended (REVISION-29DIC COM-08)", async () => {
     log.nextRows = [apiKeyRow()];
     await directory.authenticate(SECRET);
     const sql = lastSql();
@@ -155,5 +158,41 @@ describe("existing-good invariant: API keys are stored and looked up as sha256",
     expect(params).not.toContain(issued?.secret);
     expect(params.some((value) => typeof value === "string" && /^[0-9a-f]{64}$/.test(value))).toBe(true);
     expect(JSON.stringify(insert)).not.toMatch(/ap_test_/);
+  });
+});
+
+describe("COM-09 / COM-15: writes keep ownership and identity honest (SQL inspection)", () => {
+  const purchaseInput = {
+    tenantId: "tnt_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+    agentId: null,
+    mandateId: null,
+    partnerId: PARTNER_ID,
+    outcome: "refused" as const,
+    code: "X",
+    reason: "r",
+    venue: "v",
+    productId: "p",
+    quantity: 1,
+    intentId: null,
+    total: null,
+    asset: null,
+    payTo: null,
+    transactionHash: null,
+    delivery: null,
+  };
+
+  it("createPurchase refuses a tenant that does not belong to the partner, and writes nothing", async () => {
+    log.nextRows = []; // the ownership check finds no row
+    await expect(directory.createPurchase(purchaseInput)).rejects.toMatchObject({ code: "TenantNotFound" });
+    expect(log.queries).toHaveLength(1);
+    expect(lastSql()).toContain("directory_tenants");
+    expect(lastSql()).toContain("partner_id");
+  });
+
+  it("upsertPrincipal refuses an address that already exists under another did", async () => {
+    const first = "GAK6E5E7L63ZYFZZZFXDTYVG6MVAKILSHI5FITGH5U4ORACEZQ4GFP2K";
+    const other = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
+    log.nextRows = [{ id: newId("principal"), address: first, did: stellarAddressToDid(first, "testnet"), created_at: new Date() }];
+    await expect(directory.upsertPrincipal({ address: first, did: stellarAddressToDid(other, "testnet") })).rejects.toMatchObject({ code: "ConfigError" });
   });
 });

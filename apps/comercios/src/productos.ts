@@ -11,7 +11,7 @@
  * "Khamrah", "Khamrah Qahwa" and "Khamrah Dukhan" stay three products. Decants,
  * testers, sets and body mists are left out: they are not the bottle.
  */
-import { clp, DISCLOSURE, escapeHtml, FRESHNESS_RULE, guideUrl, longDate, num, searchForm } from "./guia.js";
+import { clp, DISCLOSURE, escapeHtml, FRESHNESS_RULE, guideUrl, longDate, num, safeHref, searchForm } from "./guia.js";
 import { brandUrl, pageHead } from "./marcas.js";
 import { z } from "zod";
 
@@ -252,9 +252,9 @@ export function productHtml(g: ProductGroup, today = productUpdated(g)): string 
       offers: g.offers.map((o) => ({ "@type": "Offer", price: o.price, priceCurrency: "CLP", url: o.url, availability: "https://schema.org/InStock", seller: { "@type": "OnlineStore", name: o.store, url: `https://${o.domain}` } })),
     },
   };
-  const rows = g.offers.map((o, i) => `<tr><td><a href="${escapeHtml(o.url)}">${escapeHtml(o.store)}</a>${i === 0 ? ' <span class="best">más barato</span>' : ""}<br><span class="muted">${escapeHtml(o.domain)}</span></td><td class="price">${clp(o.price)}${o.before === undefined ? "" : `<br><span class="muted"><s>${clp(o.before)}</s></span>`}</td><td><time datetime="${o.readAt}">${longDate(o.readAt)}</time></td></tr>`).join("");
+  const rows = g.offers.map((o, i) => `<tr><td><a href="${safeHref(o.url)}">${escapeHtml(o.store)}</a>${i === 0 ? ' <span class="best">más barato</span>' : ""}<br><span class="muted">${escapeHtml(o.domain)}</span></td><td class="price">${clp(o.price)}${o.before === undefined ? "" : `<br><span class="muted"><s>${clp(o.before)}</s></span>`}</td><td><time datetime="${o.readAt}">${longDate(o.readAt)}</time></td></tr>`).join("");
   const titles = [...g.offers, ...g.reference].map((o) => `<li>${escapeHtml(o.store)}: ${escapeHtml(o.title)}</li>`).join("");
-  const bigRows = g.reference.map((o) => `<tr><td><a href="${escapeHtml(o.url)}">${escapeHtml(o.store)}</a><br><span class="muted">${escapeHtml(o.domain)}</span></td><td class="price">${clp(o.price)}${o.before === undefined ? "" : `<br><span class="muted"><s>${clp(o.before)}</s></span>`}</td><td><time datetime="${o.readAt}">${longDate(o.readAt)}</time></td></tr>`).join("");
+  const bigRows = g.reference.map((o) => `<tr><td><a href="${safeHref(o.url)}">${escapeHtml(o.store)}</a><br><span class="muted">${escapeHtml(o.domain)}</span></td><td class="price">${clp(o.price)}${o.before === undefined ? "" : `<br><span class="muted"><s>${clp(o.before)}</s></span>`}</td><td><time datetime="${o.readAt}">${longDate(o.readAt)}</time></td></tr>`).join("");
   const big = g.reference.length === 0 ? "" : `<h2 id="tiendas-grandes">En tiendas grandes, para comparar</h2>
 <p>${g.reference.length === 1 ? "Una tienda grande lo vende" : `${g.reference.length} tiendas grandes lo venden`} con stock. ${bigSummary(low, g.reference[0]!)} No entran al orden de arriba, que es solo de tiendas con sitio propio.</p>
 <div class="table-wrap"><table><thead><tr><th>Tienda grande</th><th>Precio</th><th>Leído el</th></tr></thead><tbody>${bigRows}</tbody></table></div>`;

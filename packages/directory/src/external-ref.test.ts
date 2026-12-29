@@ -22,7 +22,7 @@ describe("assertOpaqueExternalRef", () => {
   });
 
   it("refuses an email address", () => {
-    for (const value of ["vinny@cloudops.cl", "a.b+tag@sub.example.com"]) {
+    for (const value of ["vinny@cloudops.cl", "a.b+tag@sub.example.com", "ana@localhost", "ana+x@corp"]) {
       expect(() => assertOpaqueExternalRef(value), value).toThrowError();
     }
   });

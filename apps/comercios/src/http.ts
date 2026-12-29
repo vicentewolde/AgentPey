@@ -13,6 +13,21 @@ export interface PoliteFetchOptions {
   readonly fetch?: typeof globalThis.fetch;
   readonly sleep?: (ms: number) => Promise<void>;
   readonly respectRobots?: boolean;
+  /**
+   * Called with every URL before it is requested: the first one and each
+   * redirect hop. Throw to refuse it. The public diagnostic uses it to keep the
+   * server from being steered to private addresses (COM-02).
+   */
+  readonly guardUrl?: (url: URL) => Promise<void>;
+  /** Redirect hops followed before giving up. */
+  readonly maxRedirects?: number;
+}
+
+export class TooManyRedirects extends Error {
+  constructor(readonly url: string) {
+    super(`too many redirects from ${url}`);
+    this.name = "TooManyRedirects";
+  }
 }
 
 export class BlockedByRobots extends Error {
@@ -71,6 +86,8 @@ export function createFetcher(options: PoliteFetchOptions = {}): Fetcher {
   const doFetch = options.fetch ?? globalThis.fetch;
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const respectRobots = options.respectRobots ?? true;
+  const guardUrl = options.guardUrl;
+  const maxRedirects = options.maxRedirects ?? 5;
   const lastHit = new Map<string, number>();
   const robots = new Map<string, Promise<string[]>>();
 
@@ -81,15 +98,28 @@ export function createFetcher(options: PoliteFetchOptions = {}): Fetcher {
     lastHit.set(host, Date.now());
   }
 
-  async function raw(url: string, accept: string): Promise<Response> {
-    const host = new URL(url).host;
-    for (let attempt = 0; ; attempt++) {
-      await waitTurn(host);
-      const res = await doFetch(url, {
+  /** One request, redirects followed by hand so each hop can be checked before it is requested. */
+  async function hop(url: string, accept: string): Promise<Response> {
+    let current = url;
+    for (let redirects = 0; ; redirects++) {
+      const parsed = new URL(current);
+      if (guardUrl !== undefined) await guardUrl(parsed);
+      await waitTurn(parsed.host);
+      const res = await doFetch(current, {
         headers: { "user-agent": USER_AGENT, accept, "accept-language": "es-CL,es;q=0.9" },
-        redirect: "follow",
+        redirect: "manual",
         signal: AbortSignal.timeout(timeoutMs),
       });
+      const location = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
+      if (location === null) return res;
+      if (redirects >= maxRedirects) throw new TooManyRedirects(url);
+      current = new URL(location, current).toString();
+    }
+  }
+
+  async function raw(url: string, accept: string): Promise<Response> {
+    for (let attempt = 0; ; attempt++) {
+      const res = await hop(url, accept);
       if ((res.status === 429 || res.status === 503) && attempt < maxRetries) {
         const retryAfter = Number(res.headers.get("retry-after"));
         await sleep(Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter, 60) * 1000 : 2000 * 2 ** attempt);

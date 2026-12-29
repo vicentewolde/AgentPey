@@ -39,11 +39,11 @@ export const PermisoSchema = z.object({
 });
 export type Permiso = z.infer<typeof PermisoSchema>;
 
-/** "ventas@mitienda.cl" and "mitienda.cl" (or "tienda.mitienda.cl"): yes. */
+/** "ventas@mitienda.cl" and "mitienda.cl" (or "tienda.mitienda.cl"): yes. A mailbox on a broader parent domain ("x@myshopify.com" for "marca.myshopify.com"): no. */
 export function emailOnDomain(email: string, domain: string): boolean {
   const host = email.split("@").at(-1)?.toLowerCase().replace(/^www\./, "") ?? "";
   const d = domain.toLowerCase().replace(/^www\./, "");
-  return host === d || host.endsWith(`.${d}`) || d.endsWith(`.${host}`);
+  return host === d || host.endsWith(`.${d}`);
 }
 
 export function newPermiso(domain: string, email: string, diagnosisId: string | undefined, now = new Date()): Permiso {

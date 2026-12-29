@@ -29,8 +29,8 @@ const MIN_LENGTH = 1;
  */
 const ALLOWED = /^[A-Za-z0-9._:@+/=-]+$/;
 
-/** Anything with an `@` between two non-empty runs and a dot in the tail. */
-const LOOKS_LIKE_EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+/** Anything with an `@` between two non-empty runs: `ana@localhost` and `ana@corp` are as personal as `ana@corp.cl`. */
+const LOOKS_LIKE_EMAIL = /^[^@\s]+@[^@\s]+$/;
 
 /**
  * A Chilean RUT, in the shapes people actually type: `12345678-9`,

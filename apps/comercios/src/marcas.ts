@@ -13,7 +13,7 @@
 import { z } from "zod";
 
 import {
-  brandLabel, brandSlugOf, clp, DISCLOSURE, escapeHtml, fold, FRESHNESS_RULE, guideUrl, keptStores, longDate, num, scriptJson, searchForm, STYLE,
+  brandLabel, brandSlugOf, clp, DISCLOSURE, escapeHtml, fold, FRESHNESS_RULE, guideUrl, keptStores, longDate, num, safeHref, scriptJson, searchForm, STYLE,
   type GuideInput,
 } from "./guia.js";
 
@@ -227,10 +227,10 @@ export function brandHtml(p: BrandPage, guides: readonly { slug: string; shortTi
   const cheapest = [...p.stores].sort((a, b) => a.priceMin - b.priceMin)[0]!;
   const total = p.stores.reduce((a, s) => a + s.products, 0);
   const description = `${p.stores.length} tiendas online de Chile venden ${p.brand}, desde ${clp(cheapest.priceMin)}. Precios de cada tienda y el mismo producto comparado entre tiendas, de sus catálogos públicos. Actualizada el ${longDate(p.updatedAt)}.`;
-  const same = p.same.map((s) => `<li><h3>${escapeHtml(s.title)}</h3><div class="table-wrap"><table><thead><tr><th>Tienda</th><th>Precio</th><th>Leído el</th></tr></thead><tbody>${s.offers.map((o, i) => `<tr><td><a href="${escapeHtml(o.url)}">${escapeHtml(o.store)}</a>${i === 0 ? ' <span class="best">más barato</span>' : ""}</td><td class="price">${clp(o.price)}</td><td><time datetime="${o.readAt}">${longDate(o.readAt)}</time></td></tr>`).join("")}</tbody></table></div><p class="muted">Código de barras ${escapeHtml(s.gtin)}.</p></li>`).join("\n");
-  const stores = p.stores.map((s) => `<li id="${escapeHtml(s.id)}"><h3><a href="${escapeHtml(s.url)}">${escapeHtml(s.name)}</a> <span class="muted">${escapeHtml(s.domain)}</span></h3>
+  const same = p.same.map((s) => `<li><h3>${escapeHtml(s.title)}</h3><div class="table-wrap"><table><thead><tr><th>Tienda</th><th>Precio</th><th>Leído el</th></tr></thead><tbody>${s.offers.map((o, i) => `<tr><td><a href="${safeHref(o.url)}">${escapeHtml(o.store)}</a>${i === 0 ? ' <span class="best">más barato</span>' : ""}</td><td class="price">${clp(o.price)}</td><td><time datetime="${o.readAt}">${longDate(o.readAt)}</time></td></tr>`).join("")}</tbody></table></div><p class="muted">Código de barras ${escapeHtml(s.gtin)}.</p></li>`).join("\n");
+  const stores = p.stores.map((s) => `<li id="${escapeHtml(s.id)}"><h3><a href="${safeHref(s.url)}">${escapeHtml(s.name)}</a> <span class="muted">${escapeHtml(s.domain)}</span></h3>
 <p>${num(s.products)} ${s.products === 1 ? "producto" : "productos"} de ${escapeHtml(p.brand)} con precio, desde <span class="price">${clp(s.priceMin)}</span>.</p>
-<ul class="facts">${s.offers.map((o) => `<li><a href="${escapeHtml(o.url)}">${escapeHtml(o.title)}</a>: <span class="price">${clp(o.price)}</span>${o.before === undefined ? "" : ` <span class="muted">(antes ${clp(o.before)})</span>`}</li>`).join("")}</ul>
+<ul class="facts">${s.offers.map((o) => `<li><a href="${safeHref(o.url)}">${escapeHtml(o.title)}</a>: <span class="price">${clp(o.price)}</span>${o.before === undefined ? "" : ` <span class="muted">(antes ${clp(o.before)})</span>`}</li>`).join("")}</ul>
 <p class="muted">Catálogo leído el <time datetime="${s.readAt}">${longDate(s.readAt)}</time>.</p></li>`).join("\n");
   const guideLinks = guides.map((g) => `<a href="${escapeHtml(guideUrl(g.slug))}">${escapeHtml(g.shortTitle)}</a>`).join(" · ");
   return `${pageHead(`${p.brand} en Chile: dónde comprar y precios por tienda (${p.updatedAt.slice(0, 4)}) · AgentPey`, description, pageUrl, brandJsonLd(p, pageUrl))}
