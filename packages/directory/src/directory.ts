@@ -802,6 +802,10 @@ export async function createDirectory(options: DirectoryOptions): Promise<Direct
         toPrincipal,
       );
       if (row === undefined) throw wrap("upserting a principal returned no row", undefined, { address: input.address });
+      // COM-15: an address keeps its first DID; a different one is a caller mistake to surface, not to swallow.
+      if (row.did !== input.did) {
+        throw wrap("a principal with this address already exists under a different did", undefined, { address: input.address });
+      }
       return row;
     },
 
@@ -986,6 +990,13 @@ export async function createDirectory(options: DirectoryOptions): Promise<Direct
 
     // ---- mandates -------------------------------------------------------
     async recordMandate(input) {
+      // COM-09: the agent a Mandate is for must be this tenant's own.
+      const owned = await pool.query("select 1 from directory_agents where id = $1 and tenant_id = $2", [input.agentId, input.tenantId]);
+      if ((owned.rowCount ?? 0) === 0) {
+        throw new AgentPassError("AgentNotFound", "no agent of that tenant has that id", {
+          details: { agentId: input.agentId, tenantId: input.tenantId },
+        });
+      }
       const id = newId("mandate");
       // One event id for this change, shared by every endpoint it fans out
       // to; the delivery's own key is `<event id>:<endpoint id>`, which is
@@ -1187,6 +1198,14 @@ export async function createDirectory(options: DirectoryOptions): Promise<Direct
     },
 
     async createPurchase(input) {
+      // COM-09: the purchase's partner is the tenant's own partner; a caller mixing the two
+      // cannot record a purchase (and fire its webhooks) under the wrong partner.
+      const owned = await pool.query("select 1 from directory_tenants where id = $1 and partner_id = $2", [input.tenantId, input.partnerId]);
+      if ((owned.rowCount ?? 0) === 0) {
+        throw new AgentPassError("TenantNotFound", "no tenant of that partner has that id", {
+          details: { tenantId: input.tenantId, partnerId: input.partnerId },
+        });
+      }
       const id = newId("purchase");
       const eventId = newId("webhookEvent");
       // `payment.settled` or `payment.refused`, chosen from the row's own
