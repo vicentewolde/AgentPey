@@ -113,3 +113,28 @@ Test sugerido: con directorio en memoria, partner B pide `findPurchase` de un id
 - Rendimiento de `GET /ir/:id` si `product.url` es inválido (`trackedLink` lanza `TypeError` -> 500); depende de datos de ingestión que no revisé fila a fila.
 - Flujo escrow/disputas/webhooks de entrega: fuera de esta área (`apps/mcp`, `apps/web`); no se revisó la verificación HMAC ni comparaciones de tiempo constante de recepción. En `directory.ts` solo vi el outbox (el reclamo con `for update skip locked` y lease de 2 min es correcto; el `giveUp` depende de quien llame).
 - Si el CLI `base permisos` o scripts manejan correctamente la entrega manual del enlace de confirmación (no hay envío de correo desde el servicio).
+
+---
+
+## Estado de los arreglos
+
+Rama `cc/fix-comercios-directorio`. Los tests `it.fails` de COM-01 (TTL y 5xx), COM-03, COM-08, COM-10 y COM-11 pasaron a `it`; los demás hallazgos tienen tests nuevos en `apps/comercios/src/comercios.revision29.test.ts` y `packages/directory/src/directory.revision29.test.ts`.
+
+- **COM-01 · ARREGLADO a medias.** Hecho: al vencer el TTL la fila se renueva (`created_at = now()`), así que la llave vuelve a repetir la respuesta guardada; una fila dentro del TTL nunca se sobrescribe (se devuelve la primera respuesta); los 5xx ya no se guardan. NO hecho: la reserva previa de la llave (`in_progress`) que cierra la carrera de dos peticiones simultáneas. Es el hallazgo PAR-01 (necesita columna de estado, cambios en `partner-api` y en el flujo de `respondOrCache`) y se deja a quien arregle PAR-01.
+- **COM-02 · ARREGLADO.** `createFetcher` sigue las redirecciones a mano y llama a `guardUrl` en cada salto; el diagnóstico gratis lo usa con `assertPublicHost`. Los `Sitemap:` de robots y las entradas de un `sitemapindex` deben ser del mismo sitio. Límite: el DNS se resuelve de nuevo al conectar (ver COM-03).
+- **COM-03 · ARREGLADO a medias.** La lista de rangos ahora se evalúa con `net.BlockList` (IPv4 reservado, multicast, 198.18/15, 192.0.0/24, IPv6 mapeado en cualquier forma, `::`, `fec0::/10`, NAT64, 6to4). NO hecho: conectar a la IP ya validada (rebinding de DNS). Requiere un agente HTTP con `lookup` propio (undici, no es dependencia hoy); queda como mejora.
+- **COM-04 · ARREGLADO a medias.** Hecho: tope de `total` (0 a 100.000.000, finito; si no, 400), límite por IP (`BEACON_PER_HOUR`, 600 por hora en modo `PUBLIC`). NO hecho: firmar el snippet por tienda / marcar eventos no verificados / clave única `(tienda, pedido)` en BD. Cambia el snippet ya instalado en las tiendas y el esquema; es decisión de producto.
+- **COM-05 · NO ARREGLADO.** Decidir si el panel por tienda es público a propósito (demo) o necesita enlace secreto/login es una decisión de producto del dueño. Hoy sigue público con el filtro `PUBLIC_STORES`.
+- **COM-06 · ARREGLADO.** `POST /mcp` tiene límite por IP (`MCP_PER_HOUR`), lote máximo de 20 mensajes, `handleMcp` responde "Invalid Request" a cuerpos `null`/no objeto, las políticas se leen con caché de un minuto y el JSON inválido da 400.
+- **COM-07 · ARREGLADO a medias.** `comercios` ahora verifica el certificado si existe `POSTGRES_CA_CERT`, y con `POSTGRES_REQUIRE_CA=1` se niega a arrancar sin CA. El valor por defecto sigue siendo cifrado sin verificar (también en `packages/directory`): exigirlo ya mismo tumbaría producción si falta la variable. Paso pendiente del dueño: cargar `POSTGRES_CA_CERT` en Render y luego activar `POSTGRES_REQUIRE_CA=1`.
+- **COM-08 · ARREGLADO.** `authenticate` exige partner `active` (join en SQL), las rutas `/v1` rechazan partner suspendido (`PartnerSuspended`, 403) y un tenant suspendido no puede comprar ni abrir sesiones de consentimiento (`TenantSuspended`, 403). Dos códigos nuevos en `@agentpass/core`.
+- **COM-09 · ARREGLADO a medias.** `createPurchase` verifica que el tenant sea del partner y `recordMandate` que el agente sea del tenant (error tipado, nada se escribe). NO hecho: variantes `findXForPartner` con el predicado en SQL ni FK compuesta (cambio de esquema); los llamadores actuales ya comprueban propiedad.
+- **COM-10 · ARREGLADO.** Solo `http(s)` en `permalink`/`link`/JSON-LD `url` al ingerir, y `safeHref` al pintar los enlaces de guías, marcas y productos.
+- **COM-11 · ARREGLADO.** `emailOnDomain` ya no acepta un correo del dominio "padre".
+- **COM-12 · ARREGLADO a medias.** Los límites usan `WindowLimiter` con tope de claves y purga, `QuickLimits` purga al cambiar el día, los trabajos de diagnóstico con error se borran a los 30 minutos y hay máximo 5 solicitudes de permiso pendientes por dominio. NO hecho: consulta indexada por dominio en `permisos()` (cambia la interfaz `PanelStore`).
+- **COM-13 · ARREGLADO.** En modo `PUBLIC`, `PUBLIC_ORIGIN` fija el origen de los enlaces absolutos; el `Host` solo se usa si parece un host válido. Para activarlo hay que definir `PUBLIC_ORIGIN` en el servicio.
+- **COM-14 · ARREGLADO.** Cuerpos leídos como bytes y decodificados al final, error tipado `BodyError` con 413 (demasiado grande) y 400 (JSON inválido).
+- **COM-15 · ARREGLADO.** `external_ref` rechaza cualquier `algo@algo` (`ana@localhost`); `upsertPrincipal` lanza error si la dirección ya existe con otro DID.
+- **Deuda técnica sin severidad · NO ARREGLADO.** Tests de colisión de `tenancy` y de reintentos de webhooks quedan fuera de este arreglo.
+
+Verificación: `pnpm run typecheck` limpio; tests de `packages/directory`, `packages/core`, `packages/partner-api`, `apps/web` y `apps/comercios` en verde (los tres archivos lentos de comercios, por separado; `guia.test.ts` falló una vez por el timeout conocido y pasó al repetir).
