@@ -285,7 +285,7 @@ export function registerDisputes(app: Express, deps: DisputeDeps): void {
     const claim = record.dispute?.claimJws === undefined ? null : claimPayload(record.dispute.claimJws);
     const claimant = claim?.claimant?.split(":").pop();
     const parties = [escrow.arbiter, escrow.payee, ...(claimant === undefined ? [] : [claimant])];
-    if (!parties.includes(reader) || !verifyEvidenceRead({ escrow: escrow.contract, orderId: id, sha256, reader, expiresAt }, sig)) {
+    if (!parties.includes(reader) || !verifyEvidenceRead({ escrow: escrow.contract, orderId: id, sha256, reader, expiresAt }, sig, nowSeconds)) {
       throw new VitrineeError("EvidenceReadDenied", "only the arbiter, the store's payout account or the claimant may read this file", { details: {} });
     }
     const entry = filesOf(record).find((f) => f.sha256 === sha256);
