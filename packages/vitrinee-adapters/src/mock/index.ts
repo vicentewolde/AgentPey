@@ -104,6 +104,11 @@ export class MockStoreAdapter implements StoreAdapter {
     return clone(order);
   }
 
+  async findOrderByReference(reference: string): Promise<PlatformOrder | null> {
+    for (const order of this.orders.values()) if (order.reference === reference) return clone(order);
+    return null;
+  }
+
   async getOrder(platformOrderId: string): Promise<PlatformOrder | null> {
     const order = this.orders.get(platformOrderId);
     return order === undefined ? null : clone(order);

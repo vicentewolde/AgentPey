@@ -34,7 +34,8 @@ function stubFetch(routes: Record<string, { status?: number; body: unknown }>) {
       path,
       body: init?.body === undefined ? undefined : JSON.parse(String(init.body)),
     });
-    const route = routes[key];
+    // A lookup of the order a reference may already have produced (VIT-02): nothing, unless a test says so.
+    const route = routes[key] ?? (key === "GET /orders.json" ? { body: [] } : undefined);
     if (route === undefined) throw new Error(`unexpected request: ${key}`);
     return new Response(JSON.stringify(route.body), {
       status: route.status ?? 200,
@@ -197,7 +198,7 @@ describe("createOrder", () => {
       reference: "vtr_001",
     });
 
-    const create = calls.find((c) => c.path === "/orders.json")?.body as { order: Record<string, unknown> };
+    const create = calls.find((c) => c.method === "POST" && c.path === "/orders.json")?.body as { order: Record<string, unknown> };
     expect(create.order).toMatchObject({ status: "Paid", shipping_price: 0, shipping_required: true });
     expect(create.order.products).toEqual([{ id: 37282902, qty: 1, price: 34990 }]);
 
@@ -232,7 +233,7 @@ describe("createOrder", () => {
       { productId: "37283001", sku: "STK-CORD", quantity: 2 },
     ]);
     expect(order.totalLocal).toBe("36970");
-    const create = calls.find((c) => c.path === "/orders.json")?.body as { order: Record<string, unknown> };
+    const create = calls.find((c) => c.method === "POST" && c.path === "/orders.json")?.body as { order: Record<string, unknown> };
     expect(create.order.products).toEqual([
       { id: 37282902, qty: 1, price: 34990 },
       { id: 37283001, qty: 2, price: 990 },
@@ -244,7 +245,7 @@ describe("createOrder", () => {
     await expect(
       adapter.createOrder(orderInput({ lines: [{ productId: "37282902", quantity: 1 }, { productId: "37282902", quantity: 2 }] })),
     ).rejects.toMatchObject({ code: "OutOfStock", details: { requested: 3 } });
-    expect(calls.some((c) => c.path === "/orders.json")).toBe(false);
+    expect(calls.some((c) => c.method === "POST" && c.path === "/orders.json")).toBe(false);
   });
 
   it("refuses an order with no lines or more than ten (T148)", async () => {

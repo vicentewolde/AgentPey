@@ -21,7 +21,7 @@ const hoodie = {
 };
 
 const paymentRef = { txHash: "abc123", network: "stellar:testnet", asset: "USDC", amountUSDCAtomic: "368000000", payerAccount: "GAGENT" };
-const input = (): CreateOrderInput => ({ lines: [{ productId: "37282902", quantity: 1 }], buyer: { stellarAccount: "GAGENT" }, paymentRef, reference: "ord_retry_1" });
+const input = (): CreateOrderInput => ({ lines: [{ productId: "37282902", quantity: 1, unitPriceLocal: "34990" }], buyer: { stellarAccount: "GAGENT" }, paymentRef, reference: "ord_retry_1" });
 
 /** A tiny Jumpseller: remembers the orders it was sent, answers any `GET /orders*` with them. */
 function fakeJumpseller(product: typeof hoodie) {
@@ -52,14 +52,14 @@ function fakeJumpseller(product: typeof hoodie) {
 }
 
 describe("Jumpseller createOrder", () => {
-  it.fails("called twice for the same reference (a retry after a lost response) leaves ONE order on the platform (REVISION-29DIC VIT-02)", async () => {
+  it("called twice for the same reference (a retry after a lost response) leaves ONE order on the platform (REVISION-29DIC VIT-02)", async () => {
     const { adapter, created } = fakeJumpseller(hoodie);
     await adapter.createOrder(input());
     await adapter.createOrder(input());
     expect(created).toHaveLength(1);
   });
 
-  it.fails("prices the order with what was charged, not with the product's current price (REVISION-29DIC VIT-11)", async () => {
+  it("prices the order with what was charged, not with the product's current price (REVISION-29DIC VIT-11)", async () => {
     // The buyer was quoted 34990; by the time the order is created the merchant raised it.
     const { adapter, created } = fakeJumpseller({ ...hoodie, price: 39990 });
     const order = await adapter.createOrder(input());
