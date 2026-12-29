@@ -11,7 +11,7 @@
  * resolve to private addresses.
  */
 import { lookup } from "node:dns/promises";
-import { isIP } from "node:net";
+import { BlockList, isIP } from "node:net";
 
 import { buyerQuestions, judge, type Engine } from "./diagnostico.js";
 import { answerSources, sourceMap, type SourceGroup } from "./fuentes.js";
@@ -91,7 +91,29 @@ export function normalizeUrl(raw: string): URL {
   return new URL(`${url.protocol}//${host}`);
 }
 
-const PRIVATE = [/^10\./, /^127\./, /^169\.254\./, /^172\.(1[6-9]|2\d|3[01])\./, /^192\.168\./, /^0\./, /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./, /^::1$/, /^f[cd]/i, /^fe80/i, /^::ffff:(10|127|192\.168|169\.254)\./i];
+/** Every range the public internet never routes to, parsed as ranges (not matched as text) so alternate spellings cannot slip past. */
+const NON_PUBLIC = new BlockList();
+for (const [net, prefix] of [
+  ["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12],
+  ["192.0.0.0", 24], ["192.0.2.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["198.51.100.0", 24], ["203.0.113.0", 24],
+  ["224.0.0.0", 4], ["240.0.0.0", 4],
+] as const) NON_PUBLIC.addSubnet(net, prefix, "ipv4");
+for (const [net, prefix] of [
+  ["::", 128], ["::1", 128], ["fc00::", 7], ["fe80::", 10], ["fec0::", 10], ["ff00::", 8], ["2001:db8::", 32],
+  // NAT64 and 6to4 carry an IPv4 address inside: refused whole instead of unpacked.
+  ["64:ff9b::", 96], ["2002::", 16],
+] as const) NON_PUBLIC.addSubnet(net, prefix, "ipv6");
+/** IPv4-mapped IPv6 (`::ffff:a.b.c.d`, in any spelling). Kept apart: `BlockList` also maps plain IPv4 into this range, so it may only be asked about real IPv6 input. */
+const V4_MAPPED = new BlockList();
+V4_MAPPED.addSubnet("::ffff:0:0", 96, "ipv6");
+
+/** True only for an address that parses and sits outside every non-public range. */
+export function isPublicAddress(address: string): boolean {
+  const family = isIP(address);
+  if (family === 0) return false;
+  if (family === 6 && V4_MAPPED.check(address, "ipv6")) return false;
+  return !NON_PUBLIC.check(address, family === 4 ? "ipv4" : "ipv6");
+}
 
 /** Refuses a host that resolves to a private or loopback address (the server must not be steered inside its own network). */
 export async function assertPublicHost(host: string, resolve: (h: string) => Promise<{ address: string }[]> = (h) => lookup(h, { all: true })): Promise<void> {
@@ -101,7 +123,7 @@ export async function assertPublicHost(host: string, resolve: (h: string) => Pro
   } catch {
     throw new BadUrl("No encontré ese sitio. Revisa la dirección");
   }
-  if (addresses.length === 0 || addresses.some((a) => PRIVATE.some((re) => re.test(a.address)))) throw new BadUrl("Esa dirección no es una tienda pública");
+  if (addresses.length === 0 || addresses.some((a) => !isPublicAddress(a.address))) throw new BadUrl("Esa dirección no es una tienda pública");
 }
 
 /** The platform from the home page's markup; "propia" when nothing matches (ingest then uses the sitemap). */

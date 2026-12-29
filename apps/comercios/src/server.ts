@@ -209,7 +209,8 @@ async function startQuick(ip: string, body: { url?: unknown; rubro?: unknown; em
   const id = randomBytes(8).toString("hex");
   const job = { estado: "corriendo" as const, paso: "Leyendo tu tienda…" };
   quickJobs.set(id, job);
-  const fetcher = createFetcher({ delayMs: 300, timeoutMs: 10_000, maxRetries: 1 });
+  // Every request and redirect hop of this public, unauthenticated route must stay on a public host (COM-02).
+  const fetcher = createFetcher({ delayMs: 300, timeoutMs: 10_000, maxRetries: 1, guardUrl: (u) => assertPublicHost(u.hostname) });
   void (async () => {
     try {
       const result: QuickResult = await quickDiagnosis({ llm, engines, fetcher, log: (l) => {

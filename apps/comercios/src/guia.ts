@@ -310,6 +310,17 @@ export function escapeHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
+/** An `href` value: escaped, and only for http(s) URLs; anything else (`javascript:`, `data:`) becomes `#` (COM-10). */
+export function safeHref(url: string): string {
+  try {
+    const u = new URL(url);
+    if (u.protocol === "https:" || u.protocol === "http:") return escapeHtml(url);
+  } catch {
+    /* not a URL */
+  }
+  return "#";
+}
+
 /** JSON inside <script>: "</" would close the tag early. */
 export const scriptJson = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
@@ -417,7 +428,7 @@ export function guideHtml(g: Guide, others: readonly { slug: string; shortTitle:
       `<li><strong>Productos en su catálogo:</strong> ${count}${s.onSale > 0 ? `, ${num(s.onSale)} con precio rebajado ese día` : ""}</li>`,
       `<li class="muted">Catálogo leído el <time datetime="${s.readAt}">${longDate(s.readAt)}</time>. Aparece en ${escapeHtml(joinEs(s.lists.map((l) => LIST_NAMES[l])))}.</li>`,
     ].filter((x) => x !== "").join("");
-    return `<li id="${escapeHtml(s.id)}"><h3><a href="${escapeHtml(s.url)}">${escapeHtml(s.name)}</a> <span class="muted">${escapeHtml(s.domain)}</span></h3><ul class="facts">${facts}</ul></li>`;
+    return `<li id="${escapeHtml(s.id)}"><h3><a href="${safeHref(s.url)}">${escapeHtml(s.name)}</a> <span class="muted">${escapeHtml(s.domain)}</span></h3><ul class="facts">${facts}</ul></li>`;
   }).join("\n");
   const brandCell = (name: string) => { const slug = brandSlugOf(name); return brandSlugs.has(slug) ? `<a href="${escapeHtml(guideUrl(`marcas/${slug}`))}">${escapeHtml(name)}</a>` : escapeHtml(name); };
   const brandRows = g.brands.map((b) => `<tr><td>${brandCell(b.brand)}</td><td>${b.stores.map((s) => `<a href="#${escapeHtml(s.id)}">${escapeHtml(s.name)}</a> (${num(s.products)})`).join(", ")}</td></tr>`).join("");
