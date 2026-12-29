@@ -106,6 +106,19 @@ export interface ProductHit {
 export const MAX_TITLE_CHARS = 200;
 export const MAX_DESCRIPTION_CHARS = 1000;
 
+/** A receipt's atomic amount as a bigint; a value that is not an integer is a typed refusal, not a SyntaxError (COR-14). */
+export function atomicAmount(value: string): bigint {
+  try {
+    return BigInt(value);
+  } catch (error) {
+    throw new AgentPassError("ResolveReceiptInvalid", "the receipt's amount is not an integer", { cause: error, details: {} });
+  }
+}
+
+/** Longest a store's order answer may be, and how long reading it may take (COR-14). */
+const ORDER_TIMEOUT_MS = 10_000;
+const ORDER_MAX_BYTES = 256 * 1024;
+
 function clip(text: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
 }
@@ -549,7 +562,7 @@ export class Shopper {
       target = await checkClaimableEscrow({
         contract,
         orderId: order.id,
-        receipt: { hash: receipt.hash, txHash: receipt.claims.settlementTxHash, amountAtomic: BigInt(receipt.claims.amountUSDCAtomic) },
+        receipt: { hash: receipt.hash, txHash: receipt.claims.settlementTxHash, amountAtomic: atomicAmount(receipt.claims.amountUSDCAtomic) },
         payer: this.deps.payment.payer?.contractId ?? this.deps.agentKey.publicKey(),
         arbiters: this.deps.payment.escrow?.arbiters,
         readers: this.deps.escrows,
@@ -576,7 +589,7 @@ export class Shopper {
       claim_id: signed.document.claimId,
       claim_hash: signed.hash,
       receipt_hash: receipt.hash,
-      amount_usdc: usdcAtomicToDecimal(BigInt(receipt.claims.amountUSDCAtomic)),
+      amount_usdc: usdcAtomicToDecimal(atomicAmount(receipt.claims.amountUSDCAtomic)),
       claim_jws: signed.jws,
     };
     if (target === null) {
@@ -684,11 +697,21 @@ export class Shopper {
     const url = `${store.url}/ucp/v1/orders/${encodeURIComponent(orderId)}`;
     let res: Response;
     try {
-      res = await fetchImpl(url, { headers: { accept: "application/json", "UCP-Agent": `profile="${AGENTPEY_PLATFORM_PROFILE}"` } });
+      res = await fetchImpl(url, {
+        headers: { accept: "application/json", "UCP-Agent": `profile="${AGENTPEY_PLATFORM_PROFILE}"` },
+        signal: AbortSignal.timeout(ORDER_TIMEOUT_MS),
+      });
     } catch (error) {
       throw new AgentPassError("NetworkError", "could not reach the store", { cause: error, details: { store: store.name } });
     }
-    const parsed = orderSchema.safeParse(await res.json().catch(() => undefined));
+    let body: unknown;
+    try {
+      const text = await res.text();
+      body = text.length > ORDER_MAX_BYTES ? undefined : JSON.parse(text);
+    } catch {
+      body = undefined;
+    }
+    const parsed = orderSchema.safeParse(body);
     if (res.status === 404 || !parsed.success) {
       throw new AgentPassError("MerchantRejectedRequest", "the store has no order with that id", { details: { store: store.name, orderId, status: res.status } });
     }

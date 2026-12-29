@@ -15,7 +15,7 @@ import { createMandate } from "@agentpey/mandate";
 import { AgentPassError } from "@agentpass/core";
 import { mayHaveBeenPaid } from "@agentpey/agent";
 import { Keypair } from "@stellar/stellar-sdk";
-import { hit, MAX_DESCRIPTION_CHARS, Shopper } from "./shopper.js";
+import { atomicAmount, hit, MAX_DESCRIPTION_CHARS, Shopper } from "./shopper.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const principal = Keypair.random();
@@ -197,5 +197,48 @@ describe("REVISION-29DIC COR-04: a store's text reaches the chat bounded and mar
     const shown = hit(store, product("Mate", "A gourd."));
 
     expect(shown).toMatchObject({ title: "Mate", description: "A gourd.", untrusted: true });
+  });
+});
+
+describe("REVISION-29DIC COR-14: a store's order answer and a receipt's amount are read defensively", () => {
+  const store = { name: "shop.example", url: "https://shop.example", venueId: MOCK_VENUE_ID, payTo: "G" } as never;
+  function shopperFetching(fetchImpl: typeof fetch) {
+    return new Shopper({
+      venues: async () => ({ venues: new Map(), byCode: new Map(), byIssuer: new Map() }) as never,
+      fixedVenues: { venues: new Map(), byCode: new Map(), byIssuer: new Map() } as never,
+      signIntent: async () => { throw new Error("no"); },
+      scope,
+      mandate: mandateEndingAt("2099-01-01T00:00:00.000Z"),
+      policyRail: {} as never,
+      payment: {} as never,
+      agentKey: agent,
+      verifyReceipt: async () => { throw new Error("no"); },
+      quotes: {} as never,
+      fetchImpl,
+    });
+  }
+  const read = (shopper: Shopper) => (shopper as unknown as { readOrder: (s: unknown, id: string) => Promise<unknown> }).readOrder(store, "o1");
+
+  it("the order request carries a timeout signal", async () => {
+    let signal: AbortSignal | null | undefined;
+    const shopper = shopperFetching((async (_url: unknown, init?: RequestInit) => {
+      signal = init?.signal;
+      return new Response("{}", { status: 404 });
+    }) as typeof fetch);
+
+    await read(shopper).catch(() => undefined);
+
+    expect(signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("an enormous answer is refused as no order, not parsed", async () => {
+    const shopper = shopperFetching((async () => new Response(JSON.stringify({ pad: "x".repeat(300_000) }), { status: 200 })) as typeof fetch);
+
+    await expect(read(shopper)).rejects.toMatchObject({ code: "MerchantRejectedRequest" });
+  });
+
+  it("a receipt amount that is not an integer is a typed refusal, and an integer still converts", () => {
+    expect(() => atomicAmount("12.5")).toThrow(expect.objectContaining({ code: "ResolveReceiptInvalid" }));
+    expect(atomicAmount("1200000")).toBe(1200000n);
   });
 });
