@@ -22,6 +22,7 @@ import express, { type NextFunction, type Request, type Response, type Router } 
 import { storeHost } from "./hosts.js";
 import { z } from "zod";
 
+import { RateLimiter, rateLimit } from "../rate-limit.js";
 import type { OrderPersistence, OrderRecord } from "../orders.js";
 import type { Comercio, ComercioStore } from "./comercios.js";
 import { onboardComercio, slugProblem, type OnboardingDeps } from "./onboarding.js";
@@ -192,7 +193,10 @@ export function createPortalRouter(options: PortalOptions): Router {
     next();
   });
 
-  api.post("/challenge", sameOrigin, (req, res) => {
+  // By address, in this process (REVISION-29DIC VIT-09, VIT-10): a gateway in front still takes the real flood.
+  const challengeLimit = rateLimit(new RateLimiter(30, 60_000), "sign-in challenges");
+  const registerLimit = rateLimit(new RateLimiter(10, 3_600_000), "store registrations");
+  api.post("/challenge", sameOrigin, challengeLimit, (req, res) => {
     const { account } = parse(challengeSchema, req.body);
     res.json(sessions.issueChallenge(account, platformHost));
   });
@@ -232,7 +236,7 @@ export function createPortalRouter(options: PortalOptions): Router {
     res.json({ account, comercios: listed });
   });
 
-  api.post("/comercios", sameOrigin, async (req, res) => {
+  api.post("/comercios", sameOrigin, registerLimit, async (req, res) => {
     const account = requireSession(req);
     const { comercio, products } = await onboardComercio(account, req.body, { ...options.onboarding, comercios });
     log("comercio registered", { slug: comercio.slug, payTo: comercio.payTo, signing: comercio.signingAccount, products });

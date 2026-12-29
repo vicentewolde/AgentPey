@@ -49,6 +49,9 @@ export interface StorefrontPoolOptions {
   log?: Log;
 }
 
+/** The most slug lookups remembered at once. */
+const MAX_LOOKUPS = 1_000;
+
 interface Built {
   comercioId: string;
   updatedAt: string;
@@ -96,6 +99,9 @@ export class StorefrontPool {
     const hit = this.lookups.get(slug);
     if (hit !== undefined && this.clock() - hit.at < this.ttl) return hit.comercio;
     const comercio = await this.options.comercios.getBySlug(slug);
+    // Bounded (REVISION-29DIC VIT-05): the wildcard DNS lets anyone ask for any slug, so the oldest answers make room.
+    this.lookups.delete(slug);
+    if (this.lookups.size >= MAX_LOOKUPS) this.lookups.delete(this.lookups.keys().next().value as string);
     this.lookups.set(slug, { at: this.clock(), comercio });
     return comercio;
   }

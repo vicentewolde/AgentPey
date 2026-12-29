@@ -47,6 +47,8 @@ interface Pending {
 
 export class WalletSessions {
   private readonly pending = new Map<string, Pending>();
+  /** The live challenge of each account, so asking again replaces it without scanning. */
+  private readonly byAccount = new Map<string, string>();
   private readonly key: Buffer;
   private readonly clock: () => number;
 
@@ -60,9 +62,11 @@ export class WalletSessions {
   issueChallenge(account: string, host: string): Challenge {
     if (!isStellarAccount(account)) throw new VitrineeError("ValidationError", "not a Stellar account public key (G...)");
     this.prune();
-    if (this.pending.size >= MAX_PENDING) {
-      throw new VitrineeError("NetworkError", "too many sign-ins in progress; try again in a minute");
-    }
+    // One live challenge per account: asking again replaces the earlier one, so a flood from one account is one entry.
+    const earlier = this.byAccount.get(account);
+    if (earlier !== undefined) this.drop(earlier);
+    // At the ceiling the oldest challenge makes room, instead of locking everyone out (REVISION-29DIC VIT-10).
+    while (this.pending.size >= MAX_PENDING) this.drop(this.pending.keys().next().value as string);
     const nonce = randomBytes(16).toString("hex");
     const expiresAt = this.clock() + CHALLENGE_TTL_MS;
     const message = [
@@ -73,6 +77,7 @@ export class WalletSessions {
       `Expires: ${new Date(expiresAt).toISOString()}`,
     ].join("\n");
     this.pending.set(nonce, { account, message, expiresAt });
+    this.byAccount.set(account, nonce);
     return { nonce, message, expiresAt: new Date(expiresAt).toISOString() };
   }
 
@@ -84,7 +89,7 @@ export class WalletSessions {
    */
   verifyProof(account: string, nonce: string, signature: string): string {
     const found = this.pending.get(nonce);
-    this.pending.delete(nonce);
+    this.drop(nonce);
     if (found === undefined || found.expiresAt <= this.clock()) {
       throw new VitrineeError("WalletProofInvalid", "the sign-in challenge is unknown, expired or already used; start again");
     }
@@ -135,7 +140,14 @@ export class WalletSessions {
 
   private prune(): void {
     const now = this.clock();
-    for (const [nonce, entry] of this.pending) if (entry.expiresAt <= now) this.pending.delete(nonce);
+    for (const [nonce, entry] of this.pending) if (entry.expiresAt <= now) this.drop(nonce);
+  }
+
+  /** Forgets a challenge and the account's pointer to it. */
+  private drop(nonce: string): void {
+    const entry = this.pending.get(nonce);
+    if (entry !== undefined && this.byAccount.get(entry.account) === nonce) this.byAccount.delete(entry.account);
+    this.pending.delete(nonce);
   }
 }
 
