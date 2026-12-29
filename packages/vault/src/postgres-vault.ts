@@ -99,6 +99,20 @@ const sharedPools = new Map<string, SharedPool>();
  * other. A failed initialisation is not kept: the next call tries again rather
  * than inheriting a broken pool for the life of the process.
  */
+/**
+ * The TLS posture for a Postgres connection. With a CA the server certificate is verified; without one the
+ * connection stays encrypted but unverified (the pilot's documented posture for providers whose chain Node does not
+ * ship). In production that is logged loudly rather than refused: refusing would take down a running deployment, which
+ * is the owner's call to make by setting `POSTGRES_CA_CERT` (REVISION-29DIC COR-06).
+ */
+export function tlsFor(postgresCa: string | undefined, nodeEnv: string | undefined): { ca?: string; rejectUnauthorized: boolean } {
+  if (postgresCa !== undefined && postgresCa !== "") return { ca: postgresCa, rejectUnauthorized: true };
+  if (nodeEnv === "production") {
+    console.warn("[vault] POSTGRES_CA_CERT is not set: the connection to Postgres is encrypted but the server is not verified. Set it.");
+  }
+  return { rejectUnauthorized: false };
+}
+
 function sharedPoolFor(connectionString: string): SharedPool {
   // Supabase (this project's documented choice, .env.example) requires TLS
   // for external connections; `pg` does not negotiate it on its own from a
@@ -111,13 +125,7 @@ function sharedPoolFor(connectionString: string): SharedPool {
   const existing = sharedPools.get(key);
   if (existing !== undefined) return existing;
 
-  const pool = new Pool({
-    connectionString,
-    ssl:
-      postgresCa === undefined || postgresCa === ""
-        ? { rejectUnauthorized: false }
-        : { ca: postgresCa, rejectUnauthorized: true },
-  });
+  const pool = new Pool({ connectionString, ssl: tlsFor(postgresCa, process.env.NODE_ENV) });
   // An idle client the server drops is emitted here; unlistened, it crashes the process.
   pool.on("error", (error) => {
     console.error(`[vault] idle Postgres client failed: ${error.message}`);
@@ -445,15 +453,20 @@ export async function createPostgresMandateVault(options: PostgresMandateVaultOp
       return records.at(-1)?.hash;
     },
 
-    verify() {
+    verify(expectedHead) {
       let prevHash = "";
+      let sawExpectedHead = expectedHead === undefined;
       for (const record of records) {
         const expected = computeHash(record.seq, prevHash, record.entry);
         if (record.hash !== expected || record.prevHash !== prevHash) {
           return { ok: false, brokenAtSeq: record.seq };
         }
         prevHash = record.hash;
+        if (record.hash === expectedHead) sawExpectedHead = true;
       }
+      // A head remembered outside the chain must still be in it: a chain cut back (or rewritten) loses it, and a
+      // consistent rewrite cannot be told from an honest chain by the hashes alone (REVISION-29DIC COR-11).
+      if (!sawExpectedHead) return { ok: false, headNotFound: true };
       return { ok: true };
     },
   };

@@ -146,6 +146,8 @@ export interface VaultVerification {
   readonly ok: boolean;
   /** The first record whose stored hash does not match its recomputed hash, if any. */
   readonly brokenAtSeq?: number;
+  /** `verify(expectedHead)` only: the head the caller remembered is not in the chain, so it was cut back or rewritten. */
+  readonly headNotFound?: boolean;
 }
 
 /** A `record()` entry, named here so `MandateVault` and `LockedVaultLedger` can share it without importing `apps/agent`'s own type. */
@@ -228,8 +230,12 @@ export interface MandateVault {
   /** The latest record's hash, or `undefined` for an empty vault. */
   head(): string | undefined;
 
-  /** Recomputes every hash from the stored entries and confirms none were edited after the fact. */
-  verify(): VaultVerification;
+  /**
+   * Recomputes every hash from the stored entries and confirms none were edited after the fact. With `expectedHead`
+   * (a head the caller remembered or anchored elsewhere) it also confirms that hash is still in the chain, which is
+   * what reveals a truncated or consistently rewritten chain: the hashes alone cannot.
+   */
+  verify(expectedHead?: string): VaultVerification;
 }
 
 /** @throws AgentPassError `VaultCorrupted` for a file that is not well-formed JSON Lines of {@link VaultRecord}s. */
@@ -433,15 +439,20 @@ export function createFileMandateVault(options: { readonly path: string }): Mand
       return records.at(-1)?.hash;
     },
 
-    verify() {
+    verify(expectedHead) {
       let prevHash = "";
+      let sawExpectedHead = expectedHead === undefined;
       for (const record of records) {
         const expected = computeHash(record.seq, prevHash, record.entry);
         if (record.hash !== expected || record.prevHash !== prevHash) {
           return { ok: false, brokenAtSeq: record.seq };
         }
         prevHash = record.hash;
+        if (record.hash === expectedHead) sawExpectedHead = true;
       }
+      // A head remembered outside the chain must still be in it: a chain cut back (or rewritten) loses it, and a
+      // consistent rewrite cannot be told from an honest chain by the hashes alone (REVISION-29DIC COR-11).
+      if (!sawExpectedHead) return { ok: false, headNotFound: true };
       return { ok: true };
     },
   };
