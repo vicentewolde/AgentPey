@@ -218,3 +218,27 @@ Se agregaron **26 archivos `*.revision29.test.ts`** (unos 420 casos de prueba, 7
 | WEB-20 | readJsonBody convierte un cuerpo demasiado grande o inválido en {} | [web-apps.md](docs/revision-29dic/web-apps.md) |
 | WEB-21 | SignalDesk concede créditos antes de registrar la entrega | [web-apps.md](docs/revision-29dic/web-apps.md) |
 | WEB-22 | Deuda técnica y comentarios desactualizados | [web-apps.md](docs/revision-29dic/web-apps.md) |
+
+## Estado de los arreglos (rama `cc/fix-revision-29dic`, 29-dic)
+
+Los arreglos están en la rama local `cc/fix-revision-29dic` (no empujada, no desplegada). El detalle por hallazgo está al final de cada informe de `docs/revision-29dic/` ("Estado de los arreglos").
+
+**Verificación:** typecheck y build limpios; toda la suite pasa. `apps/comercios/src/store.test.ts` agota el tiempo bajo carga (ya pasaba así antes) y pasa corriéndolo solo.
+
+**Necesita decisión tuya (no se tocó):**
+- Contratos Rust (CTR-xx): sin `cargo` en el Dell y requieren redeploy en testnet.
+- COR-03 (gasto diario del MCP en memoria), COR-05 (versionar el mensaje de firma), COR-12, COR-13, COR-15, COR-17.
+- COM-05 (¿el panel de ventas es público a propósito?), VIT-04 (revierte VT-49), PAR-05, PAR-11, WEB-18.
+- WEB-03 (exigir wallet verificada y atar `perDay` al pagador), WEB-05 (token de sesión aparte).
+
+**Parciales, pendientes de infra o esquema:**
+- Doble pago por idempotencia (COM-01/PAR-01): hoy hay reserva en memoria del proceso (suficiente con una sola instancia, que es el caso del Dell). Con varias instancias hace falta una reserva en SQL con columna de estado (cambio de esquema).
+- TLS verificado a Postgres: se activa con `POSTGRES_CA_CERT` (y `POSTGRES_REQUIRE_CA=1` / `POSTGRES_REQUIRE_VERIFIED_TLS=1`); sin esas variables sigue cifrado pero sin verificar.
+
+**Antes de desplegar al Dell (variables y efectos):**
+- `ORDERS_ADMIN_TOKEN` (24+ caracteres): sin él, `/orders` y `/fulfil` de Vitrinee responden 401.
+- `STATUS_TOKEN`: sin él, el status-dashboard no arranca.
+- `GATEWAY_TRUSTED_PROXY_HOPS`: con Cloudflare delante probablemente 2 (en el Dell el túnel); si no, los límites por IP se rompen.
+- RealOps: sin `RESEND_API_KEY` el ingreso queda cerrado en https, salvo `REALOPS_ALLOW_UNVERIFIED_LOGIN=1`.
+- `/api/wallet/challenge` ahora pide `?purpose=`; los clientes externos viejos fallan.
+- Las sesiones de RealOps guardadas antes del cambio dejan de valer (una vez).
