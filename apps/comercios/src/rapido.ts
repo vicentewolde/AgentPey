@@ -263,6 +263,8 @@ export class QuickLimits {
     if (d !== this.day) {
       this.day = d;
       this.today = 0;
+      // A new day: addresses with nothing left inside the window are forgotten, so the map follows the day's traffic and not all of history.
+      for (const [key, times] of this.byIp) if (times.every((t) => now - t >= 86_400_000)) this.byIp.delete(key);
     }
     if (this.today >= this.perDay) return "Hoy ya se hicieron todos los diagnósticos gratis. Vuelve mañana o escríbenos a vicente@agentpey.com";
     const recent = (this.byIp.get(ip) ?? []).filter((t) => now - t < 86_400_000);

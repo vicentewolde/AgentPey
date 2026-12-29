@@ -15,6 +15,8 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { fileURLToPath } from "node:url";
 
 import { handleMcp } from "./agente.js";
+import { postgresSsl } from "./pg-ssl.js";
+import { BodyError, measuredTotal, mcpMessages, readJsonBody, requestOrigin, WindowLimiter } from "./intake.js";
 import { claudeEngine, geminiEngine, type Engine } from "./diagnostico.js";
 import { googleAiEngine } from "./google-ia.js";
 import { createFetcher } from "./http.js";
@@ -57,7 +59,7 @@ async function openPostgres(url: string): Promise<PanelStore> {
   const pool = new pg.Pool({
     connectionString: url,
     // Same as SignalDesk and Vitrinee: the pooler requires TLS, and Node's default CA bundle does not carry Supabase's chain.
-    ssl: /localhost|127\.0\.0\.1/.test(url) ? undefined : { rejectUnauthorized: false },
+    ssl: postgresSsl(url, process.env),
     max: 5,
   });
   // An idle client the server drops is emitted here; unlistened, it crashes the process.
@@ -89,8 +91,7 @@ const PORT = Number(process.env.PORT ?? 3100);
 const HOST = process.env.HOST ?? "127.0.0.1";
 
 const SELLER_LIMIT = Number(process.env.SELLER_LIMIT_PER_HOUR ?? 30);
-const hits = new Map<string, number[]>();
-/** True when this IP has used up its seller questions for the last hour. */
+const sellerLimiter = new WindowLimiter(SELLER_LIMIT, 3_600_000);
 /** The public price search: searches per IP and hour, and the last results kept (the pages change once a week). */
 const SEARCHES_PER_HOUR = 300;
 const searchHits = new Map<string, number[]>();
@@ -122,6 +123,17 @@ function searchLimited(ip: string, now = Date.now()): boolean {
   return recent.length >= SEARCHES_PER_HOUR;
 }
 const visitCounter = new VisitCounter();
+/** The public MCP and the measurement beacon are open to anyone: per-IP caps keep them from filling `clicks` and `events` or hogging the pool (COM-04, COM-06). */
+const mcpLimiter = new WindowLimiter(Number(process.env.MCP_PER_HOUR ?? 600), 3_600_000);
+const beaconLimiter = new WindowLimiter(Number(process.env.BEACON_PER_HOUR ?? 600), 3_600_000);
+/** Every store's policy, re-read at most once a minute: one MCP call no longer costs one query per store. */
+let policyCache: { at: number; byStore: Map<string, Policy | undefined> } | undefined;
+async function allPolicies(): Promise<Map<string, Policy | undefined>> {
+  if (policyCache === undefined || Date.now() - policyCache.at > 60_000) {
+    policyCache = { at: Date.now(), byStore: new Map(await Promise.all(STORES.map(async (s) => [s.id, await policyOf(s.id)] as const))) };
+  }
+  return policyCache.byStore;
+}
 const searchCache = new Map<string, { total: number; rows: PriceRow[] }>();
 async function cachedSearch(terms: readonly string[]): Promise<{ total: number; rows: PriceRow[] }> {
   const key = terms.join(" ");
@@ -148,7 +160,10 @@ async function askPermiso(ip: string, body: { diagnostico?: unknown; email?: unk
   const id = typeof body.diagnostico === "string" && /^[a-f0-9]{16}$/.test(body.diagnostico) ? body.diagnostico : undefined;
   const diagnosis = id === undefined ? undefined : await data.quick(id);
   if (diagnosis === undefined) return { status: 400, body: { error: "Primero haz el diagnóstico de tu tienda" } };
-  const existing = (await data.permisos()).find((p) => p.domain === diagnosis.domain && p.email.toLowerCase() === email.toLowerCase() && p.status !== "retirado");
+  const all = await data.permisos();
+  // At most a few open requests per domain: a third party can name any domain with a public diagnosis id.
+  if (all.filter((p) => p.domain === diagnosis.domain && p.status === "pendiente").length >= 5) return { status: 429, body: { error: "Ya hay solicitudes pendientes para esa tienda" } };
+  const existing = all.find((p) => p.domain === diagnosis.domain && p.email.toLowerCase() === email.toLowerCase() && p.status !== "retirado");
   if (existing !== undefined) return { status: 200, body: { ok: true } };
   await data.savePermiso(newPermiso(diagnosis.domain, email, diagnosis.id));
   return { status: 201, body: { ok: true } };
@@ -160,14 +175,7 @@ function rememberSearch(key: string, found: { total: number; rows: PriceRow[] })
 }
 
 function limited(ip: string, now = Date.now()): boolean {
-  if (!PUBLIC) return false;
-  const recent = (hits.get(ip) ?? []).filter((t) => now - t < 3_600_000);
-  if (recent.length >= SELLER_LIMIT) {
-    hits.set(ip, recent);
-    return true;
-  }
-  hits.set(ip, [...recent, now]);
-  return false;
+  return PUBLIC && !sellerLimiter.take(ip, now);
 }
 function clientIp(req: IncomingMessage): string {
   return requestIp(req.headers, req.socket.remoteAddress, PUBLIC);
@@ -222,6 +230,8 @@ async function startQuick(ip: string, body: { url?: unknown; rubro?: unknown; em
     } catch (error) {
       console.error(`diagnóstico ${id} falló: ${(error as Error).message}`);
       quickJobs.set(id, { estado: "error", paso: "", error: "Algo falló al consultar las IAs. Intenta de nuevo en un rato." });
+      // A failed job only needs to be readable for a while; then it goes, so the map does not keep every failure.
+      setTimeout(() => quickJobs.delete(id), 30 * 60_000).unref();
     }
   })();
   return { status: 202, body: { id } };
@@ -236,13 +246,9 @@ function send(res: ServerResponse, status: number, type: string, body: string, h
 }
 const json = (res: ServerResponse, status: number, body: unknown) => send(res, status, "application/json; charset=utf-8", JSON.stringify(body));
 
-async function readBody(req: IncomingMessage, limit = 64_000): Promise<unknown> {
-  let raw = "";
-  for await (const chunk of req) {
-    raw += chunk;
-    if (raw.length > limit) throw new Error("demasiado grande");
-  }
-  return raw === "" ? {} : JSON.parse(raw);
+/** The JSON body, or a typed {@link BodyError} (413 too large, 400 not JSON) that the server answers as such. */
+function readBody(req: IncomingMessage, limit = 64_000): Promise<unknown> {
+  return readJsonBody(req, limit);
 }
 
 /** The raw body, or undefined past `limit` bytes (the rest is not read). */
@@ -262,9 +268,9 @@ function isAgentpeySubdomain(host: string | undefined): boolean {
   return name.endsWith(`.${main}`);
 }
 
+/** In hosted mode the public origin comes from PUBLIC_ORIGIN when it is set; the Host header is only a fallback and must look like a host (COM-13). */
 function origin(req: IncomingMessage): string {
-  const proto = req.headers["x-forwarded-proto"] === "https" ? "https" : "http";
-  return `${proto}://${req.headers.host ?? `${HOST}:${PORT}`}`;
+  return requestOrigin(req.headers, `${HOST}:${PORT}`, PUBLIC ? process.env.PUBLIC_ORIGIN : undefined);
 }
 
 /**
@@ -521,8 +527,10 @@ const server = createServer(async (req, res) => {
       return res.end();
     }
     if (req.method === "POST" && path === "/mcp") {
+      if (PUBLIC && !mcpLimiter.take(clientIp(req))) return json(res, 429, { error: "Demasiadas consultas seguidas; prueba de nuevo en un rato" });
       const body = await readBody(req);
-      const policies = new Map(await Promise.all(STORES.map(async (s) => [s.id, await policyOf(s.id)] as const)));
+      const msgs = mcpMessages(body);
+      const policies = await allPolicies();
       const pending: Promise<void>[] = [];
       const deps = {
         stores: STORES, products,
@@ -532,7 +540,6 @@ const server = createServer(async (req, res) => {
         },
         link: (storeId: string, productId: string, u: string) => link(pending, origin(req), storeId, productId, u, "mcp"),
       };
-      const msgs = Array.isArray(body) ? body : [body];
       const answers = msgs.map((msg) => handleMcp(deps, msg as Record<string, unknown>)).filter((a) => a !== undefined);
       await Promise.all(pending);
       if (answers.length === 0) {
@@ -547,16 +554,20 @@ const server = createServer(async (req, res) => {
       return send(res, 200, "application/javascript; charset=utf-8", snippet(tienda, `${origin(req)}/m`), { "access-control-allow-origin": "*" });
     }
     if (req.method === "POST" && path === "/m") {
+      const refuse = (status: number) => {
+        res.writeHead(status, { "access-control-allow-origin": "*" });
+        return res.end();
+      };
+      if (PUBLIC && !beaconLimiter.take(clientIp(req))) return refuse(429);
       const b = (await readBody(req, 8_000)) as Record<string, unknown>;
       const store = STORES.find((s) => s.id === b.tienda);
       const source = String(b.fuente ?? "") as Source;
-      if (store === undefined || !(source === "sin_ia" || (AI_SOURCES as readonly string[]).includes(source)) || (b.tipo !== "visita" && b.tipo !== "compra")) {
-        res.writeHead(400, { "access-control-allow-origin": "*" });
-        return res.end();
-      }
+      if (store === undefined || !(source === "sin_ia" || (AI_SOURCES as readonly string[]).includes(source)) || (b.tipo !== "visita" && b.tipo !== "compra")) return refuse(400);
+      const total = b.tipo === "compra" ? measuredTotal(b.total) : 0;
+      if (total === undefined) return refuse(400);
       const event: MeasureEvent = {
         storeId: store.id, kind: b.tipo, source, at: new Date().toISOString(),
-        ...(b.tipo === "compra" ? { total: Math.max(0, Math.round(Number(b.total) || 0)), orderId: String(b.pedido ?? "").slice(0, 64) } : {}),
+        ...(b.tipo === "compra" ? { total, orderId: String(b.pedido ?? "").slice(0, 64) } : {}),
         productIds: Array.isArray(b.productos) ? b.productos.slice(0, 50).map((x) => String(x).slice(0, 64)) : [],
       };
       await data.saveEvent(event);
@@ -584,6 +595,10 @@ const server = createServer(async (req, res) => {
     }
     return send(res, 404, "text/plain; charset=utf-8", "No encontrado");
   } catch (error) {
+    if (error instanceof BodyError) {
+      if (!res.headersSent) json(res, error.status, { error: error.message });
+      return;
+    }
     console.error(`${req.method} ${path}:`, (error as Error).message);
     if (!res.headersSent) json(res, 500, { error: "Error interno" });
   }

@@ -8,9 +8,12 @@ import { describe, expect, it } from "vitest";
 
 import { fromProductPage, fromWooCommerce } from "./ingest/platforms.js";
 import { emailOnDomain } from "./permisos.js";
+import { handleMcp, type AgentDeps } from "./agente.js";
 import { createFetcher } from "./http.js";
+import { BodyError, MAX_MCP_BATCH, measuredTotal, mcpMessages, readJsonBody, requestOrigin, WindowLimiter } from "./intake.js";
 import { productUrlsFromSitemaps } from "./ingest/index.js";
-import { assertPublicHost, BadUrl } from "./rapido.js";
+import { ConfigError, postgresSsl } from "./pg-ssl.js";
+import { QuickLimits, assertPublicHost, BadUrl } from "./rapido.js";
 import type { Store } from "./model.js";
 
 const refuses = (address: string): Promise<unknown> => assertPublicHost("tienda.example", async () => [{ address }]).then(
@@ -133,5 +136,91 @@ describe("COM-02: the public diagnostic never requests a non-public host", () =>
     const urls = await productUrlsFromSitemaps(store, fetcher, []);
     expect(urls).toEqual(["https://tienda.example/p/1"]);
     expect(seen.some((u) => u.includes("10.0.0.1") || u.includes("169.254"))).toBe(false);
+  });
+});
+
+describe("COM-04: the measurement beacon refuses absurd totals", () => {
+  it("accepts whole CLP amounts and rounds fractions", () => {
+    expect(measuredTotal(19990)).toBe(19990);
+    expect(measuredTotal("19990.4")).toBe(19990);
+    expect(measuredTotal(0)).toBe(0);
+  });
+
+  it.each([1e300, Infinity, -Infinity, NaN, -1, 100_000_001, "abc", "", null, undefined, {}])("refuses %s", (raw) => {
+    expect(measuredTotal(raw)).toBeUndefined();
+  });
+});
+
+describe("COM-06: POST /mcp is bounded", () => {
+  it("a batch over the cap, and an empty one, are refused with a 400", () => {
+    expect(() => mcpMessages(Array.from({ length: MAX_MCP_BATCH + 1 }, () => ({})))).toThrow(BodyError);
+    expect(() => mcpMessages([])).toThrow(BodyError);
+    expect(mcpMessages(Array.from({ length: MAX_MCP_BATCH }, () => ({})))).toHaveLength(MAX_MCP_BATCH);
+    expect(mcpMessages({ jsonrpc: "2.0" })).toHaveLength(1);
+  });
+
+  it("handleMcp answers null, numbers and arrays as invalid requests instead of throwing", () => {
+    const deps = {} as AgentDeps;
+    for (const bad of [null, 5, "x", [1]]) {
+      expect(handleMcp(deps, bad as never)).toMatchObject({ error: { code: -32600 } });
+    }
+  });
+});
+
+describe("COM-07: Postgres TLS", () => {
+  it("verifies the certificate when a CA is configured", () => {
+    expect(postgresSsl("postgres://db.example/x", { POSTGRES_CA_CERT: "CA" })).toEqual({ ca: "CA", rejectUnauthorized: true });
+  });
+  it("keeps encrypted-but-unverified without a CA, and refuses to start when the CA is required but missing", () => {
+    expect(postgresSsl("postgres://db.example/x", {})).toEqual({ rejectUnauthorized: false });
+    expect(() => postgresSsl("postgres://db.example/x", { POSTGRES_REQUIRE_CA: "1" })).toThrow(ConfigError);
+  });
+  it("local databases get no TLS", () => {
+    expect(postgresSsl("postgres://localhost/x", {})).toBeUndefined();
+  });
+});
+
+describe("COM-12: the limiters do not grow without bound", () => {
+  it("WindowLimiter counts per key, and never holds more than maxKeys", () => {
+    const limiter = new WindowLimiter(2, 1000, 50);
+    expect([limiter.take("a", 0), limiter.take("a", 1), limiter.take("a", 2)]).toEqual([true, true, false]);
+    expect(limiter.take("a", 2000)).toBe(true);
+    for (let i = 0; i < 500; i++) limiter.take(`ip${i}`, 3000);
+    expect(limiter.size).toBeLessThanOrEqual(50);
+  });
+
+  it("QuickLimits forgets addresses from earlier days when a new day starts", () => {
+    const limits = new QuickLimits(3, 1000);
+    const day = 86_400_000;
+    for (let i = 0; i < 20; i++) limits.take(`ip${i}`, i);
+    limits.take("later", 3 * day);
+    expect((limits as unknown as { byIp: Map<string, number[]> }).byIp.size).toBe(1);
+  });
+});
+
+describe("COM-13: absolute links use a trustworthy origin", () => {
+  it("a configured public origin wins over the Host header", () => {
+    expect(requestOrigin({ host: "evil.example" }, "127.0.0.1:3100", "https://agentpey.com/")).toBe("https://agentpey.com");
+  });
+  it("a Host header that does not look like a host is ignored", () => {
+    expect(requestOrigin({ host: "a.example/<script>" }, "127.0.0.1:3100")).toBe("http://127.0.0.1:3100");
+    expect(requestOrigin({ host: "panel.agentpey.com", "x-forwarded-proto": "https" }, "x")).toBe("https://panel.agentpey.com");
+  });
+});
+
+describe("COM-14: request bodies fail with typed errors", () => {
+  async function* chunks(...parts: Buffer[]): AsyncGenerator<Buffer> {
+    for (const part of parts) yield part;
+  }
+  it("invalid JSON is a 400 and an oversized body a 413", async () => {
+    await expect(readJsonBody(chunks(Buffer.from("{")), 100)).rejects.toMatchObject({ status: 400 });
+    await expect(readJsonBody(chunks(Buffer.from("x".repeat(101))), 100)).rejects.toMatchObject({ status: 413 });
+  });
+  it("counts bytes, not characters, and keeps a multibyte character split across chunks intact", async () => {
+    const bytes = Buffer.from(JSON.stringify({ n: "ñ" }));
+    const cut = bytes.indexOf(0xc3) + 1;
+    expect(await readJsonBody(chunks(bytes.subarray(0, cut), bytes.subarray(cut)), 100)).toEqual({ n: "ñ" });
+    await expect(readJsonBody(chunks(Buffer.from(JSON.stringify({ n: "ñ".repeat(30) }))), 40)).rejects.toMatchObject({ status: 413 });
+    expect(await readJsonBody(chunks(), 10)).toEqual({});
   });
 });
