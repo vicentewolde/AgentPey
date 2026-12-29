@@ -77,7 +77,7 @@ describe("a credential that does not verify", () => {
     ],
     [
       "not yet valid",
-      { validFrom: "2027-06-01T00:00:00.000Z", now: new Date("2026-06-01T00:00:00.000Z") },
+      { validFrom: "2027-06-01T00:00:00.000Z", validUntil: "2028-01-01T00:00:00.000Z", now: new Date("2026-06-01T00:00:00.000Z") },
       "CredentialNotYetValid",
     ],
   ])("%s: create_purchase_intent is absent, not refused", async (_label, options, code) => {
