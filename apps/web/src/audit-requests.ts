@@ -12,6 +12,7 @@ import { Pool } from "pg";
 import { z } from "zod";
 
 import { logError } from "./logging.js";
+import { buildPgSsl } from "./pg-ssl.js";
 
 export const AUDIT_REQUEST_PATH = "/api/auditoria";
 
@@ -94,10 +95,9 @@ const CREATE_TABLE_SQL = `
 `;
 
 export async function createPostgresAuditRequestStore(options: { connectionString: string }): Promise<AuditRequestStore> {
-  const postgresCa = process.env.POSTGRES_CA_CERT;
   const pool = new Pool({
     connectionString: options.connectionString,
-    ssl: postgresCa === undefined || postgresCa === "" ? { rejectUnauthorized: false } : { ca: postgresCa, rejectUnauthorized: true },
+    ssl: buildPgSsl(),
   });
   pool.on("error", (error) => logError("[auditoria] idle Postgres client failed", error));
   try {
