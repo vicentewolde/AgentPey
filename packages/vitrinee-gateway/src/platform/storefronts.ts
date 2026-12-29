@@ -60,6 +60,8 @@ interface Built {
 
 export class StorefrontPool {
   private readonly built = new Map<string, Promise<Built>>();
+  /** Rebuilds under way, by slug, so concurrent requests share one. */
+  private readonly rebuilds = new Map<string, Promise<Built>>();
   private readonly lookups = new Map<string, { at: number; comercio: Comercio | undefined }>();
   private readonly ttl: number;
   private readonly clock: () => number;
@@ -74,16 +76,41 @@ export class StorefrontPool {
   /** The store for `slug`, or `undefined` for a slug that names no active comercio. */
   async get(slug: string): Promise<VitrineeApp | undefined> {
     const comercio = await this.lookup(slug);
-    if (comercio === undefined || comercio.status !== "active") return undefined;
+    if (comercio === undefined || comercio.status !== "active") {
+      // A store taken off the air stops its timers too: only its routing used to stop (REVISION-29DIC VIT-20).
+      const gone = this.built.get(slug);
+      if (gone !== undefined) {
+        this.built.delete(slug);
+        const app = await gone.catch(() => undefined);
+        if (app !== undefined) await this.retire(app.app);
+      }
+      return undefined;
+    }
     const cached = this.built.get(slug);
     if (cached !== undefined) {
       const current = await cached.catch(() => undefined);
       if (current !== undefined && current.comercioId === comercio.id && current.updatedAt === comercio.updatedAt) return current.app;
-      // The store changed: its old app stops delivering webhooks, and the one in flight finishes before the new
-      // app loads the orders, so it never writes over them nor sends the same delivery twice (T147).
-      if (current !== undefined) {
-        current.app.orderEvents.stop();
-        await current.app.orderEvents.idle();
+      // Two requests that see the same stale store share one rebuild: otherwise each builds its own app, with its own
+      // order store and timers, and the first one is left running for good (REVISION-29DIC VIT-20).
+      const rebuilding = this.rebuilds.get(slug);
+      if (rebuilding !== undefined) return (await rebuilding).app;
+      const replacement = (async (): Promise<Built> => {
+        // The store changed: its old app stops delivering webhooks, and the one in flight finishes before the new
+        // app loads the orders, so it never writes over them nor sends the same delivery twice (T147).
+        if (current !== undefined) await this.retire(current.app);
+        const building = this.build(comercio);
+        this.built.set(slug, building);
+        // A failed build is not cached: the next request tries again.
+        building.catch(() => {
+          if (this.built.get(slug) === building) this.built.delete(slug);
+        });
+        return building;
+      })();
+      this.rebuilds.set(slug, replacement);
+      try {
+        return (await replacement).app;
+      } finally {
+        if (this.rebuilds.get(slug) === replacement) this.rebuilds.delete(slug);
       }
     }
     const building = this.build(comercio);
@@ -93,6 +120,13 @@ export class StorefrontPool {
       if (this.built.get(slug) === building) this.built.delete(slug);
     });
     return (await building).app;
+  }
+
+  /** Stops what a store runs by itself, and waits for the delivery in flight. */
+  private async retire(app: VitrineeApp): Promise<void> {
+    app.orderEvents.stop();
+    app.anchors.stop();
+    await app.orderEvents.idle();
   }
 
   private async lookup(slug: string): Promise<Comercio | undefined> {

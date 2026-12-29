@@ -30,13 +30,13 @@ export interface RequestOptions {
 }
 
 /** Any non-2xx response. Carries the status so callers can branch on it. */
-export class JumpsellerHttpError extends Error {
+export class JumpsellerHttpError extends VitrineeError {
   constructor(
     readonly status: number,
     readonly path: string,
     readonly apiMessage: string,
   ) {
-    super(`Jumpseller responded ${status} on ${path}: ${apiMessage}`);
+    super("AdapterError", `Jumpseller responded ${status} on ${path}: ${apiMessage}`, { details: { status, path } });
     this.name = "JumpsellerHttpError";
   }
 }

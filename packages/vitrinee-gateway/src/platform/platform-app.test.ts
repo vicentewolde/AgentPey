@@ -244,6 +244,22 @@ describe("a storefront rebuilt after its comercio changes (T147)", () => {
     second!.anchors.stop();
     first!.anchors.stop();
   });
+
+  it("builds ONE new app when two requests see the changed comercio at once (REVISION-29DIC VIT-20)", async () => {
+    const box = createSecretBox(generateMasterKey());
+    let current = sealComercio({ slug: "tienda-d", name: "Tienda D", payTo: Keypair.random().publicKey(), signingSecret: Keypair.random().secret(), credentials: { kind: "mock" } }, box, new Date("2026-10-05T10:00:00.000Z"));
+    const comercios = { create: async () => {}, list: async () => [current], getBySlug: async (slug: string) => (slug === current.slug ? current : undefined) };
+    const table = new Table();
+    const pool = new StorefrontPool({ comercios, box, env: ENV, ordersFor: (c) => table.for(c), lookupTtlMs: 0, appDeps: () => ({ facilitator: fakeFacilitator(), ...fakeRegistry() }) });
+    const first = await pool.get("tienda-d");
+    current = { ...current, updatedAt: "2026-10-05T11:00:00.000Z" };
+    const [a, b] = await Promise.all([pool.get("tienda-d"), pool.get("tienda-d")]);
+    expect(a).toBe(b);
+    expect(a).not.toBe(first);
+    a!.orderEvents.stop();
+    a!.anchors.stop();
+    first!.anchors.stop();
+  });
 });
 
 

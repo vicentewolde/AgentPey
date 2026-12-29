@@ -78,6 +78,18 @@ describe("VIT-10: 2000 pending login challenges lock every owner out", () => {
     expect(() => sessions.verifyProof(owner, nonce, "AAAA")).toThrow(expect.objectContaining({ code: "WalletProofInvalid" }));
   });
 
+  it("a session cookie stops working once its owner signs out, wherever a copy of it is (REVISION-29DIC VIT-15)", () => {
+    const sessions = new WalletSessions({ sessionKey: randomBytes(32) });
+    const owner = Keypair.random().publicKey();
+    const cookie = sessions.sessionCookie(owner, true).split(";")[0]!;
+    expect(sessions.readSession(cookie)).toBe(owner);
+    sessions.revoke(cookie);
+    expect(sessions.readSession(cookie)).toBeUndefined();
+    // Another session of the same account is untouched.
+    const other = sessions.sessionCookie(owner, true).split(";")[0]!;
+    expect(sessions.readSession(other)).toBe(owner);
+  });
+
   it("a session cookie with a tampered payload or MAC is not a session (guard)", () => {
     const sessions = new WalletSessions({ sessionKey: randomBytes(32) });
     const owner = Keypair.random().publicKey();

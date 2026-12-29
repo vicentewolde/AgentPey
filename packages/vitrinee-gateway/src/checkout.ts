@@ -468,9 +468,13 @@ const ordersInFlight = new Map<string, Promise<OrderRecord>>();
  * receipt that is already anchored.
  */
 async function keepReplayed(deps: CheckoutDeps, record: OrderRecord): Promise<OrderRecord> {
-  await deps.orders.put(record);
+  // Writes what the store holds now, not the copy taken earlier: the anchor worker or a webhook may have recorded
+  // more since, and the older copy must not erase it (REVISION-29DIC VIT-19). Still an upsert, so a write that failed
+  // the first time is retried.
+  const current = deps.orders.get(record.orderId) ?? record;
+  await deps.orders.put(current);
   deps.anchors.enqueue(record.orderId);
-  return record;
+  return current;
 }
 
 async function createPaidOrder(deps: CheckoutDeps, purchase: PaidPurchase): Promise<OrderRecord> {

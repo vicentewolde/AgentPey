@@ -210,6 +210,7 @@ export function createPortalRouter(options: PortalOptions): Router {
   });
 
   api.post("/logout", sameOrigin, (req, res) => {
+    sessions.revoke(req.get("cookie"));
     res.set("Set-Cookie", sessions.clearCookie(secure(req)));
     res.json({ ok: true });
   });

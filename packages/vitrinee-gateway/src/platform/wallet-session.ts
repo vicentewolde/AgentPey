@@ -48,6 +48,8 @@ interface Pending {
 export class WalletSessions {
   private readonly pending = new Map<string, Pending>();
   /** The live challenge of each account, so asking again replaces it without scanning. */
+  /** Session ids ended by `revoke`, with the time each would have expired. */
+  private readonly revoked = new Map<string, number>();
   private readonly byAccount = new Map<string, string>();
   private readonly key: Buffer;
   private readonly clock: () => number;
@@ -105,7 +107,7 @@ export class WalletSessions {
   /** The `Set-Cookie` value that opens a session for `account`. */
   sessionCookie(account: string, secure: boolean): string {
     const expiresAt = this.clock() + SESSION_TTL_MS;
-    const payload = Buffer.from(JSON.stringify({ v: 1, sub: account, exp: expiresAt }), "utf8").toString("base64url");
+    const payload = Buffer.from(JSON.stringify({ v: 1, sub: account, exp: expiresAt, jti: randomBytes(12).toString("hex") }), "utf8").toString("base64url");
     const value = `${payload}.${this.mac(payload)}`;
     // No `Domain`: host-only, so it never reaches `<slug>.vitrinee.agentpey.com`.
     return [`${SESSION_COOKIE}=${value}`, "Path=/", "HttpOnly", "SameSite=Strict", `Max-Age=${SESSION_TTL_MS / 1000}`, ...(secure ? ["Secure"] : [])].join("; ");
@@ -115,8 +117,26 @@ export class WalletSessions {
     return [`${SESSION_COOKIE}=`, "Path=/", "HttpOnly", "SameSite=Strict", "Max-Age=0", ...(secure ? ["Secure"] : [])].join("; ");
   }
 
-  /** The account of a valid, unexpired session in `cookieHeader`, or `undefined`. Never throws. */
+  /**
+   * Ends the session in `cookieHeader` for good (REVISION-29DIC VIT-15): a copy of that cookie stops working too, not
+   * just the browser's. Revoked ids are remembered until their session would have expired anyway.
+   */
+  revoke(cookieHeader: string | undefined): void {
+    const claims = this.claimsOf(cookieHeader);
+    if (claims?.jti === undefined) return;
+    const now = this.clock();
+    for (const [jti, exp] of this.revoked) if (exp <= now) this.revoked.delete(jti);
+    this.revoked.set(claims.jti, claims.exp);
+  }
+
+  /** The account of a valid, unexpired, unrevoked session in `cookieHeader`, or `undefined`. Never throws. */
   readSession(cookieHeader: string | undefined): string | undefined {
+    const claims = this.claimsOf(cookieHeader);
+    if (claims === undefined || (claims.jti !== undefined && this.revoked.has(claims.jti))) return undefined;
+    return claims.sub;
+  }
+
+  private claimsOf(cookieHeader: string | undefined): { sub: string; exp: number; jti?: string } | undefined {
     const raw = readCookie(cookieHeader, SESSION_COOKIE);
     if (raw === undefined) return undefined;
     const [payload, mac, ...rest] = raw.split(".");
@@ -125,10 +145,10 @@ export class WalletSessions {
     const given = Buffer.from(mac, "utf8");
     if (expected.length !== given.length || !timingSafeEqual(expected, given)) return undefined;
     try {
-      const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { v?: unknown; sub?: unknown; exp?: unknown };
+      const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { v?: unknown; sub?: unknown; exp?: unknown; jti?: unknown };
       if (claims.v !== 1 || typeof claims.sub !== "string" || typeof claims.exp !== "number") return undefined;
       if (claims.exp <= this.clock() || !isStellarAccount(claims.sub)) return undefined;
-      return claims.sub;
+      return { sub: claims.sub, exp: claims.exp, ...(typeof claims.jti === "string" ? { jti: claims.jti } : {}) };
     } catch {
       return undefined;
     }

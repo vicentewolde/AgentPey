@@ -110,6 +110,8 @@ export function registerDisputes(app: Express, deps: DisputeDeps): void {
   const log = deps.log ?? (() => {});
   const payeeDid = `did:stellar:testnet:${escrow.payee}`;
   const evidence = deps.evidence ?? new MemoryEvidenceStore();
+  // Dispute files held only in memory vanish on restart, and the store could not hand them to the arbiter (VIT-21).
+  if (deps.evidence === undefined) log("dispute evidence is kept in memory: it is lost on restart", { escrow: escrow.contract });
 
   const cors = (req: Request, res: Response, next: NextFunction) => {
     const origin = req.get("origin");
