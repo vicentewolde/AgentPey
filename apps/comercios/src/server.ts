@@ -404,10 +404,15 @@ const server = createServer(async (req, res) => {
       if (sitio === "") return asJson ? send(res, 400, "application/json; charset=utf-8", JSON.stringify({ error: "Falta ?sitio=<dominio>, por ejemplo ?sitio=mitienda.cl" }), { "access-control-allow-origin": "*" }) : send(res, 200, "text/html; charset=utf-8", reviewHtml(), publicPage);
       const noStore = { "cache-control": "no-store", "x-robots-tag": "noindex", ...(asJson ? { "access-control-allow-origin": "*" } : {}) };
       const fail = (status: number, error: string, extra: Record<string, string> = {}) => asJson ? send(res, status, "application/json; charset=utf-8", JSON.stringify({ error }), { ...noStore, ...extra }) : send(res, status, "text/html; charset=utf-8", reviewHtml({ value: sitio, error }), { ...noStore, ...extra });
-      if (reviewLimited(clientIp(req))) return fail(429, "Hiciste muchas revisiones seguidas; prueba de nuevo en un rato", { "retry-after": "600" });
+      const vsValue = (url.searchParams.get("vs") ?? "").trim().slice(0, 300);
+      if (reviewLimited(clientIp(req)) || (vsValue !== "" && reviewLimited(clientIp(req)))) return fail(429, "Hiciste muchas revisiones seguidas; prueba de nuevo en un rato", { "retry-after": "600" });
       try {
-        const out = await cachedReview(sitio);
-        return asJson ? send(res, 200, "application/json; charset=utf-8", JSON.stringify(out), noStore) : send(res, 200, "text/html; charset=utf-8", reviewHtml({ value: sitio, review: out }), noStore);
+        // The comparison runs alongside; if only it fails, the page shows the main result and says why.
+        const [out, other] = await Promise.all([cachedReview(sitio), vsValue === "" ? Promise.resolve(undefined) : cachedReview(vsValue).catch((e: unknown) => e as Error)]);
+        const vs = other instanceof Error || other === undefined ? undefined : other;
+        const vsError = other instanceof ReviewBadUrl ? other.message : other instanceof Error ? "no respondió a tiempo" : undefined;
+        if (asJson) return send(res, 200, "application/json; charset=utf-8", JSON.stringify(vsValue === "" ? out : { ...out, comparacion: vs ?? { error: vsError } }), noStore);
+        return send(res, 200, "text/html; charset=utf-8", reviewHtml({ value: sitio, review: out, ...(vsValue !== "" ? { vsValue } : {}), ...(vs !== undefined ? { vs } : {}), ...(vsError !== undefined ? { vsError } : {}) }), noStore);
       } catch (error) {
         if (error instanceof ReviewBadUrl) return fail(400, error.message);
         console.error(`revisión ${sitio}: ${(error as Error).message}`);

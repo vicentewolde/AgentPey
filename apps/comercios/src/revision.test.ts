@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { analyse, BadUrl, canonicalOf, findProductUrl, homeVariants, jsonLdNodes, productData, review, robotsBlocks, safeGet, snippetRules, visibleWords, type Fetched, type Get } from "./revision.js";
-import { reviewHtml } from "./revision-page.js";
+import { analyse, BadUrl, canonicalOf, findProductUrl, homeVariants, looksLikeStore, jsonLdNodes, productData, review, robotsBlocks, safeGet, snippetRules, visibleWords, type Fetched, type Get } from "./revision.js";
+import { compareBlock, reviewHtml } from "./revision-page.js";
 
 const page = (url: string, body: string, status = 200, ms = 300, headers: Record<string, string> = {}): Fetched => ({ status, url, headers, body, ms });
 
@@ -103,6 +103,9 @@ describe("Google snippets, canonical and duplicates", () => {
     expect(canonicalOf(page("https://t.cl/", '<link rel="stylesheet" href="/a.css">'))).toBeUndefined();
     expect(homeVariants("https://www.t.cl")).toEqual(["https://t.cl/", "http://www.t.cl/"]);
     expect(homeVariants("http://t.cl")).toEqual(["http://www.t.cl/"]);
+    expect(homeVariants("https://tienda.com.ar")).toEqual(["https://www.tienda.com.ar/", "http://tienda.com.ar/"]);
+    // No www twin for a subdomain.
+    expect(homeVariants("https://app.verning.cl")).toEqual(["http://app.verning.cl/"]);
   });
 
   it("fails nosnippet and a canonical to another site, and flags a www copy that does not redirect", () => {
@@ -127,6 +130,41 @@ describe("Google snippets, canonical and duplicates", () => {
     });
     expect(ok.checks.find((c) => c.key === "duplicados")!.status).toBe("ok");
     expect(ok.checks.find((c) => c.key === "canonical")!.status).toBe("ok");
+  });
+});
+
+describe("sites that are not stores, and comparisons", () => {
+  const APP = `<html><head><title>Corre App | Cumple tu meta</title><meta name="description" content="Una app para cumplir tu meta de running con desafíos, gratis para empezar y con planes para equipos."></head>
+<body><p>${words}</p><h2>Cómo funciona</h2><a href="/descargar">Descargar</a></body></html>`;
+
+  it("tells a store from a service or an app", () => {
+    expect(looksLikeStore(HOME, "https://tienda.cl/products/x")).toBe(true);
+    expect(looksLikeStore('<script src="https://cdn.shopify.com/x.js">', undefined)).toBe(true);
+    expect(looksLikeStore(APP, undefined)).toBe(false);
+  });
+
+  it("asks a service for prices and FAQ instead of shipping, and says who it is as an Organization", () => {
+    const r = analyse({ home: page("https://corre.cl/", APP) });
+    expect(r.kind).toBe("otro");
+    const info = r.checks.find((c) => c.key === "politicas")!;
+    expect(info.label).toContain("Precios y preguntas frecuentes");
+    expect(info.status).toBe("ok");
+    expect(r.files.jsonLd).toContain('"Organization"');
+    const bare = analyse({ home: page("https://corre.cl/", APP.replace("<h2>Cómo funciona</h2>", "")) });
+    expect(bare.checks.find((c) => c.key === "politicas")!.status).toBe("falla");
+    expect(analyse({ home: page("https://corre.cl/", APP.replace("<h2>Cómo funciona</h2>", "<h3>Método R.A.I.</h3><p>US$15,99</p>")) }).checks.find((c) => c.key === "politicas")!.status).toBe("ok");
+    expect(analyse({ home: page("https://tienda.cl/", HOME) }).kind).toBe("tienda");
+  });
+
+  it("compares two sites check by check and names where the other one is ahead", () => {
+    const mine = analyse({ home: page("https://corre.cl/", APP) });
+    const theirs = analyse({ home: page("https://tienda.cl/", HOME) });
+    const html = compareBlock(mine, theirs);
+    expect(html).toContain("Tú y tienda.cl");
+    expect(html).toContain("tienda.cl está mejor en:");
+    expect(html).toContain("Dice quién eres en datos estructurados");
+    expect(reviewHtml({ value: "corre.cl", review: mine, vsValue: "tienda.cl", vs: theirs })).toContain("vs tienda.cl");
+    expect(reviewHtml({ value: "corre.cl", review: mine, vsValue: "<x>", vsError: "no respondió" })).not.toContain("<x>");
   });
 });
 

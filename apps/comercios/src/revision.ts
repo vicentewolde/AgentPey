@@ -54,6 +54,8 @@ export interface BotAccess {
 
 export interface Review {
   readonly domain: string;
+  /** A store that ships products, or another kind of site (a service, an app): some checks change with it. */
+  readonly kind?: "tienda" | "otro";
   readonly url: string;
   readonly name: string;
   readonly at: string;
@@ -243,13 +245,26 @@ export function canonicalOf(p: Fetched): string | undefined {
   }
 }
 
-/** The other addresses a visitor or Google could open the same home under. */
+/**
+ * The other addresses a visitor or Google could open the same home under. The
+ * www twin only for a site at the root of its domain (tienda.cl, tienda.com.ar),
+ * not for a subdomain such as app.tienda.cl, where nobody types www.
+ */
 export function homeVariants(origin: string): string[] {
   const u = new URL(origin);
-  const alt = u.hostname.startsWith("www.") ? u.hostname.slice(4) : `www.${u.hostname}`;
-  return [`${u.protocol}//${alt}/`, ...(u.protocol === "https:" ? [`http://${u.hostname}/`] : [])];
+  const bare = u.hostname.replace(/^www\./, "");
+  const labels = bare.split(".");
+  const root = labels.length === 2 || (labels.length === 3 && /^(com|co|net|org|gob|gov|edu)$/.test(labels[1]!));
+  const twin = u.hostname.startsWith("www.") ? bare : root ? `www.${bare}` : undefined;
+  return [...(twin !== undefined ? [`${u.protocol}//${twin}/`] : []), ...(u.protocol === "https:" ? [`http://${u.hostname}/`] : [])];
 }
 
+/** A store that sells and ships products: a product link, a cart or a store platform's marks. */
+export function looksLikeStore(html: string, productUrl: string | undefined): boolean {
+  return productUrl !== undefined || /cdn\.shopify\.com|woocommerce|vtexassets|jumpseller|add[-_ ]?to[-_ ]?cart|agregar al carro|a[ñn]adir al carrito|\/(cart|carrito)\b/i.test(html);
+}
+
+const SERVICE_INFO = /precios?|planes|tarifas|pricing|plans|preguntas frecuentes|\bfaq\b|c[oó]mo funciona|how it works/i;
 const POLICY = /despacho|env[ií]os?|cambios?|devoluci|garant[ií]a|retiro/i;
 const SOCIAL = /^https?:\/\/(www\.)?(instagram\.com|facebook\.com|tiktok\.com|youtube\.com|linkedin\.com|x\.com|twitter\.com)\/[^/?#]+/i;
 const looksHtml = (body: string) => /^\s*(<!doctype|<html|<head|<body)/i.test(body);
@@ -390,9 +405,24 @@ export function analyse(pages: Pages, at = new Date().toISOString()): Review {
     fix: entity ? "" : "Pega en tu página de inicio el bloque JSON-LD que te dejamos abajo.",
   });
 
-  // 7. Shipping and returns, which buyers ask the assistants about.
+  // 7. Shipping and returns, which buyers ask the assistants about; for a
+  // service or an app, its prices and FAQ, which is what people ask instead.
+  const kind = looksLikeStore(html, pages.product?.url ?? findProductUrl(html, origin)) ? "tienda" : "otro";
   const policyLinks = homeLinks.filter((l) => POLICY.test(l.text) || POLICY.test(new URL(l.href).pathname));
-  add({
+  const infoLinks = homeLinks.filter((l) => SERVICE_INFO.test(l.text) || SERVICE_INFO.test(new URL(l.href).pathname));
+  const infoInPage = /<h[1-3][^>]*>[^<]*(precios?|planes|preguntas frecuentes|faq|c[oó]mo funciona|how it works|pricing)/i.test(html)
+    || /(US|CL)?\$\s?\d{1,3}(?:[.,]\d{3})+|(US|CL)?\$\s?\d+[.,]\d{2}\b|€\s?\d+|\d+\s?€|\bCLP\s?\d/.test(html.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ""));
+  if (kind === "otro") add({
+    key: "politicas",
+    label: "Precios y preguntas frecuentes a la vista",
+    weight: 10,
+    status: infoLinks.length > 0 || infoInPage ? "ok" : "falla",
+    found: infoLinks.length > 0 ? `Tu inicio enlaza a: ${[...new Set(infoLinks.map((l) => l.text || new URL(l.href).pathname))].slice(0, 4).join(", ")}.`
+      : infoInPage ? "Tu inicio muestra precios o una sección de planes, preguntas frecuentes o cómo funciona."
+        : "Tu página de inicio no muestra ni enlaza precios, planes, preguntas frecuentes ni cómo funciona.",
+    fix: infoLinks.length > 0 || infoInPage ? "" : "Pon a la vista cuánto cuesta y una sección de preguntas frecuentes en texto. Es lo que la gente le pregunta a la IA antes de elegir, y ella responde con lo que encuentra.",
+  });
+  else add({
     key: "politicas",
     label: "Despacho y cambios a la vista",
     weight: 10,
@@ -508,12 +538,12 @@ export function analyse(pages: Pages, at = new Date().toISOString()): Review {
   const score = total === 0 ? 0 : Math.round((earned / total) * 100);
 
   return {
-    domain, url: origin, name, at, score, checks, bots,
+    domain, kind, url: origin, name, at, score, checks, bots,
     ...(pages.product !== undefined ? { productUrl: pages.product.url } : {}),
     files: {
       llmsTxt: llmsTxtFor(name, description, origin, policyLinks, robotsSitemaps[0] ?? (sitemapOk ? `${origin}/sitemap.xml` : undefined)),
       robotsTxt: robotsTxtFor(shutSearch, robotsSitemaps.length > 0 ? undefined : `${origin}/sitemap.xml`),
-      jsonLd: jsonLdFor(name, origin, description, meta(html, "property", "og:image"), homeLinks.map((l) => l.href).filter((h) => SOCIAL.test(h)), contact?.href.startsWith("http") ? contact.href : undefined),
+      jsonLd: jsonLdFor(name, origin, description, meta(html, "property", "og:image"), homeLinks.map((l) => l.href).filter((h) => SOCIAL.test(h)), contact?.href.startsWith("http") ? contact.href : undefined, kind),
     },
   };
 }
@@ -533,10 +563,10 @@ function robotsTxtFor(shut: readonly BotAccess[], sitemap: string | undefined): 
   return `${lines.join("\n")}\n`;
 }
 
-function jsonLdFor(name: string, origin: string, description: string, logo: string | undefined, social: readonly string[], whatsapp: string | undefined): string {
+function jsonLdFor(name: string, origin: string, description: string, logo: string | undefined, social: readonly string[], whatsapp: string | undefined, kind: "tienda" | "otro"): string {
   const data: Record<string, unknown> = {
     "@context": "https://schema.org",
-    "@type": "OnlineStore",
+    "@type": kind === "tienda" ? "OnlineStore" : "Organization",
     name,
     url: `${origin}/`,
     ...(description ? { description } : {}),
