@@ -32,7 +32,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { extname, join, resolve } from "node:path";
+import { extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { CredentialRequest, Scope } from "@agentpass/core";
@@ -1237,12 +1237,13 @@ async function serveStatic(pathname: string, res: ServerResponse, host: string |
   // No user input reaches this join beyond the URL pathname of a same-origin
   // GET, and every route below is fixed — but refuse a path that escapes
   // PUBLIC_DIR outright rather than trust that.
-  if (!filePath.startsWith(PUBLIC_DIR)) {
+  if (!filePath.startsWith(PUBLIC_DIR + sep)) {
     sendJson(res, 400, { code: "InvalidArguments", message: "bad path" });
     return;
   }
+  // A directory (`/brand`, `/img`, `/ucp`...) exists but is not a file: answer 404, never stream it (REVISION-29DIC WEB-01).
   try {
-    await stat(filePath);
+    if (!(await stat(filePath)).isFile()) throw new Error("not a file");
   } catch {
     sendJson(res, 404, { code: "NotFound", message: `no route for ${pathname}` });
     return;
@@ -1252,7 +1253,13 @@ async function serveStatic(pathname: string, res: ServerResponse, host: string |
     // Platforms fetch the UCP schemas to validate a profile, possibly from a browser.
     ...(relative.startsWith("/ucp/") ? { "access-control-allow-origin": "*", "cache-control": "public, max-age=300" } : {}),
   });
-  createReadStream(filePath).pipe(res);
+  const stream = createReadStream(filePath);
+  // An unhandled stream error is an uncaught exception that takes the whole gateway down; end the response instead.
+  stream.on("error", (error) => {
+    logError("[static] the file could not be read", error, { filePath });
+    res.destroy();
+  });
+  stream.pipe(res);
 }
 
 /**

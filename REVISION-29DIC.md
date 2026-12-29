@@ -31,8 +31,8 @@ En el núcleo de autorización (credencial, Mandato, `perDay`, revocación) **no
 
 Criterio: lo que se puede explotar hoy desde internet, sin cuenta, y es barato de cerrar.
 
-1. **WEB-01** (30 min): `serveStatic` debe comprobar que la ruta es un archivo y manejar el error del stream. Hoy un `GET /brand` mata el proceso.
-2. **WEB-02**: en producción, exigir `RESEND_API_KEY` o responder 503 en `/entrar` de RealOps. Requiere decidir qué pasa con C-119 (es decisión de Vicente, no se cambió).
+1. **WEB-01** (ARREGLADO en la rama `cc/fix-web01-web02`, sin desplegar): `serveStatic` debe comprobar que la ruta es un archivo y manejar el error del stream. Hoy un `GET /brand` mata el proceso.
+2. **WEB-02** (ARREGLADO en la rama `cc/fix-web01-web02`, sin desplegar; con HTTPS y sin clave de correo, `/entrar` responde 503 salvo `REALOPS_ALLOW_UNVERIFIED_LOGIN=1`): en producción, exigir `RESEND_API_KEY` o responder 503 en `/entrar` de RealOps. Requiere decidir qué pasa con C-119 (es decisión de Vicente, no se cambió).
 3. **Gateway, un solo cambio para varios hallazgos**: sobrescribir `X-Forwarded-For` (WEB-04; detrás de Cloudflare conviene `CF-Connecting-IP`) y añadir cabeceras de seguridad `X-Frame-Options`, `nosniff`, HSTS (WEB-06).
 4. **COM-01 / PAR-01 / PAR-02**: la idempotencia debe reservar la clave antes de ejecutar (insert único) y no guardar el secreto del webhook en la fila cacheada.
 5. **WEB-03, VIT-03, WEB-09, WEB-10**: límites de tasa y topes de memoria en los endpoints públicos que escriben o gastan.

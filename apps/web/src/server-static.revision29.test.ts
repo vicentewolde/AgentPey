@@ -81,7 +81,7 @@ describe("apps/web static file serving (REVISION-29DIC)", () => {
   });
 
   for (const directory of ["/brand", "/img", "/ucp", "/resolve"]) {
-    it.fails(`GET ${directory} (a directory) answers 404 and the process survives (REVISION-29DIC WEB-01)`, async () => {
+    it(`GET ${directory} (a directory) answers 404 and the process survives (REVISION-29DIC WEB-01)`, async () => {
       if (exited) await startServer();
       const answer = await get(port, directory);
       await sleep(500);

@@ -55,7 +55,7 @@ function localLink(harness: Harness, link: string): string {
 
 describe("WEB-02: unverified login must not be open in production", () => {
   // REVISION-29DIC WEB-02: onscreen mode over an https base URL logs in any email.
-  it.fails("refuses POST /entrar without verification when the base URL is https (REVISION-29DIC WEB-02)", async () => {
+  it("refuses POST /entrar without verification when the base URL is https (REVISION-29DIC WEB-02)", async () => {
     const harness = await start({ delivery: { mode: "onscreen" }, publicUrl: "https://realops.example", secureCookies: true });
     const response = await fetch(`${harness.baseUrl}/entrar`, form({ email: "victim@example.com", alias: "Eve" }));
 

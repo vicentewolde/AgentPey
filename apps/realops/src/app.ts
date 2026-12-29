@@ -128,6 +128,12 @@ export interface RealOpsConfig {
   /** This service's own origin, for building magic links. */
   readonly baseUrl: string;
   readonly delivery: MagicLinkDelivery;
+  /**
+   * Lets `"onscreen"` sign-in run over an https base URL, where nobody
+   * verifies the email. Off by default: a missing email provider in production
+   * must close the sign-in, not open it (REVISION-29DIC WEB-02).
+   */
+  readonly allowUnverifiedLogin?: boolean;
   /** `Secure` on the cookie. Off only for a local http run. */
   readonly secureCookies?: boolean;
   readonly now?: () => Date;
@@ -604,6 +610,23 @@ export function createRealOpsServer(config: RealOpsConfig): Server {
       const alias = aliasSchema.safeParse(form.get("alias"));
       if (!email.success || !alias.success) {
         sendHtml(response, 400, signInPage({ direct, error: bilingual("Check the email and the name.", "Revisa el correo y el nombre.") }));
+        return;
+      }
+
+      // Fail closed: without an email provider, an https (public) deployment
+      // would let anyone into any account just by typing its email.
+      if (direct && config.baseUrl.startsWith("https://") && config.allowUnverifiedLogin !== true) {
+        sendHtml(
+          response,
+          503,
+          signInPage({
+            direct,
+            error: bilingual(
+              "Sign-in is unavailable right now: email verification is not configured.",
+              "El ingreso no está disponible ahora: la verificación por correo no está configurada.",
+            ),
+          }),
+        );
         return;
       }
 

@@ -221,6 +221,7 @@ const server = createRealOpsServer({
   signalDeskUrl,
   baseUrl,
   delivery,
+  allowUnverifiedLogin: env.get("REALOPS_ALLOW_UNVERIFIED_LOGIN") === "1",
   secureCookies: baseUrl.startsWith("https://"),
 });
 
@@ -232,7 +233,11 @@ server.listen(port, () => {
       : `  AgentPey: ${agentpeyBaseUrl}\n`,
   );
   if (delivery.mode === "onscreen") {
-    process.stdout.write("  (no RESEND_API_KEY: links are shown on screen and email is NOT verified)\n");
+    process.stdout.write(
+      env.get("REALOPS_ALLOW_UNVERIFIED_LOGIN") === "1" || !baseUrl.startsWith("https://")
+        ? "  (no RESEND_API_KEY: sign-in is open and email is NOT verified)\n"
+        : "  (no RESEND_API_KEY: sign-in is CLOSED on this https deployment; set RESEND_API_KEY, or REALOPS_ALLOW_UNVERIFIED_LOGIN=1 to accept the risk)\n",
+    );
   }
 });
 
