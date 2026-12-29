@@ -119,6 +119,7 @@ import { ensureSharedPayerIdentity, ensureVisitorTenant } from "./shared-identit
 import { ensureTenantAgent } from "./tenant-agent.js";
 import { ensureTenantPolicyRail } from "./tenant-rail.js";
 import { executeTenantPurchase, previewTenantPurchase } from "./tenant-purchase.js";
+import { createSessionRegistry } from "./session-registry.js";
 import { clientAddress } from "./client-address.js";
 import { drainWebhooks, resolveHostAddresses } from "./webhook-drain.js";
 import { readTenantActivity } from "./tenant-activity.js";
@@ -227,7 +228,18 @@ interface DemoSession {
   readonly tenantAgentId: string | undefined;
 }
 
-const sessions = new Map<string, DemoSession>();
+/** Demo sessions: at most 500 live, each for at most 6 hours (REVISION-29DIC WEB-03). */
+const sessions = createSessionRegistry<DemoSession>({ maxEntries: 500, ttlMs: 6 * 60 * 60 * 1000 });
+/** `POST /api/session/start` signs an on-chain credential and anchors a Mandate: 10 per address per hour, 200 in all. */
+const sessionStartLimiter = createAuditRequestLimiter({ maxPerWindow: 10, windowMs: 60 * 60 * 1000 });
+const sessionStartGlobalLimiter = createAuditRequestLimiter({ maxPerWindow: 200, windowMs: 60 * 60 * 1000 });
+/** Anonymous writers to Postgres: one challenge row or one Cuenta session row per call (REVISION-29DIC WEB-09). */
+const challengeLimiter = createAuditRequestLimiter({ maxPerWindow: 30, windowMs: 60 * 60 * 1000 });
+const cuentaSessionLimiter = createAuditRequestLimiter({ maxPerWindow: 30, windowMs: 60 * 60 * 1000 });
+
+function tooManyRequests(res: ServerResponse): void {
+  sendJson(res, 429, { ok: false, code: "RateLimited", message: "too many requests from this address, try again later" }, { "retry-after": "3600" });
+}
 
 // ---- Wallet connect (T34), wallet-signed Mandate (T35), hosted consent
 // sessions (T51) — all on Postgres since T69 (`G12`). `PendingWalletSession`/
@@ -1578,6 +1590,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       sendJson(res, 400, { ok: false, code: "InvalidArguments", message: "purpose must be one of session, cuenta, consent, revoke or lab" });
       return;
     }
+    if (!challengeLimiter.allow(clientAddress(req))) return tooManyRequests(res);
     const nonce = randomUUID();
     const env = await readEnv();
     const walletSessionStore = await getWalletSessionStore(env);
@@ -1598,6 +1611,10 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (lab !== undefined) {
     sendJson(res, lab.status, lab.body);
     return;
+  }
+
+  if (req.method === "POST" && pathname === "/api/cuenta/sesion" && !cuentaSessionLimiter.allow(clientAddress(req))) {
+    return tooManyRequests(res);
   }
 
   // T210: Cuenta global's encrypted notebook, filed under the wallet that signs in (`cuenta-sync.ts`).
@@ -1723,6 +1740,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   }
 
   if (req.method === "POST" && pathname === "/api/session/start") {
+    if (!sessionStartLimiter.allow(clientAddress(req)) || !sessionStartGlobalLimiter.allow("all")) return tooManyRequests(res);
     try {
       const sessionId = readSessionId(req) ?? randomUUID();
       await withSessionCookie(req, res, sessionId);
