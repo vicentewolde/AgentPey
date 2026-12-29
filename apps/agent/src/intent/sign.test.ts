@@ -335,3 +335,29 @@ describe("what the intent deliberately does not carry", () => {
     );
   });
 });
+
+describe("verifyIntent lifetime cap (REVISION-29DIC COR-07)", () => {
+  it("refuses an intent whose expiresAt is far beyond issuedAt, even if signed and not yet expired", async () => {
+    const signed = await signIntent(anIntent({ issuedAt: "2026-01-01T00:00:00.000Z", expiresAt: "2099-01-01T00:00:00.000Z" }), AGENT);
+
+    await expect(verifyIntent(signed.jws, { now: new Date("2026-09-02T12:05:00.000Z") })).rejects.toSatisfy((error: unknown) =>
+      hasErrorCode(error, "InvalidIntent"),
+    );
+  });
+
+  it("refuses an intent that expires before it was issued", async () => {
+    const signed = await signIntent(anIntent({ issuedAt: "2026-09-02T12:15:00.000Z", expiresAt: "2026-09-02T12:00:00.000Z" }), AGENT);
+
+    await expect(verifyIntent(signed.jws, { now: new Date("2026-09-02T12:05:00.000Z") })).rejects.toSatisfy((error: unknown) =>
+      hasErrorCode(error, "InvalidIntent"),
+    );
+  });
+
+  it("still accepts the default 15-minute intent and one of exactly the maximum lifetime", async () => {
+    const normal = await signIntent(anIntent(), AGENT);
+    const longest = await signIntent(anIntent({ expiresAt: "2026-09-02T13:00:00.000Z" }), AGENT);
+
+    await expect(verifyIntent(normal.jws, INSIDE)).resolves.toBeDefined();
+    await expect(verifyIntent(longest.jws, INSIDE)).resolves.toBeDefined();
+  });
+});

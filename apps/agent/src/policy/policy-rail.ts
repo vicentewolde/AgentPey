@@ -37,7 +37,8 @@ export type AuthorisationRejectionCode =
   | TermsRejectionCode
   | ScopeRejectionCode
   | MandateRejectionCode
-  | DailyLimitRejectionCode;
+  | DailyLimitRejectionCode
+  | "IntentContentMismatch";
 
 /**
  * Everything the rail needs to decide, passed in rather than held (`M-13`).
@@ -182,6 +183,14 @@ export function createLocalPolicyRail(deps: LocalPolicyRailDeps): PolicyRail {
   const { ledger } = deps;
   const clock = deps.now ?? (() => new Date());
 
+  /**
+   * intentId -> the total it was authorised for (REVISION-29DIC COR-09). The ledger de-duplicates by intentId alone,
+   * so a known intentId arriving with another total would otherwise add nothing to the day. Bounded and in-process:
+   * a durable binding needs the ledger to keep the amount, which is a vault-format change for the owner to decide.
+   */
+  const authorisedTotals = new Map<string, string>();
+  const MAX_TRACKED_INTENTS = 10_000;
+
   /** subject -> the tail of that subject's queue of authorisations (fallback path only). */
   const queues = new Map<string, Promise<unknown>>();
 
@@ -256,7 +265,7 @@ export function createLocalPolicyRail(deps: LocalPolicyRailDeps): PolicyRail {
 
       // 3. What the principal consented to. Both authorities must allow, and
       //    neither can widen what the other permits (M-4).
-      const mandated = checkMandate(mandate, intent);
+      const mandated = checkMandate(mandate, intent, at);
       if (!mandated.allowed) return refuse(mandated.code, mandated.reason, mandated.details);
 
       // Both checks above proved the limit currency equals the price's, so
@@ -278,6 +287,16 @@ export function createLocalPolicyRail(deps: LocalPolicyRailDeps): PolicyRail {
         // already includes it — double-counting one purchase against the
         // daily limit (G-8). A re-verification adds nothing new to check.
         const alreadyRecorded = await hasRecorded(intent.intentId);
+        if (alreadyRecorded) {
+          const knownTotal = authorisedTotals.get(intent.intentId);
+          if (knownTotal !== undefined && knownTotal !== total) {
+            return refuse("IntentContentMismatch", "this intent was already authorised for a different total", {
+              intentId: intent.intentId,
+              authorisedTotal: knownTotal,
+              total,
+            });
+          }
+        }
         const addition = alreadyRecorded ? "0" : total;
 
         // Both limits, against the same running total, each with its own code
@@ -337,6 +356,11 @@ export function createLocalPolicyRail(deps: LocalPolicyRailDeps): PolicyRail {
           amount: decision.total,
           at,
         });
+        if (authorisedTotals.size >= MAX_TRACKED_INTENTS) {
+          const oldest = authorisedTotals.keys().next();
+          if (!oldest.done) authorisedTotals.delete(oldest.value);
+        }
+        authorisedTotals.set(decision.intentId, decision.total);
         return decision;
       });
     },
@@ -388,6 +412,7 @@ export function createLocalPolicyRail(deps: LocalPolicyRailDeps): PolicyRail {
      */
     async release(input: ReleaseSpendInput): Promise<void> {
       await criticalSection(input.intentId, ({ release }) => release(input));
+      authorisedTotals.delete(input.intentId);
     },
   };
 }
