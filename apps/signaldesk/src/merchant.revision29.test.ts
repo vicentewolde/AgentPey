@@ -67,7 +67,7 @@ afterAll(async () => {
 
 describe("WEB-21: credits are granted once per settled payment", () => {
   // REVISION-29DIC WEB-21: deliver() grants credits before recordDelivery, so concurrent requests with one tx both grant.
-  it.fails("two concurrent requests with the same payment tx grant credits once (REVISION-29DIC WEB-21)", async () => {
+  it("two concurrent requests with the same payment tx grant credits once (REVISION-29DIC WEB-21)", async () => {
     // A real database answers the lookup after an I/O round trip; model that latency so the two requests overlap.
     const inner = createMemoryStore();
     const io = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20));
@@ -77,13 +77,9 @@ describe("WEB-21: credits are granted once per settled payment", () => {
         await io();
         return inner.findDeliveryByPayment(paymentTx);
       },
-      async grantCredits(account, amount) {
+      async recordDelivery(paymentTx, record, grant) {
         await io();
-        return inner.grantCredits(account, amount);
-      },
-      async recordDelivery(paymentTx, record) {
-        await io();
-        return inner.recordDelivery(paymentTx, record);
+        return inner.recordDelivery(paymentTx, record, grant);
       },
     };
     const app = await boot(store);
@@ -105,17 +101,17 @@ describe("WEB-21: credits are granted once per settled payment", () => {
   });
 
   // REVISION-29DIC WEB-21: if recordDelivery fails, the credits were already granted and a retry grants again.
-  it.fails("a failed recordDelivery does not leave credits granted (REVISION-29DIC WEB-21)", async () => {
+  it("a failed recordDelivery does not leave credits granted (REVISION-29DIC WEB-21)", async () => {
     const inner = createMemoryStore();
     let failNext = true;
     const store: SignalDeskStore = {
       ...inner,
-      async recordDelivery(paymentTx, record) {
+      async recordDelivery(paymentTx, record, grant) {
         if (failNext) {
           failNext = false;
           throw new Error("simulated storage failure");
         }
-        return inner.recordDelivery(paymentTx, record);
+        return inner.recordDelivery(paymentTx, record, grant);
       },
     };
     const app = await boot(store);

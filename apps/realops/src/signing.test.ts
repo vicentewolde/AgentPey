@@ -108,7 +108,7 @@ async function signIn(email: string): Promise<string> {
   const before = sent.length;
   await fetch(`${baseUrl}/entrar`, form({ email, alias: "Tester" }));
   const link = sent[before]!.link.replace("http://127.0.0.1/", `${baseUrl}/`);
-  const cookie = (await fetch(link, { redirect: "manual" })).headers.get("set-cookie")!;
+  const cookie = (await fetch(link, { method: "POST", redirect: "manual" })).headers.get("set-cookie")!;
   return cookie.split(";")[0]!;
 }
 
@@ -304,7 +304,7 @@ describe("with no AgentPey configured", () => {
     try {
       await fetch(`${soloUrl}/entrar`, form({ email: "solo@ejemplo.cl", alias: "Solo" }));
       const link = soloSent[0]!.link.replace("http://127.0.0.1/", `${soloUrl}/`);
-      const cookie = (await fetch(link, { redirect: "manual" })).headers.get("set-cookie")!.split(";")[0]!;
+      const cookie = (await fetch(link, { method: "POST", redirect: "manual" })).headers.get("set-cookie")!.split(";")[0]!;
       const created = await fetch(
         `${soloUrl}/agentes`,
         form({ kind: "ai_credits", label: "Solo", perTx: "0.10", perDay: "0.20", validForDays: "7" }, cookie),

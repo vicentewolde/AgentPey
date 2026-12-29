@@ -15,6 +15,7 @@ import { Keypair } from "@stellar/stellar-sdk";
 import { readEnv } from "./env.js";
 import { startSignalDesk } from "./merchant.js";
 import { createMemoryStore, createPostgresStore, SIGNALDESK_SCHEMA_SQL, type SignalDeskStore } from "./store.js";
+import { buildPgSsl } from "./pg-ssl.js";
 
 const ENV_PATH = fileURLToPath(new URL("../../../.env.local", import.meta.url));
 
@@ -36,7 +37,7 @@ async function buildStore(env: Map<string, string>): Promise<SignalDeskStore> {
   const { Pool } = await import("pg");
   const pool = new Pool({
     connectionString,
-    ssl: connectionString.includes("localhost") ? undefined : { rejectUnauthorized: false },
+    ssl: connectionString.includes("localhost") ? undefined : buildPgSsl(),
   });
   // An idle client the server drops is emitted here; unlistened, it crashes the process.
   pool.on("error", (error) => {

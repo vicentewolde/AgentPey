@@ -67,7 +67,7 @@ describe("WEB-02: unverified login must not be open in production", () => {
 
 describe("WEB-10: POST /entrar is rate limited", () => {
   // REVISION-29DIC WEB-10: no limit, every POST emails and creates an account.
-  it.fails("answers 429 on the fourth request for the same email and sends at most 3 links (REVISION-29DIC WEB-10)", async () => {
+  it("answers 429 on the fourth request for the same email and sends at most 3 links (REVISION-29DIC WEB-10)", async () => {
     const harness = await start();
     const statuses: number[] = [];
     for (let i = 0; i < 4; i += 1) {
@@ -82,7 +82,7 @@ describe("WEB-10: POST /entrar is rate limited", () => {
 
 describe("WEB-15: the magic link", () => {
   // REVISION-29DIC WEB-15: GET redeems, so a link previewer burns it.
-  it.fails("a GET on the link does not consume it (REVISION-29DIC WEB-15)", async () => {
+  it("a GET on the link does not consume it (REVISION-29DIC WEB-15)", async () => {
     const harness = await start();
     await fetch(`${harness.baseUrl}/entrar`, form({ email: "a@example.com", alias: "Ana" }));
     const link = localLink(harness, harness.sent[0]!.link);
@@ -99,8 +99,8 @@ describe("WEB-15: the magic link", () => {
     await fetch(`${harness.baseUrl}/entrar`, form({ email: "b@example.com", alias: "Bea" }));
     const link = localLink(harness, harness.sent[0]!.link);
 
-    const first = await fetch(link, { redirect: "manual" });
-    const second = await fetch(link, { redirect: "manual" });
+    const first = await fetch(link, { method: "POST", redirect: "manual" });
+    const second = await fetch(link, { method: "POST", redirect: "manual" });
 
     expect(first.status).toBe(302);
     expect(first.headers.get("set-cookie")).toContain(`${SESSION_COOKIE}=`);
@@ -114,7 +114,7 @@ describe("WEB-15: the magic link", () => {
     const link = localLink(harness, harness.sent[0]!.link);
 
     harness.advance(MAGIC_LINK_TTL_MS + 1000);
-    const response = await fetch(link, { redirect: "manual" });
+    const response = await fetch(link, { method: "POST", redirect: "manual" });
 
     expect(MAGIC_LINK_TTL_MS).toBe(15 * 60 * 1000);
     expect(response.status).toBe(400);
@@ -148,10 +148,10 @@ describe("WEB-15: the magic link", () => {
 
 describe("WEB-16: logout and session cookie", () => {
   // REVISION-29DIC WEB-16: GET /salir ends the session, so a cross-site <img> logs the person out.
-  it.fails("GET /salir does not end the session (REVISION-29DIC WEB-16)", async () => {
+  it("GET /salir does not end the session (REVISION-29DIC WEB-16)", async () => {
     const harness = await start();
     await fetch(`${harness.baseUrl}/entrar`, form({ email: "e@example.com", alias: "Eli" }));
-    const login = await fetch(localLink(harness, harness.sent[0]!.link), { redirect: "manual" });
+    const login = await fetch(localLink(harness, harness.sent[0]!.link), { method: "POST", redirect: "manual" });
     const cookie = login.headers.get("set-cookie")!.split(";")[0]!;
 
     await fetch(`${harness.baseUrl}/salir`, { headers: { cookie }, redirect: "manual" });
@@ -163,7 +163,7 @@ describe("WEB-16: logout and session cookie", () => {
   it("the session cookie is HttpOnly, SameSite=Lax, Path=/ and Secure when configured", async () => {
     const harness = await start({ secureCookies: true });
     await fetch(`${harness.baseUrl}/entrar`, form({ email: "f@example.com", alias: "Fay" }));
-    const login = await fetch(localLink(harness, harness.sent[0]!.link), { redirect: "manual" });
+    const login = await fetch(localLink(harness, harness.sent[0]!.link), { method: "POST", redirect: "manual" });
     const setCookie = login.headers.get("set-cookie")!;
 
     expect(setCookie).toContain("HttpOnly");
@@ -180,13 +180,13 @@ describe("WEB-16: logout and session cookie", () => {
     expect(response.headers.get("location")).toBe("/entrar");
   });
 
-  it("GET /salir ends the session server side and clears the cookie", async () => {
+  it("POST /salir ends the session server side and clears the cookie", async () => {
     const harness = await start();
     await fetch(`${harness.baseUrl}/entrar`, form({ email: "g@example.com", alias: "Gus" }));
-    const login = await fetch(localLink(harness, harness.sent[0]!.link), { redirect: "manual" });
+    const login = await fetch(localLink(harness, harness.sent[0]!.link), { method: "POST", redirect: "manual" });
     const cookie = login.headers.get("set-cookie")!.split(";")[0]!;
 
-    const out = await fetch(`${harness.baseUrl}/salir`, { headers: { cookie }, redirect: "manual" });
+    const out = await fetch(`${harness.baseUrl}/salir`, { method: "POST", headers: { cookie }, redirect: "manual" });
     expect(out.headers.get("set-cookie")).toContain("Max-Age=0");
 
     const after = await fetch(`${harness.baseUrl}/agentes`, { headers: { cookie }, redirect: "manual" });

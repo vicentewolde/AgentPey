@@ -178,6 +178,7 @@ const server = createRealOpsServer({
   baseUrl: "http://127.0.0.1",
   delivery: { mode: "email", send: async (email, link) => void sent.push({ email, link }) },
   secureCookies: false,
+  signInLimits: { perEmail: 1000, perAddress: 1000 },
 });
 
 await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -204,7 +205,7 @@ async function signIn(email: string): Promise<string> {
   const before = sent.length;
   await fetch(`${baseUrl}/entrar`, form({ email, alias: "Tester" }));
   const link = sent[before]!.link.replace("http://127.0.0.1/", `${baseUrl}/`);
-  return (await fetch(link, { redirect: "manual" })).headers.get("set-cookie")!.split(";")[0]!;
+  return (await fetch(link, { method: "POST", redirect: "manual" })).headers.get("set-cookie")!.split(";")[0]!;
 }
 
 /** Takes an agent of `kind` all the way to signed, through the same routes a person would. */

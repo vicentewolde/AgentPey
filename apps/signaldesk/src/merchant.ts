@@ -45,7 +45,7 @@ import {
 } from "./catalog.js";
 import { renderCatalogPage } from "./page.js";
 import { signReceipt, type SignedReceipt } from "./receipts.js";
-import { createMemoryStore, type DeliveryRecord, type SignalDeskStore } from "./store.js";
+import { createMemoryStore, type CreditGrant, type DeliveryRecord, type SignalDeskStore } from "./store.js";
 
 export const DISCOVERY_PATH = "/api/discovery/search";
 export const ARTIFACT_PREFIX = "/deliveries/";
@@ -174,6 +174,8 @@ interface Delivered {
   readonly artifact: string;
   readonly buyer: string;
   readonly body: Record<string, unknown>;
+  /** Credits recorded atomically with the delivery (`recordDelivery`), never before it. */
+  readonly grant?: CreditGrant;
 }
 
 /**
@@ -200,7 +202,9 @@ async function deliver(
   }
 
   const account = accountSchema.parse(url.searchParams.get("account"));
-  const balance = await store.grantCredits(account, CREDITS_PER_PURCHASE);
+  // The balance the statement shows is read now and the grant is applied by `recordDelivery`, atomically with the
+  // delivery row: granting here, before the delivery exists, could grant twice or grant with nothing recorded.
+  const balance = (await store.readCredits(account)) + CREDITS_PER_PURCHASE;
   const artifact = renderCreditsStatement({
     deliveryId,
     account,
@@ -212,6 +216,7 @@ async function deliver(
     artifact,
     buyer: account,
     body: { account, granted: CREDITS_PER_PURCHASE, balance, transferable: false },
+    grant: { account, amount: CREDITS_PER_PURCHASE },
   };
 }
 
@@ -332,9 +337,11 @@ async function handlePaidRoute(
     artifactHash: hash,
     signedReceipt,
     deliveredAt,
-  });
+  }, delivered.grant);
 
-  sendJson(response, 200, deliveryBody(record, baseUrl, delivered.body), {
+  // A concurrent request with the same payment recorded first: this one is a replay and granted nothing.
+  const replayed = record.deliveryId !== deliveryId;
+  sendJson(response, 200, deliveryBody(record, baseUrl, replayed ? { replayed: true } : delivered.body), {
     "payment-response": encodePaymentResponseHeader(settled),
   });
 }

@@ -1,3 +1,4 @@
+import { GatewayError } from "./errors.js";
 /**
  * Which internal app answers for which public hostname, and exactly which of
  * this container's environment variables that app is allowed to see (T86).
@@ -318,7 +319,7 @@ export function buildHostMap(config: HostMapConfig): HostMap {
   for (const [host, target] of entries) {
     const key = host.toLowerCase();
     if (map.has(key)) {
-      throw new Error(`two apps are configured for the same host "${key}" — one of them would never be reachable`);
+      throw new GatewayError("ConfigError", `two apps are configured for the same host "${key}" — one of them would never be reachable`);
     }
     map.set(key, target);
   }
