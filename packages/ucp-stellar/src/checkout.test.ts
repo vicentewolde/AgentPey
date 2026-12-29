@@ -2,7 +2,7 @@ import type { PaymentRequirements, SchemeNetworkClient } from "@x402/core/types"
 import { describe, expect, it } from "vitest";
 
 import { UcpStellarError } from "./errors.js";
-import { USDC_TESTNET } from "./wire.js";
+import { USDC_TESTNET, requirementsSchema } from "./wire.js";
 import { DEFAULT_PLATFORM_PROFILE, pay, quote, readStoreProfile, type UcpStellarQuote } from "./checkout.js";
 
 const STORE = "https://store.example";
@@ -591,5 +591,50 @@ describe("a store that charges into its escrow (T160, X-9)", () => {
     expect(called).toBe(false);
     expect(paid.escrow).toBeUndefined();
     expect(paid.paid.payTo).toBe(PAY_TO);
+  });
+});
+
+describe("REVISION-29DIC fixes (PAR-07, PAR-08, PAR-09)", () => {
+  const OTHER_ASSET = "CADILO6QYG3CT2PXEWIKOYLUACPXEP4P645L5HF6WVI2K7BSVN23ZTM5";
+
+  async function quoted(): Promise<{ store: ReturnType<typeof fakeStore>; q: UcpStellarQuote }> {
+    const store = fakeStore();
+    const q = await quote({ storeUrl: STORE, productId: "iman", quantity: 1, destination: DESTINATION }, { fetch: store.fetchImpl });
+    return { store, q };
+  }
+
+  it("PAR-07: without `asset`, a checkout priced in a token other than USDC is refused before signing", async () => {
+    const { store, q } = await quoted();
+    const other = { ...q, requirements: { ...q.requirements, asset: OTHER_ASSET } };
+    const payer = fakePayer();
+    expect((await codeOf(pay(other, { payer, maxAmount: "5.00", recheck: false, fetch: store.fetchImpl }))).code).toBe("InvalidProduct");
+    expect(payer.calls).toEqual([]);
+  });
+
+  it("PAR-08: a store that never answers fails with NetworkError inside the timeout, and redirects are refused", async () => {
+    let redirectMode: RequestInit["redirect"];
+    const hanging = ((_url: string, init?: RequestInit) => {
+      redirectMode = init?.redirect;
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+      });
+    }) as unknown as typeof fetch;
+    const started = Date.now();
+    const failure = await codeOf(readStoreProfile(STORE, { fetch: hanging, timeoutMs: 50 }));
+    expect(failure.code).toBe("NetworkError");
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(redirectMode).toBe("error");
+  });
+
+  it("PAR-08: an oversized response body is not read", async () => {
+    const huge = (async () => new Response(`{"x":"${"a".repeat(2_000_000)}"}`, { status: 200, headers: { "content-type": "application/json" } })) as unknown as typeof fetch;
+    const failure = await codeOf(readStoreProfile(STORE, { fetch: huge }));
+    expect(failure.code).not.toBe("NetworkError");
+  });
+
+  it("PAR-09: a store cannot ask for a signed authorization that lives longer than five minutes", () => {
+    const base = { scheme: "exact", network: "stellar:testnet", asset: USDC, amount: "1", payTo: PAY_TO };
+    expect(requirementsSchema.safeParse({ ...base, maxTimeoutSeconds: 31_536_000 }).success).toBe(false);
+    expect(requirementsSchema.safeParse({ ...base, maxTimeoutSeconds: 300 }).success).toBe(true);
   });
 });
