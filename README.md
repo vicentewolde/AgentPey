@@ -17,7 +17,7 @@ disputes with refunds (AgentResolve).
 
 ## Evidence
 
-As of 2026-10-09 (14:49 UTC), from `/api/live`, which counts only purchases whose signed receipt could be read and whose payment
+As of 2026-10-09 (14:49 UTC; a snapshot, the current numbers are always at `/api/live`), from `/api/live`, which counts only purchases whose signed receipt could be read and whose payment
 transaction is known:
 
 | | |
@@ -106,7 +106,7 @@ Two checks, both runnable from this repo (run `pnpm install` and `pnpm build` be
 
 | Path | What is there |
 |---|---|
-| `apps/` | The runnable pieces: `mcp` (the MCP server), `web` (agentpey.com, `/en-vivo`, `/tiendas`), `gateway` (one service that hosts the apps on Render), `agent` (a buying agent), `vitrinee-*` (the seller's side), `realops` and `signaldesk` (a pilot platform and merchant) |
+| `apps/` | The runnable pieces: `mcp` (the MCP server), `web` (agentpey.com, `/en-vivo`, `/tiendas`), `gateway` (one service that hosts the apps; self-hosted since 2026-12-28, previously on Render), `agent` (a buying agent), `vitrinee-*` (the seller's side), `realops` and `signaldesk` (a pilot platform and merchant) |
 | `packages/` | Libraries: `ucp-stellar` (buyer SDK), `vitrinee-*` (store gateway, receipts, anchoring), `resolve` (disputes), `ap2`, `mandate`, `vault`, `sdk` and `core` (credentials), `wallet-kit` |
 | `contracts/` | Soroban contracts: `policy-rail` (spend limits), `receipt-registry`, `agent-resolve` (disputes and refunds), `agent-registry` (credentials) |
 | `docs/` | Design, decisions and a log per phase, in Spanish. Start at [`ROADMAP.md`](ROADMAP.md). Facilitator audit: [`docs/partners/auditoria-facilitator.md`](docs/partners/auditoria-facilitator.md) |
