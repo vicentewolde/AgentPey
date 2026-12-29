@@ -43,6 +43,15 @@ export function isValidSessionId(value: string | undefined): value is string {
   return value !== undefined && (UUID_RE.test(value) || TENANT_ID_RE.test(value));
 }
 
+/** `decodeURIComponent` that keeps the raw text when the escape is malformed (a cookie must never throw a 500). */
+function safeDecode(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 export function parseCookies(header: string | undefined): Map<string, string> {
   const cookies = new Map<string, string>();
   if (header === undefined) return cookies;
@@ -51,7 +60,7 @@ export function parseCookies(header: string | undefined): Map<string, string> {
     if (eq === -1) continue;
     const key = part.slice(0, eq).trim();
     if (key === "") continue;
-    cookies.set(key, decodeURIComponent(part.slice(eq + 1).trim()));
+    cookies.set(key, safeDecode(part.slice(eq + 1).trim()));
   }
   return cookies;
 }

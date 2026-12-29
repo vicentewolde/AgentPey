@@ -3,11 +3,11 @@ import { describe, expect, it } from "vitest";
 import { isValidSessionId, parseCookies } from "./wallet-session.js";
 
 describe("parseCookies (REVISION-29DIC)", () => {
-  it.fails("a malformed percent escape does not throw (REVISION-29DIC WEB-14)", () => {
+  it("a malformed percent escape does not throw (REVISION-29DIC WEB-14)", () => {
     expect(() => parseCookies("agentpay_sid=%")).not.toThrow();
   });
 
-  it.fails("a malformed escape in one cookie does not hide the well-formed ones (REVISION-29DIC WEB-14)", () => {
+  it("a malformed escape in one cookie does not hide the well-formed ones (REVISION-29DIC WEB-14)", () => {
     const cookies = (() => {
       try {
         return parseCookies("bad=%E0; ok=1");

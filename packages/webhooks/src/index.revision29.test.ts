@@ -29,11 +29,11 @@ async function deliverAgainst(status: number): Promise<Awaited<ReturnType<typeof
 }
 
 describe("deliverWebhook retry classification (REVISION-29DIC)", () => {
-  it.fails("429 Too Many Requests is retryable (REVISION-29DIC WEB-17)", async () => {
+  it("429 Too Many Requests is retryable (REVISION-29DIC WEB-17)", async () => {
     expect(await deliverAgainst(429)).toMatchObject({ delivered: false, retryable: true });
   });
 
-  it.fails("408 Request Timeout is retryable (REVISION-29DIC WEB-17)", async () => {
+  it("408 Request Timeout is retryable (REVISION-29DIC WEB-17)", async () => {
     expect(await deliverAgainst(408)).toMatchObject({ delivered: false, retryable: true });
   });
 
