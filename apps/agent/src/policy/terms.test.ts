@@ -120,8 +120,15 @@ describe("payTo (M-14)", () => {
     expect(reconcileTerms(intentFor(), { ...MATCHING, payTo: PAYEE }, undefined).allowed).toBe(true);
   });
 
-  it("is unchecked when the terms carry no payTo, even if the mandate has a list", () => {
-    expect(reconcileTerms(intentFor(), MATCHING, [PAYEE]).allowed).toBe(true);
+  it("is refused when the mandate has a list but the terms carry no payTo (COR-01: unverifiable is not fine)", () => {
+    const decision = reconcileTerms(intentFor(), MATCHING, [PAYEE]);
+    expect(decision.allowed).toBe(false);
+    if (!decision.allowed) expect(decision.code).toBe("TermsPayeeNotAllowed");
+  });
+
+  it("is unchecked when the mandate has no list, whether or not the terms carry a payTo", () => {
+    expect(reconcileTerms(intentFor(), MATCHING).allowed).toBe(true);
+    expect(reconcileTerms(intentFor(), { ...MATCHING, payTo: PAYEE }).allowed).toBe(true);
   });
 
   it("allows a payee the mandate's list names", () => {

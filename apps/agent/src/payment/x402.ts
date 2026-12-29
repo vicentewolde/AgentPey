@@ -40,7 +40,7 @@ import { ExactStellarScheme, STELLAR_TESTNET_CAIP2, createEd25519Signer } from "
 import type { BazaarServiceRoute } from "../catalog/bazaar.js";
 import { DEFAULT_VENUE_REGISTRY } from "../catalog/default-registry.js";
 import { mapAssetIssuerForVenue, type VenueRegistry } from "../catalog/registry.js";
-import type { VenueId } from "../catalog/ids.js";
+import { parseVenueId, type VenueId } from "../catalog/ids.js";
 import type { PurchaseIntent } from "../intent/intent.js";
 import { fromScaledAmount } from "../scope/amount.js";
 import { policyRailError, type PolicyRail } from "../policy/policy-rail.js";
@@ -121,6 +121,17 @@ export function toPaymentTerms(
     throw new AgentPassError("InvalidProduct", "the payment challenge names a payee other than this merchant's own account", {
       details: { venueId, payTo: requirements.payTo, expected: pinned },
     });
+  } else if (pinned === undefined) {
+    // A fixed store (no registry `payTo`) whose venue id names an ACCOUNT is paid at exactly that account
+    // (REVISION-29DIC COR-01). Without this, a Mandate that names no payee would pay whatever account a
+    // compromised or intercepted 402 named. A venue id that names a contract (stellar-bazaar) is not an
+    // account, so there is nothing to compare there; the Mandate's own `grant.payTo` is the control for it.
+    const own = parseVenueId(venueId).address;
+    if (own.startsWith("G") && requirements.payTo !== own) {
+      throw new AgentPassError("InvalidProduct", "the payment challenge names a payee other than this venue's own account", {
+        details: { venueId, payTo: requirements.payTo, expected: own },
+      });
+    }
   }
 
   return {

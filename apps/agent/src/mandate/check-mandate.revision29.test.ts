@@ -542,22 +542,11 @@ describe("REVISION-29DIC COR-01 (payTo is only as strong as the mandate's option
     expect(decision.authorised).toBe(true);
   });
 
-  it.fails("a payee named by the 402 that is not the venue's own account must be refused even when the mandate has no payTo (REVISION-29DIC COR-01)", async () => {
-    // Venue ids of fixed stores end in the venue's address; for an account-addressed venue that IS the payee.
-    const venue = makeVenueId("signaldesk", venueAccount);
-    const rail = createLocalPolicyRail({ ledger: createInMemorySpendLedger(), now: () => NOON });
-    const intent = intentFor({ venue });
-    const decision = await rail.authorise({
-      intent,
-      scope: scopeFor({ venues: [venue] }),
-      mandate: mandateFor({ venues: [venue] }),
-      terms: { venue, asset: USDC_TESTNET, amount: "18.50", payTo: attacker },
-    });
+  // COR-01, venue-account half: the rail never sees the venue registry (a platform merchant may legitimately be paid
+  // at an account other than its venue id's), so the "payee must be the venue's own account" rule lives in the
+  // adapter, `toPaymentTerms`, and is tested in payment/x402.revision29.test.ts.
 
-    expect(decision.authorised).toBe(false);
-  });
-
-  it.fails("when the mandate pins payTo but the challenge names no payee, the purchase must be refused, not silently unchecked (REVISION-29DIC COR-01)", () => {
+  it("when the mandate pins payTo but the challenge names no payee, the purchase must be refused, not silently unchecked (REVISION-29DIC COR-01)", () => {
     const intent = intentFor();
     const decision = reconcileTerms(intent, termsFor(intent), [venueAccount]);
 
