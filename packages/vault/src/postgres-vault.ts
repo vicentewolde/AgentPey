@@ -111,6 +111,10 @@ function sharedPoolFor(connectionString: string): SharedPool {
   const existing = sharedPools.get(key);
   if (existing !== undefined) return existing;
 
+  if ((postgresCa === undefined || postgresCa === "") && process.env.NODE_ENV === "production") {
+    // PAR-04: encrypted but unauthenticated. Not fatal yet: the deployment has to set POSTGRES_CA_CERT first.
+    console.warn("[vault] POSTGRES_CA_CERT is not set: the Postgres server certificate is not being verified");
+  }
   const pool = new Pool({
     connectionString,
     ssl:

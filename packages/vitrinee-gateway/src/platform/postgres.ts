@@ -65,12 +65,23 @@ export const VITRINEE_SCHEMA_SQL: readonly string[] = [
    )`,
 ];
 
+/**
+ * TLS settings for the pool. With a provider CA (`POSTGRES_CA_CERT`, the same variable the vault reads) the server's
+ * certificate is verified; without one the connection is encrypted but unverified, which is what the pooler needed
+ * until now (PAR-04). Localhost gets no TLS.
+ */
+export function sslConfigFor(connectionString: string, caCert: string | undefined = process.env.POSTGRES_CA_CERT): pg.PoolConfig["ssl"] {
+  if (/localhost|127\.0\.0\.1/.test(connectionString)) return undefined;
+  if (caCert !== undefined && caCert !== "") return { ca: caCert, rejectUnauthorized: true };
+  return { rejectUnauthorized: false };
+}
+
 export function createVitrineePool(connectionString: string): pg.Pool {
   const pool = new pg.Pool({
     connectionString,
     // Same as SignalDesk and the directory: the pooler requires TLS, and Node's
     // default CA bundle does not carry Supabase's chain.
-    ssl: /localhost|127\.0\.0\.1/.test(connectionString) ? undefined : { rejectUnauthorized: false },
+    ssl: sslConfigFor(connectionString),
     max: 5,
   });
   // An idle client the server drops is emitted here; unlistened, it crashes the process.
