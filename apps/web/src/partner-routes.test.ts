@@ -1481,7 +1481,13 @@ describe("/v1/webhook_endpoints", () => {
     const second = await routePartnerRequest(
       baseRequest({ method: "POST", pathname: "/v1/webhook_endpoints", body, idempotencyKeyHeader: "whe-7" }),
     );
-    expect(second.body).toEqual(first.body);
+    // The replay is the same resource, minus the one-time secret (PAR-02: it is never kept in the idempotency table).
+    const withoutSecret = (response: { body: unknown }): unknown => {
+      const envelope = response.body as { data: Record<string, unknown> };
+      return { ...envelope, data: { ...envelope.data, secret: null } };
+    };
+    expect(second.status).toBe(first.status);
+    expect(second.body).toEqual(withoutSecret(first));
     expect(directory.webhookEndpointCount()).toBe(1);
   });
 });

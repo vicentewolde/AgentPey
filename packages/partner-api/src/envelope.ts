@@ -21,7 +21,9 @@ export function toErrorEnvelope(error: unknown): ErrorEnvelope {
   if (isAgentPassError(error)) {
     return { ok: false, code: error.code, message: error.message, details: error.details };
   }
-  return { ok: false, code: "unknown", message: String(error), details: {} };
+  // An untyped error (a pg failure, a TypeError, ECONNREFUSED) carries internal hosts, tables or SQL: never echo it.
+  // The detail belongs in the server log, written by the caller that catches it.
+  return { ok: false, code: "unknown", message: "internal error", details: {} };
 }
 
 /** `/v1`'s success envelope wraps the resource under `data`, so every response — success or failure — is `{ ok, ... }` at the top level. */
