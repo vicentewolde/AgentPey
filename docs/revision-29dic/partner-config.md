@@ -155,3 +155,32 @@ Resumen de lo que está BIEN (para no repetirlo como hallazgo): las API keys se 
 | `.github/workflows/vitrinee.yml` (comentario) | "el resto de AgentPey no tiene CI todavía" | Sigue siendo cierto (ver PAR-06), pero el comentario cita `P-12` de hace meses; ya no es una decisión de "no tocar", es deuda. |
 | `packages/partner-sdk/src/index.ts:46-50` | "No hay `createPurchase` aquí todavía; es una brecha rastreada" | Sigue faltando, pero `POST /v1/purchases` ya se usa en producción desde T75; actualizar con el ticket que lo cierre. |
 | `packages/partner-api/src/webhooks.ts` (cabecera) | Habla de "T49 o más tarde" para decidir cuándo se emiten eventos | Ya emitidos en T94 (`DELIVERABLE_WEBHOOK_EVENT_TYPES`); cabecera histórica engañosa. Header de firma se llama `agentpay-signature` aunque el producto es AgentPey (renombrar rompería a integradores; documentarlo). |
+
+---
+
+## Estado de los arreglos
+
+Rama `cc/fix-partner-config`. Los tests `it.fails(... REVISION-29DIC PAR-xx)` de estos hallazgos pasaron a `it`; se agregaron tests donde no había.
+
+| Id | Estado | Detalle |
+|---|---|---|
+| PAR-01 | ARREGLADO (parcial, ver nota) | `respondOrCache` reserva la clave en el proceso antes de ejecutar: el segundo `POST /v1/purchases` concurrente recibe 409 `IdempotencyKeyInProgress` y no paga; se vuelve a leer el registro tras reservar. Si el pago se liquidó pero `createPurchase` falla, se responde y se cachea `PurchaseRecordFailed` (500) para esa clave, así el reintento no paga de nuevo. **Nota:** la reserva es por proceso. Con varias instancias hace falta la reserva atómica en SQL (`INSERT ... ON CONFLICT DO NOTHING` con estado `in_progress`) en `packages/directory`, que se dejó al arreglo de COM-01 (tarea del otro agente, no se tocó). |
+| PAR-02 | ARREGLADO | El cuerpo que se guarda en `directory_idempotency` lleva `secret: null`; el replay de la creación de un endpoint ya no devuelve el secreto. No se agregó cifrado de `directory_webhook_endpoints.secret` ni el job que purga filas vencidas (requieren migración de base de datos y la clave maestra: decisión del dueño). |
+| PAR-03 | ARREGLADO | `toErrorEnvelope` responde `internal error` para errores no tipados (el detalle va a `console.error`); 5xx y 429 ya no se cachean en idempotencia. |
+| PAR-04 | ARREGLADO (parcial) | `vitrinee-gateway` ahora acepta `POSTGRES_CA_CERT` (verifica el certificado si está definido) y el vault avisa en el log en producción si falta. **No** se hace fallar el arranque: `render.yaml` no define `POSTGRES_CA_CERT` y fallar rompería el deploy; primero el dueño debe cargar la CA en Render. `scripts/loadtest-perday.ts` no se tocó. |
+| PAR-05 | NO ARREGLADO | Es una decisión de diseño/producto (qué firma o canal separa a quien propone de quien libera: llave de la persona, segunda firma en el contrato, o exigir TTY). Exigir TTY podría romper flujos actuales del dueño. Queda para decidir. |
+| PAR-06 | ARREGLADO | Nuevo `.github/workflows/check.yml`: `pnpm check` y `cargo test` en cada PR y push a `main`. Proteger `main` para exigirlo es un ajuste de GitHub (no se tocó). |
+| PAR-07 | ARREGLADO | `pay()` usa `USDC_TESTNET` como activo aceptado si no se pasa `asset`. Cualquier llamador que pague otro activo debe pasarlo explícito. |
+| PAR-08 | ARREGLADO | Las llamadas a la tienda llevan `AbortSignal.timeout` (`timeoutMs`, 15 s por defecto), `redirect: "error"` y lectura del cuerpo con tope de 1 MB. |
+| PAR-09 | ARREGLADO | `maxTimeoutSeconds` se limita a 300 en el esquema y en `railPayload`. |
+| PAR-10 | ARREGLADO | `verifyEvidenceRead` rechaza enlaces vencidos o con vigencia mayor a `EVIDENCE_READ_MAX_SECONDS` (parámetro `nowSeconds` inyectable). |
+| PAR-11 | NO ARREGLADO | Documentado como aceptado en el informe; un `nonce` de un solo uso cambia el formato del enlace y requiere estado en el servidor. |
+| PAR-12 | ARREGLADO | El SDK rechaza `http://` salvo localhost/loopback (`ConfigError`). |
+| PAR-13 | ARREGLADO | El SDK conserva el prefijo de ruta del `baseUrl`. |
+| PAR-14 | ARREGLADO | `isPrivateAddress` cubre `198.18.0.0/15`, fe80::/10 completo, NAT64, 6to4, `100::/64` y la forma IPv4-compatible. |
+| PAR-15 | ARREGLADO | `canonicalize` ordena por unidades de código, sin `localeCompare`. |
+| PAR-16 | ARREGLADO | Los orígenes de retorno deben ser `https` (`http` solo para localhost). |
+| PAR-17 | ARREGLADO (documentación) | `verifyCheckoutMandateChain` documenta que el anti-replay lo aporta el llamador. No se agregó un registro de "ya usada" (requiere almacenamiento compartido). |
+| PAR-18 | ARREGLADO (parcial) | `.gitignore` ignora `.env.*` salvo `*.example`; `signaldesk-setup.ts` crea `.env.local` con modo 0600. Sin cambios: `apps/mcp/wallets.testnet.json` (hay que confirmar con el dueño que sus credenciales sean de testnet y revocables) y `profile-test.key` (fixture de test legítimo). |
+| NV-1 a NV-4 | NO VERIFICADOS | No eran hallazgos confirmados; no se tocaron. |
+| Documentación desactualizada | NO ARREGLADO (salvo dos comentarios de código) | Se corrigieron los comentarios de `webhooks.ts` y `partner-sdk`. `CLAUDE.md`, `AGENTS.md`, `CLAUDE.local.md` y `README.md` son instrucciones/estado del dueño y se dejan para que él los actualice. |
