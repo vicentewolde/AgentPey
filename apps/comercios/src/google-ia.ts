@@ -16,6 +16,8 @@ import type { Engine, EngineAnswer } from "./diagnostico.js";
 
 /** Google showed no AI answer for the question: it counts as neither yes nor no. */
 export class NoAiAnswer extends Error {}
+/** The plan has no searches left to spend (past the reserve). */
+export class NoQuota extends Error {}
 
 interface Block {
   readonly type?: string;
@@ -56,7 +58,8 @@ export function readOverview(o: Overview | undefined): EngineAnswer | undefined 
 
 type Fetch = (url: string) => Promise<{ ok: boolean; status: number; json(): Promise<unknown>; text(): Promise<string> }>;
 
-export function googleAiEngine(apiKey: string, http: Fetch = (u) => fetch(u, { signal: AbortSignal.timeout(60_000) })): Engine {
+/** `keepLeft`: searches it never spends, so another user of the same plan (the quick diagnosis) keeps them. */
+export function googleAiEngine(apiKey: string, http: Fetch = (u) => fetch(u, { signal: AbortSignal.timeout(60_000) }), keepLeft = 0): Engine {
   const call = async (params: Record<string, string>): Promise<Record<string, unknown>> => {
     const url = `https://serpapi.com/search.json?${new URLSearchParams({ ...params, api_key: apiKey })}`;
     const res = await http(url);
@@ -71,7 +74,7 @@ export function googleAiEngine(apiKey: string, http: Fetch = (u) => fetch(u, { s
       const account = await http(`https://serpapi.com/account.json?${new URLSearchParams({ api_key: apiKey })}`);
       if (!account.ok) throw new Error(`SerpApi (cuenta) respondió ${account.status}`);
       const left = ((await account.json()) as { total_searches_left?: number; plan_searches_left?: number });
-      if ((left.total_searches_left ?? left.plan_searches_left ?? 0) < 2) throw new Error("SerpApi: no quedan búsquedas este mes");
+      if ((left.total_searches_left ?? left.plan_searches_left ?? 0) < 2 + keepLeft) throw new NoQuota("SerpApi: no quedan búsquedas este mes");
 
       const data = await call({ engine: "google", q: question, google_domain: "google.cl", gl: "cl", hl: "es" });
       let overview = data["ai_overview"] as Overview | undefined;
