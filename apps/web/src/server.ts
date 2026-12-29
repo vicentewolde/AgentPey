@@ -1148,11 +1148,28 @@ async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknow
     size += (chunk as Buffer).length;
     if (size <= MAX_JSON_BODY_BYTES) chunks.push(chunk as Buffer);
   }
-  if (chunks.length === 0 || size > MAX_JSON_BODY_BYTES) return {};
+  if (size > MAX_JSON_BODY_BYTES) throw requestRejected(413, "the request body is larger than 1 MB");
+  if (chunks.length === 0) return {};
   try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown>;
+    const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new SyntaxError("not an object");
+    return parsed as Record<string, unknown>;
   } catch {
-    return {};
+    throw requestRejected(400, "the request body is not a JSON object");
+  }
+}
+
+/** An error the client caused, carrying the HTTP status the catch-all should answer (REVISION-29DIC WEB-20). */
+function requestRejected(httpStatus: 400 | 413, message: string): AgentPassError {
+  return new AgentPassError("InvalidArguments", message, { details: { httpStatus } });
+}
+
+/** `decodeURIComponent` for a path segment: a malformed escape is a 400, not a 500 (REVISION-29DIC WEB-14). */
+function decodeSegment(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    throw requestRejected(400, "the path holds a malformed percent escape");
   }
 }
 
@@ -1364,6 +1381,11 @@ let cuentaLedger: ReturnType<typeof createHorizonLedger> | undefined;
 
 const server = createServer((req, res) => {
   void handle(req, res).catch((error: unknown) => {
+    const rejected = isAgentPassError(error) && error.code === "InvalidArguments" ? error.details.httpStatus : undefined;
+    if (rejected === 400 || rejected === 413) {
+      sendJson(res, rejected, { ok: false, ...errorBody(error) });
+      return;
+    }
     logError("unhandled web request error", error, { method: req.method ?? "unknown", path: req.url ?? "", status: 500 });
     sendJson(res, 500, { ok: false, ...errorBody(error) });
   });
@@ -1878,7 +1900,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
 
   const consentReadMatch = /^\/api\/consent\/([^/]+)$/.exec(pathname);
   if (req.method === "GET" && consentReadMatch?.[1] !== undefined) {
-    const consentSessionId = decodeURIComponent(consentReadMatch[1]);
+    const consentSessionId = decodeSegment(consentReadMatch[1]);
     try {
       const env = await readEnv();
       const directory = await getDirectory(env);
@@ -1909,7 +1931,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
 
   const consentVerifyMatch = /^\/api\/consent\/([^/]+)\/wallet-verify$/.exec(pathname);
   if (req.method === "POST" && consentVerifyMatch?.[1] !== undefined) {
-    const consentSessionId = decodeURIComponent(consentVerifyMatch[1]);
+    const consentSessionId = decodeSegment(consentVerifyMatch[1]);
     const body = await readJsonBody(req);
     const address = typeof body.address === "string" ? body.address : undefined;
     const nonce = typeof body.nonce === "string" ? body.nonce : undefined;
@@ -1963,7 +1985,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
 
   const consentStartMatch = /^\/api\/consent\/([^/]+)\/start$/.exec(pathname);
   if (req.method === "POST" && consentStartMatch?.[1] !== undefined) {
-    const consentSessionId = decodeURIComponent(consentStartMatch[1]);
+    const consentSessionId = decodeSegment(consentStartMatch[1]);
     try {
       const result = await startConsentSession(consentSessionId);
       sendJson(res, 200, { ok: true, ...result });
@@ -1976,7 +1998,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
 
   const consentConsentMatch = /^\/api\/consent\/([^/]+)\/wallet-consent$/.exec(pathname);
   if (req.method === "POST" && consentConsentMatch?.[1] !== undefined) {
-    const consentSessionId = decodeURIComponent(consentConsentMatch[1]);
+    const consentSessionId = decodeSegment(consentConsentMatch[1]);
     const env = await readEnv();
     const walletSessionStore = await getWalletSessionStore(env);
     const pending = await walletSessionStore.getPendingConsentSession(consentSessionId);
@@ -2007,7 +2029,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
 
   const consentAnchorMatch = /^\/api\/consent\/([^/]+)\/wallet-anchor$/.exec(pathname);
   if (req.method === "POST" && consentAnchorMatch?.[1] !== undefined) {
-    const consentSessionId = decodeURIComponent(consentAnchorMatch[1]);
+    const consentSessionId = decodeSegment(consentAnchorMatch[1]);
     const env = await readEnv();
     const walletSessionStore = await getWalletSessionStore(env);
     const pending = await walletSessionStore.getPendingConsentSession(consentSessionId);
@@ -2175,7 +2197,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
 
   const revokeReadMatch = /^\/api\/revoke\/([^/]+)$/.exec(pathname);
   if (req.method === "GET" && revokeReadMatch?.[1] !== undefined) {
-    const mandateId = decodeURIComponent(revokeReadMatch[1]);
+    const mandateId = decodeSegment(revokeReadMatch[1]);
     try {
       const directory = await getDirectory(await readEnv());
       sendJson(res, 200, { ok: true, ...(await readPublicView(directory, mandateId, new Date())) });
@@ -2191,7 +2213,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
 
   const revokePrepareMatch = /^\/api\/revoke\/([^/]+)\/prepare$/.exec(pathname);
   if (req.method === "POST" && revokePrepareMatch?.[1] !== undefined) {
-    const mandateId = decodeURIComponent(revokePrepareMatch[1]);
+    const mandateId = decodeSegment(revokePrepareMatch[1]);
     const body = await readJsonBody(req);
     const address = typeof body.address === "string" ? body.address : undefined;
     const nonce = typeof body.nonce === "string" ? body.nonce : undefined;
@@ -2237,7 +2259,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
 
   const revokeSubmitMatch = /^\/api\/revoke\/([^/]+)\/submit$/.exec(pathname);
   if (req.method === "POST" && revokeSubmitMatch?.[1] !== undefined) {
-    const mandateId = decodeURIComponent(revokeSubmitMatch[1]);
+    const mandateId = decodeSegment(revokeSubmitMatch[1]);
     const body = await readJsonBody(req);
     const requestId = typeof body.requestId === "string" ? body.requestId : undefined;
     const signedXdr = typeof body.signedXdr === "string" ? body.signedXdr : undefined;
