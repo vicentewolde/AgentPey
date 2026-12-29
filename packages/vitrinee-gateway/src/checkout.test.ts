@@ -10,7 +10,7 @@ import { OrderStore, type OrderPersistence } from "./orders.js";
 import { Reservations } from "./reservations.js";
 import { SettlementLedger } from "./settlements.js";
 import { FAKE_PAYER, FAKE_TX_HASH, fakeFacilitator } from "./test/fake-facilitator.js";
-import { ESCROW_ID, MERCHANT, REGISTRY_ID, SIGNER, escrowConfig, fakeEscrow, fakeHorizon, fakeRegistry, testConfig, fakePlatformProfiles } from "./test/fixtures.js";
+import { ADMIN_HEADERS, ESCROW_ID, MERCHANT, REGISTRY_ID, SIGNER, escrowConfig, fakeEscrow, fakeHorizon, fakeRegistry, testConfig, fakePlatformProfiles } from "./test/fixtures.js";
 import { listen } from "./test/listen.js";
 
 const JSON_HEADERS = { "content-type": "application/json" };
@@ -144,7 +144,7 @@ describe("POST /checkout/:productId — payment and order", () => {
   });
 
   it("verifies a receipt it issued: three green checks; and an edited copy: red", async () => {
-    const [order] = ((await (await fetch(`${env.url}/orders`)).json()) as { orders: Array<Record<string, any>> }).orders;
+    const [order] = ((await (await fetch(`${env.url}/orders`, { headers: ADMIN_HEADERS })).json()) as { orders: Array<Record<string, any>> }).orders;
     const { jws, hash } = order!["receipt"] as { jws: string; hash: string };
     env.horizon.allow("36.8315789");
 
@@ -168,7 +168,7 @@ describe("POST /checkout/:productId — payment and order", () => {
   });
 
   it("renders the same verification as a page a person can read (T108)", async () => {
-    const [order] = ((await (await fetch(`${env.url}/orders`)).json()) as { orders: Array<Record<string, any>> }).orders;
+    const [order] = ((await (await fetch(`${env.url}/orders`, { headers: ADMIN_HEADERS })).json()) as { orders: Array<Record<string, any>> }).orders;
     const { hash } = order!["receipt"] as { hash: string };
     env.horizon.allow("36.8315789");
 
@@ -193,7 +193,7 @@ describe("POST /checkout/:productId — payment and order", () => {
   });
 
   it("wears the site's header and follows the language chosen on agentpey.com (T154)", async () => {
-    const [order] = ((await (await fetch(`${env.url}/orders`)).json()) as { orders: Array<Record<string, any>> }).orders;
+    const [order] = ((await (await fetch(`${env.url}/orders`, { headers: ADMIN_HEADERS })).json()) as { orders: Array<Record<string, any>> }).orders;
     const { hash } = order!["receipt"] as { hash: string };
     env.horizon.allow("36.8315789");
 
@@ -401,7 +401,7 @@ describe("POST /checkout/:productId — failures after the money moved", () => {
       };
       return { adapter, fix: () => { works = true; }, created: () => created };
     }
-    const fulfil = (url: string, orderId: string) => fetch(`${url}/orders/${orderId}/fulfil`, { method: "POST" });
+    const fulfil = (url: string, orderId: string) => fetch(`${url}/orders/${orderId}/fulfil`, { method: "POST", headers: ADMIN_HEADERS });
 
     it("creates the platform order for a paid sale, keeps the receipt as anchored, and never charges again", async () => {
       const store = flaky();

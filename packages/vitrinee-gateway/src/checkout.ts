@@ -213,6 +213,20 @@ export async function quoteCheckout(
   return { product, quantity: body.quantity, unitAtomic, totalAtomic, totalLocal };
 }
 
+/**
+ * The manifest publishes `policies.shippingCountries`; the checkout holds to it (REVISION-29DIC VIT-12), so nobody is
+ * asked to pay for a parcel the store does not send. The UCP checkout makes the same check on its own sessions.
+ * @throws VitrineeError `ValidationError`
+ */
+export function assertShippable(config: Pick<GatewayConfig, "policies">, body: CheckoutBody): void {
+  const country = body.buyer.shipping?.country;
+  if (country !== undefined && !config.policies.shippingCountries.includes(country)) {
+    throw new VitrineeError("ValidationError", `this store does not ship to ${country}`, {
+      details: { country, shippingCountries: config.policies.shippingCountries },
+    });
+  }
+}
+
 function readIdempotencyKey(req: Request): string | null {
   const raw = req.header("idempotency-key");
   if (raw === undefined) return null;
@@ -239,6 +253,7 @@ export function preflightCheckout(deps: CheckoutDeps): RequestHandler {
     // agent and this gateway replay a 402 or an order, least of all on `GET`.
     res.set("Cache-Control", "no-store");
     const body = checkoutBodyFor(req.method, req.body, req.query);
+    assertShippable(deps.config, body);
     const idempotencyKey = readIdempotencyKey(req);
 
     if (idempotencyKey !== null) {
@@ -260,14 +275,16 @@ export function preflightCheckout(deps: CheckoutDeps): RequestHandler {
     const quote = await quoteCheckout(deps, productId, body, deps.reservations.reserved(productId));
 
     if (paying) {
-      if (idempotencyKey !== null) {
-        if (deps.inFlight.has(idempotencyKey)) {
+      // Namespaced: a client's key must never equal a lock the gateway takes itself, `fulfil:<id>` or `ucp:<id>` (VIT-18).
+      const inFlightKey = idempotencyKey === null ? null : `idem:${idempotencyKey}`;
+      if (inFlightKey !== null) {
+        if (deps.inFlight.has(inFlightKey)) {
           throw new VitrineeError("IdempotencyConflict", "a payment with this Idempotency-Key is already being processed", { details: {} });
         }
-        deps.inFlight.add(idempotencyKey);
+        deps.inFlight.add(inFlightKey);
       }
       if (!deps.reservations.tryReserve(productId, body.quantity, quote.product.stock)) {
-        if (idempotencyKey !== null) deps.inFlight.delete(idempotencyKey);
+        if (inFlightKey !== null) deps.inFlight.delete(inFlightKey);
         throw new VitrineeError("OutOfStock", `the last units of "${quote.product.name}" are being bought right now`, {
           details: { productId, requested: body.quantity },
         });
@@ -277,7 +294,7 @@ export function preflightCheckout(deps: CheckoutDeps): RequestHandler {
         if (released) return;
         released = true;
         deps.reservations.release(productId, body.quantity);
-        if (idempotencyKey !== null) deps.inFlight.delete(idempotencyKey);
+        if (inFlightKey !== null) deps.inFlight.delete(inFlightKey);
       };
       res.once("finish", release);
       res.once("close", release);
@@ -508,7 +525,13 @@ async function createPaidOrder(deps: CheckoutDeps, purchase: PaidPurchase): Prom
   // receipt for must not leave an order in the shop that nothing here records.
   const incoherence = receiptIncoherence(buildReceiptClaims(record, deps.config, now));
   if (incoherence !== null) {
-    deps.log("settlement cannot back a receipt; no order created", { txHash: settlement.txHash, reason: incoherence });
+    // Money moved and nothing is recorded: the one trace there is, structured so an alert can match it (VIT-01).
+    deps.log("SETTLEMENT_UNACCOUNTED: settlement cannot back a receipt; no order created", {
+      txHash: settlement.txHash,
+      payer,
+      amountAtomic: settlement.amountAtomic,
+      reason: incoherence,
+    });
     throw new VitrineeError("SettlementUnaccounted", `payment settled but it cannot back a receipt: ${incoherence}`, {
       details: { txHash: settlement.txHash },
     });
@@ -516,7 +539,7 @@ async function createPaidOrder(deps: CheckoutDeps, purchase: PaidPurchase): Prom
 
   try {
     const platformOrder = await deps.adapter.createOrder({
-      lines: quote.lines.map((line) => ({ productId: line.product.id, quantity: line.quantity })),
+      lines: quote.lines.map((line) => ({ productId: line.product.id, quantity: line.quantity, unitPriceLocal: line.product.priceLocal })),
       buyer,
       reference: orderId,
       paymentRef: {
@@ -619,7 +642,7 @@ export async function fulfilOrder(deps: CheckoutDeps, orderId: string): Promise<
     let failure: string | undefined;
     try {
       const platformOrder = await deps.adapter.createOrder({
-        lines: record.items.map((item) => ({ productId: item.productId, quantity: item.quantity })),
+        lines: record.items.map((item) => ({ productId: item.productId, quantity: item.quantity, unitPriceLocal: item.unitPriceLocal })),
         buyer: record.buyer,
         reference: record.orderId,
         paymentRef: {
