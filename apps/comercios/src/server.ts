@@ -18,7 +18,7 @@ import { handleMcp } from "./agente.js";
 import { postgresSsl } from "./pg-ssl.js";
 import { BodyError, measuredTotal, mcpMessages, readJsonBody, requestOrigin, WindowLimiter } from "./intake.js";
 import { claudeEngine, geminiEngine, type Engine } from "./diagnostico.js";
-import { googleAiEngine } from "./google-ia.js";
+import { googleAiEngine, NoQuota } from "./google-ia.js";
 import { createFetcher } from "./http.js";
 import { quickErrorPage, quickFormPage, quickResultPage, quickWaitPage } from "./panel-rapido.js";
 import { assertPublicHost, BadUrl, normalizeUrl, openAiEngine, QuickLimits, quickDiagnosis, type QuickResult } from "./rapido.js";
@@ -31,7 +31,10 @@ import { GUIDE_ORIGIN, GUIDE_PATH, GUIDE_RUBROS, guideHtml, guidesIndexHtml, IND
 import { brandHtml, brandsIndexHtml } from "./marcas.js";
 import { STUDY_SLUG, STUDY_UPDATED, studyHtml } from "./estudio.js";
 import { BadUrl as ReviewBadUrl, review, REVIEW_SLUG, REVIEW_UPDATED, type Review } from "./revision.js";
-import { reviewHtml } from "./revision-page.js";
+import { contactDoneHtml, MAX_COMPARE, reviewHtml } from "./revision-page.js";
+import { CONTACT_SLUG, parseContacto } from "./revision-contacto.js";
+import { askGoogle, type GoogleView } from "./revision-google.js";
+import { RUBRO_PAGES, rubroHtml, rubroPage } from "./rubro-ia.js";
 import { countedPath, requestIp, VisitCounter, visitor } from "./visitas.js";
 import { productHtml, productsIndexHtml, productUpdated } from "./productos.js";
 import { APP_MCP_PATH, LIMITED, MAX_BODY, PUBLIC_MCP_PATH, publicMcpHttp, siteLlmsTxt } from "./ias.js";
@@ -114,6 +117,41 @@ async function cachedReview(raw: string, now = Date.now()): Promise<Review> {
   if (reviewCache.size > 2_000) reviewCache.clear();
   reviewCache.set(key, { at: now, review: fresh });
   return fresh;
+}
+/**
+ * "¿Qué dice Google de tu producto?" (revision-google.ts): it spends the SerpApi
+ * free plan the quick diagnosis also uses (250 searches a month), so it keeps
+ * REVIEW_GOOGLE_KEEP searches for the diagnosis, runs at most REVIEW_GOOGLE_PER_DAY
+ * times a day and 3 per IP, and keeps each domain's answer for a week.
+ */
+const reviewGoogle = (process.env.SERPAPI_API_KEY ?? "") === "" ? undefined : googleAiEngine(process.env.SERPAPI_API_KEY!, undefined, Number(process.env.REVIEW_GOOGLE_KEEP ?? 100));
+const REVIEW_GOOGLE_PER_DAY = Number(process.env.REVIEW_GOOGLE_PER_DAY ?? 8);
+const googleDay = { day: "", n: 0 };
+const googleHits = new Map<string, number[]>();
+const googleCache = new Map<string, GoogleView>();
+async function reviewGoogleView(r: Review, ip: string, now = Date.now()): Promise<{ view?: GoogleView; error?: string }> {
+  if (reviewGoogle === undefined) return {};
+  const kept = googleCache.get(r.domain);
+  if (kept !== undefined && now - Date.parse(kept.at) < 7 * 86_400_000) return { view: kept };
+  const day = new Date(now).toISOString().slice(0, 10);
+  if (googleDay.day !== day) Object.assign(googleDay, { day, n: 0 });
+  const mine = (googleHits.get(ip) ?? []).filter((t) => now - t < 86_400_000);
+  if (PUBLIC && mine.length >= 3) return { error: "Ya hiciste 3 preguntas a Google hoy. Prueba de nuevo mañana." };
+  if (googleDay.n >= REVIEW_GOOGLE_PER_DAY) return { error: "Por hoy ya usamos todas las preguntas gratis a Google. Prueba de nuevo mañana." };
+  googleDay.n++;
+  if (googleHits.size > 10_000) googleHits.clear();
+  googleHits.set(ip, [...mine, now]);
+  try {
+    const view = await askGoogle(r, reviewGoogle);
+    if (view === undefined) return { error: "No encontramos el nombre de tu producto para preguntarle a Google." };
+    if (googleCache.size > 2_000) googleCache.clear();
+    googleCache.set(r.domain, view);
+    return { view };
+  } catch (error) {
+    if (error instanceof NoQuota) return { error: "Este mes ya usamos todas las preguntas gratis a Google. Vuelve el próximo mes." };
+    console.error(`revisión google ${r.domain}: ${(error as Error).message}`);
+    return { error: "Google no respondió a tiempo. Prueba de nuevo en un rato." };
+  }
 }
 function searchLimited(ip: string, now = Date.now()): boolean {
   if (!PUBLIC) return false;
@@ -352,7 +390,7 @@ const server = createServer(async (req, res) => {
     }
     if (read && path === `${GUIDE_PATH}/sitemap.xml`) {
       const products = (await data.productGroups()).map((g) => ({ slug: g.slug, updatedAt: productUpdated(g) }));
-      return send(res, 200, "application/xml; charset=utf-8", sitemapXml(await data.guides(), await data.brandSummaries(), products, [{ slug: STUDY_SLUG, updatedAt: STUDY_UPDATED }, { slug: REVIEW_SLUG, updatedAt: REVIEW_UPDATED }]), publicPage);
+      return send(res, 200, "application/xml; charset=utf-8", sitemapXml(await data.guides(), await data.brandSummaries(), products, [{ slug: STUDY_SLUG, updatedAt: STUDY_UPDATED }, { slug: REVIEW_SLUG, updatedAt: REVIEW_UPDATED }, ...RUBRO_PAGES.map((p) => ({ slug: p.slug, updatedAt: p.updated }))]), publicPage);
     }
     // The same product across stores (productos.ts).
     if (read && (path === `${GUIDE_PATH}/productos` || path === `${GUIDE_PATH}/productos/`)) {
@@ -412,20 +450,45 @@ const server = createServer(async (req, res) => {
       const noStore = { "cache-control": "no-store", "x-robots-tag": "noindex", ...(asJson ? { "access-control-allow-origin": "*" } : {}) };
       const fail = (status: number, error: string, extra: Record<string, string> = {}) => asJson ? send(res, status, "application/json; charset=utf-8", JSON.stringify({ error }), { ...noStore, ...extra }) : send(res, status, "text/html; charset=utf-8", reviewHtml({ value: sitio, error }), { ...noStore, ...extra });
       const vsValue = (url.searchParams.get("vs") ?? "").trim().slice(0, 300);
-      if (reviewLimited(clientIp(req)) || (vsValue !== "" && reviewLimited(clientIp(req)))) return fail(429, "Hiciste muchas revisiones seguidas; prueba de nuevo en un rato", { "retry-after": "600" });
+      const vsSites = [...new Set(vsValue.split(/[,\s]+/).map((x) => x.trim()).filter((x) => x !== ""))].slice(0, MAX_COMPARE);
+      const rubro = (url.searchParams.get("rubro") ?? "").trim().toLowerCase().replace(/[^a-záéíóúñ -]/g, "").slice(0, 40);
+      const ip = clientIp(req);
+      if ([sitio, ...vsSites].map(() => reviewLimited(ip)).some(Boolean)) return fail(429, "Hiciste muchas revisiones seguidas; prueba de nuevo en un rato", { "retry-after": "600" });
       try {
-        // The comparison runs alongside; if only it fails, the page shows the main result and says why.
-        const [out, other] = await Promise.all([cachedReview(sitio), vsValue === "" ? Promise.resolve(undefined) : cachedReview(vsValue).catch((e: unknown) => e as Error)]);
-        const vs = other instanceof Error || other === undefined ? undefined : other;
-        const vsError = other instanceof ReviewBadUrl ? other.message : other instanceof Error ? "no respondió a tiempo" : undefined;
-        if (asJson) return send(res, 200, "application/json; charset=utf-8", JSON.stringify(vsValue === "" ? out : { ...out, comparacion: vs ?? { error: vsError } }), noStore);
-        return send(res, 200, "text/html; charset=utf-8", reviewHtml({ value: sitio, review: out, ...(vsValue !== "" ? { vsValue } : {}), ...(vs !== undefined ? { vs } : {}), ...(vsError !== undefined ? { vsError } : {}) }), noStore);
+        // The comparisons run alongside; if only one fails, the page shows the rest and says why.
+        const [out, ...others] = await Promise.all([cachedReview(sitio), ...vsSites.map((v) => cachedReview(v).catch((e: unknown) => e as Error))]);
+        const vs = others.filter((o): o is Review => !(o instanceof Error));
+        const failed = others.map((o, i) => (o instanceof Error ? `${vsSites[i]} (${o instanceof ReviewBadUrl ? o.message : "no respondió a tiempo"})` : undefined)).filter((x): x is string => x !== undefined);
+        const vsError = failed.length > 0 ? failed.join("; ") : undefined;
+        const google = url.searchParams.get("google") === "1" && !asJson ? await reviewGoogleView(out, ip) : {};
+        if (asJson) return send(res, 200, "application/json; charset=utf-8", JSON.stringify(vsSites.length === 0 ? out : { ...out, comparacion: vsSites.length === 1 ? vs[0] ?? { error: vsError } : { sitios: vs, ...(vsError ? { error: vsError } : {}) } }), noStore);
+        return send(res, 200, "text/html; charset=utf-8", reviewHtml({ value: sitio, review: out, ...(vsValue !== "" ? { vsValue } : {}), ...(vs.length > 0 ? { vs } : {}), ...(vsError !== undefined ? { vsError } : {}), google: { available: reviewGoogle !== undefined, ...google }, ...(rubro !== "" ? { rubro } : {}) }), noStore);
       } catch (error) {
         if (error instanceof ReviewBadUrl) return fail(400, error.message);
         console.error(`revisión ${sitio}: ${(error as Error).message}`);
         return fail(502, "No pudimos revisar ese sitio. Prueba de nuevo en un rato");
       }
     }
+    // The help request at the end of the free review (revision-contacto.ts): a plain form post.
+    if (req.method === "POST" && path === `${GUIDE_PATH}/${CONTACT_SLUG}`) {
+      const noStore = { "cache-control": "no-store", "x-robots-tag": "noindex" };
+      if (limited(clientIp(req))) return send(res, 429, "text/html; charset=utf-8", contactDoneHtml({ ok: false, error: "Demasiados intentos seguidos; prueba de nuevo en un rato" }), noStore);
+      const raw = await readRaw(req, 4_000);
+      const form = new URLSearchParams(raw ?? "");
+      const parsed = raw === undefined ? { error: "El mensaje es muy largo" } : parseContacto(form);
+      if ("error" in parsed) {
+        // The hidden field a bot fills: thanked as if it went through, and dropped.
+        if (parsed.error === "") return send(res, 200, "text/html; charset=utf-8", contactDoneHtml({ ok: true }), noStore);
+        return send(res, 400, "text/html; charset=utf-8", contactDoneHtml({ ok: false, error: parsed.error, sitio: form.get("sitio") ?? "" }), noStore);
+      }
+      await data.saveContacto(parsed);
+      console.error(`contacto nuevo: ${parsed.domain} (${parsed.interests.join(", ") || "sin opciones"})`);
+      return send(res, 200, "text/html; charset=utf-8", contactDoneHtml({ ok: true, email: parsed.email, sitio: parsed.domain }), noStore);
+    }
+    // Pages for store owners of one rubro (rubro-ia.ts), before the guide slugs.
+    const rp = read ? new RegExp(`^${GUIDE_PATH}/([a-z0-9-]+)/?$`).exec(path) : null;
+    const rubroP = rp === null ? undefined : rubroPage(rp[1]!);
+    if (rubroP !== undefined) return send(res, 200, "text/html; charset=utf-8", rubroHtml(rubroP), publicPage);
     // The AI study (estudio.ts), a fixed page, before the guide slugs.
     if (read && (path === `${GUIDE_PATH}/${STUDY_SLUG}` || path === `${GUIDE_PATH}/${STUDY_SLUG}/`)) return send(res, 200, "text/html; charset=utf-8", studyHtml(), publicPage);
     const g = new RegExp(`^${GUIDE_PATH}/([a-z0-9-]+)/?$`).exec(path);

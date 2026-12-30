@@ -16,6 +16,8 @@ import type { Engine, EngineAnswer } from "./diagnostico.js";
 
 /** Google showed no AI answer for the question: it counts as neither yes nor no. */
 export class NoAiAnswer extends Error {}
+/** The plan has no searches left to spend (past the reserve). */
+export class NoQuota extends Error {}
 
 interface Block {
   readonly type?: string;
@@ -33,6 +35,21 @@ interface Overview {
   readonly error?: string;
 }
 
+/**
+ * Google's screen-reader markers that SerpApi keeps in the text ("[Inicio del
+ * resaltado]", "Ir al cuadro de diálogo del panel de producto…"), and the space
+ * they leave before punctuation.
+ */
+export function cleanOverviewText(t: string): string {
+  return t
+    .replace(/\[(?:inicio|fin) del resaltado\]|\[(?:start|end) of highlight\]/gi, "")
+    .replace(/\s*(?:Ir al cuadro de diálogo|Abre el cuadro de diálogo|Go to the dialog|Open the dialog)[^.\n]*\.?/gi, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/ +([.,;:)])/g, "$1")
+    .replace(/\( +/g, "(")
+    .trim();
+}
+
 /** The text and the cited links of an ai_overview block; undefined when it holds no text. */
 export function readOverview(o: Overview | undefined): EngineAnswer | undefined {
   if (o === undefined || o.text_blocks === undefined || o.text_blocks.length === 0) return undefined;
@@ -40,7 +57,7 @@ export function readOverview(o: Overview | undefined): EngineAnswer | undefined 
   const urls = new Set<string>();
   const walk = (blocks: readonly Block[]) => {
     for (const b of blocks) {
-      for (const t of [b.title, b.snippet]) if (typeof t === "string" && t.trim() !== "") lines.push(t.trim());
+      for (const t of [b.title, b.snippet]) if (typeof t === "string" && cleanOverviewText(t) !== "") lines.push(cleanOverviewText(t));
       for (const l of b.snippet_links ?? []) if (typeof l.link === "string") urls.add(l.link);
       if (b.list !== undefined) walk(b.list);
       if (b.text_blocks !== undefined) walk(b.text_blocks);
@@ -49,14 +66,15 @@ export function readOverview(o: Overview | undefined): EngineAnswer | undefined 
   walk(o.text_blocks);
   for (const r of o.references ?? []) {
     if (typeof r.link === "string") urls.add(r.link);
-    if (typeof r.title === "string") lines.push(r.title);
+    if (typeof r.title === "string" && cleanOverviewText(r.title) !== "") lines.push(cleanOverviewText(r.title));
   }
   return { engine: "google", text: lines.join("\n"), urls: [...urls] };
 }
 
 type Fetch = (url: string) => Promise<{ ok: boolean; status: number; json(): Promise<unknown>; text(): Promise<string> }>;
 
-export function googleAiEngine(apiKey: string, http: Fetch = (u) => fetch(u, { signal: AbortSignal.timeout(60_000) })): Engine {
+/** `keepLeft`: searches it never spends, so another user of the same plan (the quick diagnosis) keeps them. */
+export function googleAiEngine(apiKey: string, http: Fetch = (u) => fetch(u, { signal: AbortSignal.timeout(60_000) }), keepLeft = 0): Engine {
   const call = async (params: Record<string, string>): Promise<Record<string, unknown>> => {
     const url = `https://serpapi.com/search.json?${new URLSearchParams({ ...params, api_key: apiKey })}`;
     const res = await http(url);
@@ -71,7 +89,7 @@ export function googleAiEngine(apiKey: string, http: Fetch = (u) => fetch(u, { s
       const account = await http(`https://serpapi.com/account.json?${new URLSearchParams({ api_key: apiKey })}`);
       if (!account.ok) throw new Error(`SerpApi (cuenta) respondió ${account.status}`);
       const left = ((await account.json()) as { total_searches_left?: number; plan_searches_left?: number });
-      if ((left.total_searches_left ?? left.plan_searches_left ?? 0) < 2) throw new Error("SerpApi: no quedan búsquedas este mes");
+      if ((left.total_searches_left ?? left.plan_searches_left ?? 0) < 2 + keepLeft) throw new NoQuota("SerpApi: no quedan búsquedas este mes");
 
       const data = await call({ engine: "google", q: question, google_domain: "google.cl", gl: "cl", hl: "es" });
       let overview = data["ai_overview"] as Overview | undefined;
