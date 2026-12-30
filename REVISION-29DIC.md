@@ -244,3 +244,5 @@ Los arreglos están en la rama local `cc/fix-revision-29dic` (no empujada, no de
 - Las sesiones de RealOps guardadas antes del cambio dejan de valer (una vez).
 
 Tras la revisión de código (revisor, 30-dic): se cableó `ORDERS_ADMIN_TOKEN` en el gateway (`VITRINEE_ORDERS_ADMIN_TOKEN`, también en `render.yaml`), y el tope global de 200 sesiones demo por hora ya no rechaza: solo deja un aviso en el log (el límite por IP sigue). Veredicto del revisor: seguro de mergear con el OK del dueño; nada afloja la autorización.
+
+PAR-06 (CI): el workflow propuesto está en `docs/revision-29dic/check.yml.propuesta`. Se dejó fuera de la rama porque el token de este agente no puede crear workflows; para activarlo, cópialo a `.github/workflows/check.yml` desde tu cuenta.
