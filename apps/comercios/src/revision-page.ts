@@ -89,6 +89,18 @@ body.ap{background:var(--ap-bg)}
 .js .rv-share .js-only{display:inline-flex}
 .ap .rv-share-note{margin-top:10px;font-size:.8125rem;color:var(--ap-ink-2)}
 .rv-li{background:#0a66c2!important;color:#fff!important}
+.rv-nets{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
+.ap .rv-nets>span{font-size:.875rem;color:var(--ap-ink-2);margin-right:4px}
+.rv-nets a{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 16px;border-radius:var(--ap-pill);background:var(--ap-surface);color:var(--ap-ink);font-size:.9375rem;font-weight:600;text-decoration:none}
+.rv-nets a:hover{background:var(--ap-surface-2)}
+.rv-nets svg{width:16px;height:16px}
+.rv-try{margin-top:22px;border-radius:var(--ap-radius);padding:clamp(20px,3.4vw,28px);background:radial-gradient(120% 140% at 100% 0,rgba(41,151,255,.28),transparent 60%),var(--ap-surface);display:grid;gap:10px}
+.ap .rv-try h2{font-size:clamp(1.25rem,2.6vw,1.625rem)}
+.ap .rv-try p{color:var(--ap-ink-2)}
+.rv-try form{display:flex;gap:8px;flex-wrap:wrap}
+.rv-try input{flex:1 1 220px;min-width:0;min-height:48px;border-radius:var(--ap-pill);padding-inline:18px;font-size:1rem}
+.rv-try button{min-height:48px}
+.rv-print-cta{display:none}
 .rv-li svg{width:18px;height:18px}
 /* what to fix first */
 .rv-fix{list-style:none;padding:0;margin:0;display:grid;gap:12px;counter-reset:fix}
@@ -153,7 +165,8 @@ details.rv-file p{margin-top:8px;color:var(--ap-ink-2);font-size:.9375rem}
 @media print{
   :root,:root[data-theme="dark"]{--ap-bg:#fff;--ap-surface:#f5f5f7;--ap-surface-2:#e8e8ed;--ap-ink:#1d1d1f;--ap-ink-2:#555;--ap-hair:#d2d2d7;--ap-ok-soft:#e8f6ee;--ap-ok:#1a7f45;--ap-warn-soft:#fff3e0;--ap-warn:#a35200;--ap-bad-soft:#fdecee;--ap-bad:#c4122f;--ap-accent-soft:#e8f0ff;--ap-link:#0a5bd9}
   html,body.ap{background:#fff!important}
-  .ap-header,.rv-share,.rv-share-note,.no-print,.review-form,.contact,.offers,#ayuda,.ask{display:none!important}
+  .ap-header,.rv-share,.rv-share-note,.rv-nets,.rv-try,.no-print,.review-form,.contact,.offers,#ayuda,.ask{display:none!important}
+  .rv-print-cta{display:block;margin-top:32px;padding:18px 22px;border-radius:14px;background:#e8f0ff!important;-webkit-print-color-adjust:exact;print-color-adjust:exact;font-size:1rem;break-inside:avoid}
   .rv-hero{background:#0b0b0d!important;-webkit-print-color-adjust:exact;print-color-adjust:exact;color:#f5f5f7}
   .rv-hero h1,.rv-hero .rv-verdict,.rv-ring-num b{color:#f5f5f7}
   .rv-fix li::before,.ap-pill,.rv-bar i b{-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -298,6 +311,24 @@ function toFix(r: Review) {
 
 const LINKEDIN_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M20.45 20.45h-3.56v-5.57c0-1.33-.02-3.04-1.85-3.04-1.85 0-2.14 1.45-2.14 2.94v5.67H9.34V9h3.42v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.46v6.28zM5.34 7.43a2.06 2.06 0 1 1 0-4.13 2.06 2.06 0 0 1 0 4.13zM7.12 20.45H3.56V9h3.56v11.45zM22.22 0H1.77C.79 0 0 .77 0 1.73v20.54C0 23.23.79 24 1.77 24h20.45c.98 0 1.78-.77 1.78-1.73V1.73C24 .77 23.2 0 22.22 0z"/></svg>`;
 
+const NET_ICON = {
+  whatsapp: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.3-.4.8-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.4.8 3.2.7.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.2-.2-.5-.3z"/></svg>`,
+  x: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M18.2 2.3h3.4l-7.4 8.4 8.7 11.5h-6.8l-5.3-7-6.1 7H1.3l7.9-9L.9 2.3h7l4.8 6.4 5.5-6.4zm-1.2 17.9h1.9L7 4.2H5z"/></svg>`,
+  facebook: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M24 12a12 12 0 1 0-13.9 11.9v-8.4h-3V12h3V9.4c0-3 1.8-4.7 4.5-4.7 1.3 0 2.7.2 2.7.2v3h-1.5c-1.5 0-2 .9-2 1.9V12h3.4l-.5 3.5h-2.9v8.4A12 12 0 0 0 24 12z"/></svg>`,
+  mail: `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>`,
+};
+
+/** Plain share links (they work without JavaScript): WhatsApp, X, Facebook and email. */
+export function shareLinks(text: string, url: string): string {
+  const t = encodeURIComponent(text), u = encodeURIComponent(url);
+  return [
+    ["WhatsApp", NET_ICON.whatsapp, `https://wa.me/?text=${t}%20${u}`],
+    ["X", NET_ICON.x, `https://x.com/intent/post?text=${t}&url=${u}`],
+    ["Facebook", NET_ICON.facebook, `https://www.facebook.com/sharer/sharer.php?u=${u}`],
+    ["Correo", NET_ICON.mail, `mailto:?subject=${encodeURIComponent("Revisión para IA")}&body=${t}%20${u}`],
+  ].map(([name, icon, href]) => `<a href="${escapeHtml(href!)}"${name === "Correo" ? "" : ' target="_blank" rel="noopener"'}>${icon} ${name}</a>`).join("");
+}
+
 function result(r: Review, shareUrl: string, compare: string, extra: string, vsList: readonly Review[]): string {
   const counted = r.checks.filter((c) => c.status !== "info" && c.weight > 0);
   const n = (s: Status) => counted.filter((c) => c.status === s).length;
@@ -322,6 +353,8 @@ function result(r: Review, shareUrl: string, compare: string, extra: string, vsL
   ];
   const bots = r.bots.map((b) => `<tr><td>${escapeHtml(b.bot)}</td><td>${escapeHtml(b.owner)}</td><td>${b.kind === "busqueda" ? "Buscar y recomendar" : "Entrenar modelos"}</td><td>${b.allowed ? '<span class="ap-pill ap-ok">Puede entrar</span>' : '<span class="ap-pill ap-bad"><strong>Bloqueado</strong></span>'}</td></tr>`).join("");
   const linkedin = `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(shareUrl)}`;
+  const shareText = `¿Las IAs pueden leer ${r.domain}? Sacó ${r.score}/100 en la revisión para IA de AgentPey. Revisa tu tienda gratis:`;
+  const nets = shareLinks(shareText, shareUrl);
   const card = {
     name: r.name, domain: r.domain, score: r.score, verdict: verdict(r.score), ok: good, aviso: n("aviso"), falla: n("falla"), date: when.replace(/ a las .*$/, ""),
     rows: [...fixes.slice(0, 3).map((c) => ({ s: c.status, t: c.label })), ...r.checks.filter((c) => c.status === "ok" && c.weight > 0).sort((a, b) => b.weight - a.weight).map((c) => ({ s: c.status, t: c.label }))].slice(0, 4),
@@ -350,7 +383,10 @@ ${ring}
 <button class="ap-btn ap-btn-secondary js-only" type="button" data-act="link">Copiar enlace</button>
 <button class="ap-btn ap-btn-secondary js-only" type="button" data-act="pdf">Guardar PDF</button>
 </div>
-<p class="rv-share-note">Consejo para LinkedIn: sube la imagen, etiqueta a la tienda o a quien quieras que la vea, y deja el enlace en un comentario.</p>
+<div class="rv-nets" aria-label="Compartir en otras redes"><span>También en</span>${nets}</div>
+<p class="rv-share-note">Consejo: sube la imagen (sirve para LinkedIn, Instagram, X o WhatsApp), etiqueta a la tienda o a quien quieras que la vea, y deja el enlace en un comentario.</p>
+<section class="rv-try" aria-labelledby="rv-try-h"><h2 id="rv-try-h">¿Y tu tienda? Revísala gratis</h2><p>Escribe la dirección y en menos de un minuto ves lo mismo para tu sitio. Sin registro.</p>
+<form method="get" action="${escapeHtml(guideUrl(REVIEW_SLUG))}"><label for="sitio-try" class="ap-hide-label">Dirección de tu tienda</label><input id="sitio-try" name="sitio" placeholder="mitienda.cl" required maxlength="300" inputmode="url" autocomplete="url"><button class="ap-btn">Revisar mi tienda gratis</button></form></section>
 <script type="application/json" id="rv-card">${scriptJson({ ...card, link: shareUrl })}</script>
 ${compare}
 <section class="rv-sec"><h2>Lo primero que arreglaría</h2><p class="ap-muted">Ordenado por lo que más pesa para que una IA pueda leer y citar tu tienda.</p>${fixList}</section>
@@ -367,7 +403,8 @@ ${groups.filter(([, cs]) => cs.length > 0).map(([t, cs]) => `<div class="rv-grou
 ${file("robots.txt", "f-robots", r.files.robotsTxt, "Líneas para agregar al robots.txt que ya tienes, en la raíz de tu sitio.")}
 ${file("Datos de tu tienda (JSON-LD)", "f-jsonld", r.files.jsonLd, "Pégalo dentro del <head> de tu página de inicio. En Shopify: Tienda online › Temas › Editar código › theme.liquid.")}
 ${file("llms.txt (opcional)", "f-llms", r.files.llmsTxt, "Súbelo como /llms.txt. Ninguna IA grande ha confirmado que lo use, así que no suma puntos.")}
-</section>`;
+</section>
+<p class="rv-print-cta"><strong>¿Y tu tienda? Revísala gratis en agentpey.com/chile/revision-ia</strong><br>Sin registro. En menos de un minuto ves si las IAs pueden leerla.</p>`;
 }
 
 const METHOD = `<section class="rv-sec rv-method"><h2 id="metodologia">Cómo lo revisamos</h2><div class="box" style="margin-top:14px"><ul>
