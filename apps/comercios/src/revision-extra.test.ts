@@ -138,3 +138,18 @@ describe("the excerpt of Google's answer", () => {
     expect(googleBlock(r, { available: true, view: v, askUrl: "u" })).not.toContain("……");
   });
 });
+
+describe("sharing the result", () => {
+  it("links WhatsApp, X, Facebook and email, and invites the reader to review their own store", async () => {
+    const { shareLinks } = await import("./revision-page.js");
+    const links = shareLinks("¿Las IAs pueden leer bpets.cl?", "https://agentpey.com/chile/revision-ia?sitio=bpets.cl");
+    expect(links).toContain("https://wa.me/?text=");
+    expect(links).toContain("https://x.com/intent/post?text=");
+    expect(links).toContain("facebook.com/sharer/sharer.php?u=https%3A%2F%2Fagentpey.com");
+    expect(links).toContain("mailto:?subject=");
+    const html = reviewHtml({ value: "bpets.cl", review: review() });
+    expect(html).toContain("¿Y tu tienda? Revísala gratis");
+    expect(html).toContain("Revisar mi tienda gratis");
+    expect(html).toContain('class="rv-print-cta"');
+  });
+});
