@@ -8,17 +8,18 @@
  * the second needs real questions to the assistants (rapido.ts). Both are shown
  * so nobody takes a high score here for a recommendation.
  *
- * It reads at most eight public URLs per run (home, robots.txt, llms.txt,
+ * It reads at most eleven public URLs per run (home, robots.txt, llms.txt,
  * sitemap.xml, one product page, the home again as an AI bot, and the other
- * www and http addresses of the home), follows redirects by hand and refuses
- * any hop that resolves to a private address.
+ * www and http addresses of the home; when the home links no product, up to two
+ * sitemaps to find one), follows redirects by hand and refuses any hop that
+ * resolves to a private address.
  */
 import { assertPublicHost, BadUrl, normalizeUrl } from "./rapido.js";
 
 export { BadUrl };
 
 export const REVIEW_SLUG = "revision-ia";
-export const REVIEW_UPDATED = "2026-12-28";
+export const REVIEW_UPDATED = "2026-12-29";
 
 export interface Fetched {
   readonly status: number;
@@ -64,6 +65,8 @@ export interface Review {
   readonly checks: readonly ReviewCheck[];
   readonly bots: readonly BotAccess[];
   readonly productUrl?: string;
+  /** What the product page tells an AI about the product: compared with what Google answers (revision-google.ts). */
+  readonly product?: ProductFacts;
   readonly files: { readonly llmsTxt: string; readonly robotsTxt: string; readonly jsonLd: string };
 }
 
@@ -165,6 +168,73 @@ export function productData(html: string): { found: boolean; price: boolean; ava
   return { found: true, price, availability, brand: product["brand"] !== undefined };
 }
 
+export interface ProductFacts {
+  readonly name?: string;
+  /** Every offer price, in whole units (CLP has no cents). */
+  readonly prices: readonly number[];
+  readonly currency?: string;
+  /** "InStock", "OutOfStock" and the like, without the schema.org prefix. */
+  readonly availability: readonly string[];
+  readonly description?: string;
+}
+
+const asNumber = (v: unknown): number | undefined => {
+  const n = typeof v === "number" ? v : typeof v === "string" && /^\s*\d+(?:[.,]\d+)?\s*$/.test(v) ? Number(v.replace(",", ".")) : NaN;
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : undefined;
+};
+
+/** Name, prices, currency, stock and description of the first Product node (JSON-LD only; microdata gives none). */
+export function productFacts(html: string): ProductFacts | undefined {
+  const product = jsonLdNodes(html).find((n) => typesOf(n).some((t) => t === "Product" || t === "ProductGroup"));
+  if (product === undefined) return undefined;
+  const offers: Record<string, unknown>[] = [];
+  const collect = (v: unknown) => {
+    if (Array.isArray(v)) return v.forEach(collect);
+    if (typeof v === "object" && v !== null) offers.push(v as Record<string, unknown>);
+  };
+  collect(product["offers"]);
+  if (Array.isArray(product["hasVariant"])) for (const variant of product["hasVariant"] as Record<string, unknown>[]) collect(variant?.["offers"]);
+  const prices = new Set<number>();
+  let currency: string | undefined;
+  const availability = new Set<string>();
+  for (const o of offers) {
+    for (const k of ["price", "lowPrice", "highPrice"]) {
+      const n = asNumber(o[k]);
+      if (n !== undefined) prices.add(n);
+    }
+    const spec = o["priceSpecification"];
+    for (const x of Array.isArray(spec) ? spec : [spec]) {
+      const n = typeof x === "object" && x !== null ? asNumber((x as Record<string, unknown>)["price"]) : undefined;
+      if (n !== undefined) prices.add(n);
+    }
+    if (typeof o["priceCurrency"] === "string") currency ??= o["priceCurrency"] as string;
+    if (typeof o["availability"] === "string") availability.add((o["availability"] as string).replace(/^https?:\/\/schema\.org\//i, ""));
+  }
+  const name = typeof product["name"] === "string" ? decode(product["name"] as string) : undefined;
+  const description = typeof product["description"] === "string" ? decode((product["description"] as string).replace(/<[^>]+>/g, " ")) : undefined;
+  return { ...(name ? { name } : {}), prices: [...prices], ...(currency ? { currency } : {}), availability: [...availability], ...(description ? { description } : {}) };
+}
+
+/** The text a visitor sees, without scripts, styles or tags. */
+export function visibleText(html: string): string {
+  return decode(html
+    .replace(/<(script|style|noscript|template|svg)[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;|&#0*160;/gi, " ")
+    .replace(/&#x([0-9a-f]{1,6});/gi, (_, h: string) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d{1,7});/g, (_, d: string) => String.fromCodePoint(Number(d))));
+}
+
+/** Peso amounts written on the page ("$12.990", "$ 12990", "$12.990,00"), in whole units. */
+export function visiblePrices(html: string): number[] {
+  const out = new Set<number>();
+  for (const m of visibleText(html).matchAll(/\$\s?(\d{1,3}(?:[.\s]\d{3})+|\d{3,8})(?:,\d{1,2})?(?!\d)/g)) {
+    const n = Number(m[1]!.replace(/[.\s]/g, ""));
+    if (n > 0) out.add(n);
+  }
+  return [...out];
+}
+
 /** The text a reader without JavaScript sees. */
 export function visibleWords(html: string): number {
   const text = html
@@ -194,6 +264,8 @@ function links(html: string, base: string): { href: string; text: string }[] {
   return out;
 }
 
+const PRODUCT_PATH = /\/(products?|productos?|p|item|articulo)\/[^/]+\/?$|\/[^/]+\/p\/?$/i;
+
 /** A product page linked from the home: Shopify /products/, WooCommerce /producto/, VTEX /<slug>/p and the like. */
 export function findProductUrl(html: string, origin: string): string | undefined {
   const host = new URL(origin).hostname.replace(/^www\./, "");
@@ -201,8 +273,43 @@ export function findProductUrl(html: string, origin: string): string | undefined
     .map((l) => l.href)
     .find((h) => {
       const u = new URL(h);
-      return u.hostname.replace(/^www\./, "") === host && /\/(products?|productos?|p|item|articulo)\/[^/]+\/?$|\/[^/]+\/p\/?$/i.test(u.pathname);
+      return u.hostname.replace(/^www\./, "") === host && PRODUCT_PATH.test(u.pathname);
     });
+}
+
+/** The <loc> addresses of a sitemap. */
+export function sitemapLocs(xml: string): string[] {
+  return [...xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)].map((m) => decode(m[1]!));
+}
+
+/**
+ * A product page from the sitemap, for homes that link none (products drawn
+ * with JavaScript, or only categories on the home). In a sitemap index, the
+ * child whose name says product (Shopify sitemap_products_1.xml, WooCommerce
+ * product-sitemap.xml); in a plain sitemap, an address that looks like a product.
+ */
+export async function productFromSitemap(get: Get, origin: string, first: Fetched | undefined): Promise<string | undefined> {
+  if (first === undefined || first.status !== 200) return undefined;
+  const host = new URL(origin).hostname.replace(/^www\./, "");
+  let body = first.body;
+  let productList = false;
+  if (/<sitemapindex/i.test(body.slice(0, 5_000))) {
+    const child = sitemapLocs(body).find((l) => /product/i.test(l));
+    if (child === undefined) return undefined;
+    const got = await get(child);
+    if (got === undefined || got.status !== 200) return undefined;
+    body = got.body;
+    productList = true;
+  }
+  const locs = sitemapLocs(body).filter((l) => {
+    try {
+      const u = new URL(l);
+      return u.hostname.replace(/^www\./, "") === host && !/^\/?$/.test(u.pathname);
+    } catch {
+      return false;
+    }
+  });
+  return locs.find((l) => PRODUCT_PATH.test(new URL(l).pathname)) ?? (productList ? locs[0] : undefined);
 }
 
 /**
@@ -389,8 +496,47 @@ export function analyse(pages: Pages, at = new Date().toISOString()): Review {
         : missing.length === 0 ? "La página de producto que revisamos tiene precio, stock y marca en datos estructurados." : `La página de producto que revisamos tiene datos de producto, pero le falta: ${missing.join(", ")}.`,
       fix: !p.found || !p.price || !p.availability ? "Agrega schema.org Product con offers (price, priceCurrency CLP y availability) en cada producto. En Shopify, WooCommerce y Jumpseller lo trae casi cualquier plantilla moderna o una app de SEO." : "",
     });
+
+    // 5b. The price an AI reads (structured data) against the one a buyer sees: a stale one is
+    // what three in four AI shoppers ran into (Mirakl / Harris Poll, December 2026).
+    const facts = productFacts(pages.product.body);
+    const seen = visiblePrices(pages.product.body);
+    const fmt = (n: number) => `$${n.toLocaleString("es-CL")}`;
+    if (facts !== undefined && facts.prices.length > 0 && seen.length > 0 && (facts.currency ?? "CLP").toUpperCase() === "CLP") {
+      const same = facts.prices.some((a) => seen.some((b) => Math.abs(a - b) <= Math.max(1, a * 0.005)));
+      add({
+        key: "coherencia",
+        label: "El precio que lee la IA es el mismo que ve el cliente",
+        weight: 8,
+        status: same ? "ok" : "falla",
+        found: same
+          ? `En la página de producto, el precio de los datos estructurados (${facts.prices.slice(0, 2).map(fmt).join(" / ")}) también está a la vista.`
+          : `Los datos estructurados dicen ${facts.prices.slice(0, 2).map(fmt).join(" / ")}, pero la página muestra ${seen.slice(0, 3).map(fmt).join(", ")}. Una IA puede decirle al comprador un precio que no es.`,
+        fix: same ? "" : "Revisa que tu plantilla o tu app de SEO tome el precio actual del producto (con descuento incluido). Suele pasar cuando el JSON-LD se escribió a mano o quedó en caché.",
+      });
+    } else if (facts !== undefined && facts.prices.length > 0) {
+      add({ key: "coherencia", label: "El precio que lee la IA es el mismo que ve el cliente", weight: 8, status: "info", found: "No vimos el precio escrito en el HTML de la página (puede que lo muestre con JavaScript), así que no lo pudimos comparar.", fix: "" });
+    }
+
+    // 5c. A description in text: what an AI quotes when it explains why to buy it.
+    const described = (facts?.description?.length ?? 0) >= 80;
+    add({
+      key: "descripcion",
+      label: "Tus productos tienen una descripción en texto",
+      weight: 4,
+      status: described ? "ok" : facts === undefined ? "falla" : "aviso",
+      found: described ? "La página de producto que revisamos trae una descripción en sus datos estructurados." : "La página de producto que revisamos no trae una descripción de al menos una frase en sus datos estructurados.",
+      fix: described ? "" : "Escribe en cada producto 2 o 3 frases que respondan lo que pregunta un comprador: para qué sirve, para quién es y qué lo diferencia. Que la primera frase ya lo diga todo: es la que las IAs citan.",
+    });
   } else {
-    add({ key: "producto", label: "Tus productos dicen precio y stock en datos estructurados", weight: 15, status: "info", found: "No encontramos un enlace a un producto en tu página de inicio, así que no lo pudimos revisar.", fix: "" });
+    const failed = pages.product;
+    add({
+      key: "producto", label: "Tus productos dicen precio y stock en datos estructurados", weight: 15, status: "info",
+      found: failed !== undefined
+        ? `La página de producto que intentamos abrir (${new URL(failed.url).pathname.slice(0, 80)}) respondió con el código ${failed.status}${failed.status === 429 ? ", que significa \"demasiadas visitas\": tu plataforma frenó nuestra revisión" : ""}, así que no la pudimos revisar.`
+        : "No encontramos un producto enlazado desde tu página de inicio ni en tu sitemap, así que no lo pudimos revisar.",
+      fix: "",
+    });
   }
 
   // 6. Who the store is.
@@ -492,6 +638,18 @@ export function analyse(pages: Pages, at = new Date().toISOString()): Review {
     fix: metaOk ? "" : "Escribe una descripción de 1 o 2 frases que diga qué vendes, en qué ciudad o país y por qué comprarte.",
   });
 
+  // 9b. The main heading: the first thing an AI reads to know what the site is.
+  const h1 = decode((/<h1\b[^>]*>([\s\S]*?)<\/h1>/i.exec(html)?.[1] ?? "").replace(/<[^>]+>/g, " "));
+  const h1Words = h1.split(/\s+/).filter((w) => /\p{L}{2,}/u.test(w)).length;
+  add({
+    key: "h1",
+    label: "Dice qué vendes en el título principal (h1)",
+    weight: 3,
+    status: h1Words >= 2 ? "ok" : "aviso",
+    found: h1Words >= 2 ? `El título principal de tu inicio dice: "${h1.slice(0, 120)}".` : h1 === "" ? "Tu página de inicio no tiene un título principal (h1) en texto." : `El título principal de tu inicio dice solo "${h1.slice(0, 60)}".`,
+    fix: h1Words >= 2 ? "" : "Pon arriba un título en texto que diga qué vendes y dónde, por ejemplo \"Alimento y accesorios para mascotas con despacho en todo Chile\". Las IAs responden con lo que encuentran primero.",
+  });
+
   // 10. Direct contact.
   const contact = homeLinks.find((l) => /wa\.me|api\.whatsapp\.com|whatsapp:\/\//i.test(l.href)) ?? (/href=["']tel:/i.test(html) ? { href: "tel:", text: "teléfono" } : undefined);
   add({
@@ -521,6 +679,17 @@ export function analyse(pages: Pages, at = new Date().toISOString()): Review {
     fix: home.ms <= 800 ? "" : "Los bots abandonan las páginas lentas. Revisa el plan de hosting, la caché o un CDN.",
   });
 
+  // 11b. Basic security headers: they do not change recommendations, so they score nothing.
+  const sec = ["strict-transport-security", "x-content-type-options"].filter((h) => home.headers[h] === undefined);
+  add({
+    key: "seguridad",
+    label: "Cabeceras de seguridad básicas (opcional)",
+    weight: 0,
+    status: "info",
+    found: sec.length === 0 ? "Tu sitio envía HSTS y X-Content-Type-Options." : `A tu sitio le falta: ${sec.map((h) => (h === "strict-transport-security" ? "HSTS (Strict-Transport-Security)" : "X-Content-Type-Options")).join(" y ")}.`,
+    fix: sec.length === 0 ? "" : "No suma puntos ni cambia lo que dicen las IAs, pero protege a tus compradores. Casi todas las plataformas o Cloudflare lo activan con un clic.",
+  });
+
   // 12. llms.txt: optional, worth zero points until an assistant is shown to use it.
   const llmsOk = pages.llms !== undefined && pages.llms.status === 200 && !looksHtml(pages.llms.body) && pages.llms.body.trim().length > 20;
   add({
@@ -532,6 +701,7 @@ export function analyse(pages: Pages, at = new Date().toISOString()): Review {
     fix: llmsOk ? "" : "No suma puntos: ninguna IA grande ha dicho que lo use. Si igual lo quieres, abajo te dejamos uno listo.",
   });
 
+  const productInfo = pages.product !== undefined && pages.product.status === 200 ? productFacts(pages.product.body) : undefined;
   const counted = checks.filter((c) => c.status !== "info" && c.weight > 0);
   const total = counted.reduce((a, c) => a + c.weight, 0);
   const earned = counted.reduce((a, c) => a + c.weight * (c.status === "ok" ? 1 : c.status === "aviso" ? 0.5 : 0), 0);
@@ -540,6 +710,7 @@ export function analyse(pages: Pages, at = new Date().toISOString()): Review {
   return {
     domain, kind, url: origin, name, at, score, checks, bots,
     ...(pages.product !== undefined ? { productUrl: pages.product.url } : {}),
+    ...(productInfo !== undefined ? { product: productInfo } : {}),
     files: {
       llmsTxt: llmsTxtFor(name, description, origin, policyLinks, robotsSitemaps[0] ?? (sitemapOk ? `${origin}/sitemap.xml` : undefined)),
       robotsTxt: robotsTxtFor(shutSearch, robotsSitemaps.length > 0 ? undefined : `${origin}/sitemap.xml`),
@@ -643,7 +814,7 @@ export async function review(raw: string, get: Get = safeGet()): Promise<Review>
   const origin = new URL(home.url).origin;
   const productUrl = findProductUrl(home.body, origin);
   const tries = homeVariants(origin);
-  const [asBot, robots, llms, sitemap, product, ...others] = await Promise.all([
+  const [asBot, robots, llms, sitemap, linked, ...others] = await Promise.all([
     get(`${origin}/`, AI_BOT_UA),
     get(`${origin}/robots.txt`),
     get(`${origin}/llms.txt`),
@@ -651,6 +822,14 @@ export async function review(raw: string, get: Get = safeGet()): Promise<Review>
     productUrl === undefined ? Promise.resolve(undefined) : get(productUrl),
     ...tries.map((u) => get(u)),
   ]);
+  let product = linked;
+  if (productUrl === undefined) {
+    // The sitemap robots.txt names, when it is not the one already read.
+    const named = robots !== undefined && robots.status === 200 ? /^\s*sitemap\s*:\s*(\S+)/im.exec(robots.body)?.[1] : undefined;
+    const first = sitemap !== undefined && sitemap.status === 200 ? sitemap : named !== undefined && named !== `${origin}/sitemap.xml` ? await get(named) : undefined;
+    const fromSitemap = await productFromSitemap(get, origin, first);
+    if (fromSitemap !== undefined) product = await get(fromSitemap);
+  }
   const variants = tries.map((tried, i) => (others[i] === undefined ? { tried } : { tried, got: others[i]! }));
   return analyse({ home, variants, ...(asBot ? { asBot } : {}), ...(robots ? { robots } : {}), ...(llms ? { llms } : {}), ...(sitemap ? { sitemap } : {}), ...(product ? { product } : {}) });
 }

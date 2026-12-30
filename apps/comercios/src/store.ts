@@ -18,6 +18,7 @@ import { GuideSchema, type Guide } from "./guia.js";
 import { BrandPageSchema, summarize, type BrandPage, type BrandSummary } from "./marcas.js";
 import { PublicPolicySchema, type PublicPolicy } from "./politicas-publicas.js";
 import { PermisoSchema, type Permiso } from "./permisos.js";
+import { ContactoSchema, type Contacto } from "./revision-contacto.js";
 import { cleanTerms, COUNT_CAP, PriceRowSchema, type PriceRow } from "./precios.js";
 import { ProductGroupSchema, type ProductGroup } from "./productos.js";
 import { VisitRowSchema, type VisitRow } from "./visitas.js";
@@ -67,6 +68,9 @@ export interface PanelStore {
   savePermiso(p: Permiso): Promise<void>;
   permiso(token: string): Promise<Permiso | undefined>;
   permisos(): Promise<Permiso[]>;
+  /** Requests for help left at the end of the free review (revision-contacto.ts). */
+  saveContacto(c: Contacto): Promise<void>;
+  contactos(): Promise<Contacto[]>;
   /** Domains with a confirmed permission, not withdrawn. */
   authorizedDomains(): Promise<string[]>;
   /** Public store policies (politicas-publicas.ts): the store with that domain, or else the ones whose name or domain has every term. */
@@ -82,6 +86,7 @@ export interface PanelStore {
 export function sqliteStore(db: Db): PanelStore {
   const quick = new Map<string, QuickResult>();
   const permisos = new Map<string, Permiso>();
+  const contactos = new Map<string, Contacto>();
   return {
     saveQuick: async (r) => void quick.set(r.id, r),
     quick: async (id) => quick.get(id),
@@ -107,6 +112,8 @@ export function sqliteStore(db: Db): PanelStore {
     savePermiso: async (p) => void permisos.set(p.token, p),
     permiso: async (token) => permisos.get(token),
     permisos: async () => [...permisos.values()],
+    saveContacto: async (c) => void contactos.set(c.id, c),
+    contactos: async () => [...contactos.values()],
     authorizedDomains: async () => authorized([...permisos.values()]),
     searchPrices: async (terms, limit, domains) => {
       const r = db.searchPrices(cleanTerms(terms), limit, COUNT_CAP, domains);
@@ -169,6 +176,8 @@ export const SCHEMA_SQL: readonly string[] = [
   `create table if not exists ${SCHEMA}.permisos (
      token text primary key, domain text not null, status text not null, data jsonb not null, at timestamptz not null)`,
   `create index if not exists permisos_domain on ${SCHEMA}.permisos (domain, status)`,
+  `create table if not exists ${SCHEMA}.contactos (
+     id text primary key, domain text not null, email text not null, data jsonb not null, at timestamptz not null)`,
   `create table if not exists ${SCHEMA}.ingest_runs (
      seq bigserial primary key, store_id text not null, at timestamptz not null, method text not null,
      count integer not null, notes jsonb not null)`,
@@ -278,6 +287,13 @@ export function pgStore(q: Queryable): PanelStore {
     async permisos() {
       const { rows } = await q.query(`select data from ${SCHEMA}.permisos order by at`);
       return rows.map((r) => PermisoSchema.parse(r.data));
+    },
+    async saveContacto(c) {
+      await q.query(`insert into ${SCHEMA}.contactos (id, domain, email, data, at) values ($1, $2, $3, $4, $5)`, [c.id, c.domain, c.email, JSON.stringify(c), c.at]);
+    },
+    async contactos() {
+      const { rows } = await q.query(`select data from ${SCHEMA}.contactos order by at`);
+      return rows.map((r) => ContactoSchema.parse(r.data));
     },
     async authorizedDomains() {
       const { rows } = await q.query(`select data from ${SCHEMA}.permisos where status = 'confirmado'`);

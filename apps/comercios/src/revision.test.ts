@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { analyse, BadUrl, canonicalOf, findProductUrl, homeVariants, looksLikeStore, jsonLdNodes, productData, review, robotsBlocks, safeGet, snippetRules, visibleWords, type Fetched, type Get } from "./revision.js";
+import { analyse, BadUrl, productFacts, visiblePrices, canonicalOf, findProductUrl, homeVariants, looksLikeStore, jsonLdNodes, productData, review, robotsBlocks, safeGet, snippetRules, visibleWords, type Fetched, type Get } from "./revision.js";
 import { compareBlock, reviewHtml } from "./revision-page.js";
 
 const page = (url: string, body: string, status = 200, ms = 300, headers: Record<string, string> = {}): Fetched => ({ status, url, headers, body, ms });
@@ -10,10 +10,10 @@ const HOME = `<!doctype html><html><head><title>Tienda Ejemplo | Ropa de montañ
 <meta name="description" content="Ropa y equipo de montaña con despacho a todo Chile desde Santiago, cambios gratis en 30 días.">
 <link rel="canonical" href="https://tienda.cl/"><meta property="og:site_name" content="Tienda Ejemplo"><meta property="og:image" content="https://cdn.ejemplo.cl/logo.png">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"Tienda Ejemplo"}</script>
-</head><body><p>${words}</p>
+</head><body><h1>Ropa de montaña en Chile</h1><p>${words}</p>
 <a href="/products/chaqueta-pluma">Chaqueta</a><a href="/pages/despacho">Despacho</a><a href="/pages/cambios">Cambios y devoluciones</a>
 <a href="https://wa.me/56900000000">WhatsApp</a><a href="https://www.instagram.com/tiendaejemplo">IG</a></body></html>`;
-const PRODUCT = `<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Product","name":"Chaqueta","brand":{"@type":"Brand","name":"X"},"offers":{"@type":"Offer","price":"49990","priceCurrency":"CLP","availability":"https://schema.org/InStock"}}]}</script>`;
+const PRODUCT = `<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Product","name":"Chaqueta","description":"Chaqueta de pluma liviana para trekking y montaña, abriga hasta -10 °C y se guarda en su propio bolsillo.","brand":{"@type":"Brand","name":"X"},"offers":{"@type":"Offer","price":"49990","priceCurrency":"CLP","availability":"https://schema.org/InStock"}}]}</script><p>Chaqueta pluma <span>$49.990</span></p>`;
 
 describe("robotsBlocks", () => {
   it("counts only a whole-site Disallow, and the bot's own group wins over *", () => {
@@ -42,6 +42,37 @@ describe("page reading", () => {
     expect(findProductUrl('<a href="https://otra.cl/products/x">x</a><a href="/products/y">y</a>', "https://www.tienda.cl")).toBe("https://www.tienda.cl/products/y");
     expect(findProductUrl('<a href="/zapatilla-azul/p">z</a>', "https://tienda.cl")).toBe("https://tienda.cl/zapatilla-azul/p");
     expect(findProductUrl('<a href="/blog/post">b</a>', "https://tienda.cl")).toBeUndefined();
+  });
+});
+
+describe("price and stock an AI reads", () => {
+  it("reads prices, currency, stock and description from JSON-LD, and peso amounts from the page", () => {
+    expect(productFacts(PRODUCT)).toMatchObject({ name: "Chaqueta", prices: [49990], currency: "CLP", availability: ["InStock"] });
+    expect(productFacts("<p>nada</p>")).toBeUndefined();
+    expect(visiblePrices("<p>Antes $59.990 ahora $ 49.990</p><script>var p = '$1.000'</script><b>$12990,00</b>")).toEqual([59990, 49990, 12990]);
+  });
+
+  it("fails when the structured price is not the one on the page, and skips when the page shows none", () => {
+    const stale = PRODUCT.replace("$49.990", "$39.990");
+    const base = { home: page("https://tienda.cl/", HOME), asBot: page("https://tienda.cl/", HOME) };
+    const bad = analyse({ ...base, product: page("https://tienda.cl/products/chaqueta-pluma", stale) });
+    const c = bad.checks.find((x) => x.key === "coherencia")!;
+    expect(c.status).toBe("falla");
+    expect(c.found).toContain("$49.990");
+    expect(c.found).toContain("$39.990");
+    expect(bad.product?.prices).toEqual([49990]);
+    const js = analyse({ ...base, product: page("https://tienda.cl/products/chaqueta-pluma", PRODUCT.replace(/<p>.*<\/p>/, "")) });
+    expect(js.checks.find((x) => x.key === "coherencia")!.status).toBe("info");
+  });
+
+  it("asks for a heading and a product description, and notes missing security headers without scoring them", () => {
+    const r = analyse({ home: page("https://tienda.cl/", HOME.replace(/<h1>.*<\/h1>/, "")), product: page("https://tienda.cl/products/chaqueta-pluma", PRODUCT.replace(/"description":"[^"]*",/, "")) });
+    const by = Object.fromEntries(r.checks.map((c) => [c.key, c]));
+    expect(by.h1!.status).toBe("aviso");
+    expect(by.descripcion!.status).toBe("aviso");
+    expect(by.seguridad!.status).toBe("info");
+    expect(by.seguridad!.weight).toBe(0);
+    expect(by.seguridad!.found).toContain("HSTS");
   });
 });
 
