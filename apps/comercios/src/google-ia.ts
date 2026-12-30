@@ -35,6 +35,21 @@ interface Overview {
   readonly error?: string;
 }
 
+/**
+ * Google's screen-reader markers that SerpApi keeps in the text ("[Inicio del
+ * resaltado]", "Ir al cuadro de diálogo del panel de producto…"), and the space
+ * they leave before punctuation.
+ */
+export function cleanOverviewText(t: string): string {
+  return t
+    .replace(/\[(?:inicio|fin) del resaltado\]|\[(?:start|end) of highlight\]/gi, "")
+    .replace(/\s*(?:Ir al cuadro de diálogo|Abre el cuadro de diálogo|Go to the dialog|Open the dialog)[^.\n]*\.?/gi, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/ +([.,;:)])/g, "$1")
+    .replace(/\( +/g, "(")
+    .trim();
+}
+
 /** The text and the cited links of an ai_overview block; undefined when it holds no text. */
 export function readOverview(o: Overview | undefined): EngineAnswer | undefined {
   if (o === undefined || o.text_blocks === undefined || o.text_blocks.length === 0) return undefined;
@@ -42,7 +57,7 @@ export function readOverview(o: Overview | undefined): EngineAnswer | undefined 
   const urls = new Set<string>();
   const walk = (blocks: readonly Block[]) => {
     for (const b of blocks) {
-      for (const t of [b.title, b.snippet]) if (typeof t === "string" && t.trim() !== "") lines.push(t.trim());
+      for (const t of [b.title, b.snippet]) if (typeof t === "string" && cleanOverviewText(t) !== "") lines.push(cleanOverviewText(t));
       for (const l of b.snippet_links ?? []) if (typeof l.link === "string") urls.add(l.link);
       if (b.list !== undefined) walk(b.list);
       if (b.text_blocks !== undefined) walk(b.text_blocks);
@@ -51,7 +66,7 @@ export function readOverview(o: Overview | undefined): EngineAnswer | undefined 
   walk(o.text_blocks);
   for (const r of o.references ?? []) {
     if (typeof r.link === "string") urls.add(r.link);
-    if (typeof r.title === "string") lines.push(r.title);
+    if (typeof r.title === "string" && cleanOverviewText(r.title) !== "") lines.push(cleanOverviewText(r.title));
   }
   return { engine: "google", text: lines.join("\n"), urls: [...urls] };
 }

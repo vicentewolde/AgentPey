@@ -111,7 +111,7 @@ export function rubroHtml(p: RubroPage): string {
 <h2>Lo que vimos</h2>
 <ul>${p.findings.map((f) => `<li>${escapeHtml(f)}</li>`).join("")}</ul>
 <h2>Las preguntas que hicimos</h2>
-<p class="muted">Una por tienda, como las escribe un comprador. La respuesta de Google cambia de una búsqueda a otra: esto es lo que salió ese día.</p>
+<p class="muted">Hicimos una por tienda, como las escribe un comprador. Aquí van 4 de las 9. La respuesta de Google cambia de una búsqueda a otra: esto es lo que salió ese día.</p>
 <ul>${p.questions.map((q) => `<li>${escapeHtml(q)}</li>`).join("")}</ul>
 <h2>Cómo saber dónde estás tú</h2>
 ${p.steps.map((s) => `<div class="box"><h3>${escapeHtml(s.title)}</h3><p>${escapeHtml(s.text)}</p></div>`).join("")}
