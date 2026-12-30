@@ -170,6 +170,8 @@ export const VITRINEE_TARGET: AppTarget = {
     FACILITATOR_API_KEY: "VITRINEE_FACILITATOR_API_KEY",
     RECEIPT_REGISTRY_ID: "VITRINEE_RECEIPT_REGISTRY_ID",
     ORDERS_FILE: "VITRINEE_ORDERS_FILE",
+    // The operator's bearer token for `GET /orders` and `POST /orders/:id/fulfil` (REVISION-29DIC VIT-02); 24+ characters.
+    ORDERS_ADMIN_TOKEN: "VITRINEE_ORDERS_ADMIN_TOKEN",
     // T103, the multi-merchant platform. `DATABASE_URL` here is Vitrinee's
     // own role, limited to its own schema (C-143): the child reads it under
     // the generic name, and the container's `DATABASE_URL` (AgentPey's) is

@@ -1740,7 +1740,9 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   }
 
   if (req.method === "POST" && pathname === "/api/session/start") {
-    if (!sessionStartLimiter.allow(clientAddress(req)) || !sessionStartGlobalLimiter.allow("all")) return tooManyRequests(res);
+    if (!sessionStartLimiter.allow(clientAddress(req))) return tooManyRequests(res);
+    // The global ceiling only raises an alarm: rejecting on it would let anyone lock every visitor out for an hour.
+    if (!sessionStartGlobalLimiter.allow("all")) logError("[session] more than 200 demo sessions started in an hour", new Error("session start ceiling reached"), {});
     try {
       const sessionId = readSessionId(req) ?? randomUUID();
       await withSessionCookie(req, res, sessionId);

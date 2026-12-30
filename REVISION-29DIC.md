@@ -236,9 +236,11 @@ Los arreglos están en la rama local `cc/fix-revision-29dic` (no empujada, no de
 - TLS verificado a Postgres: se activa con `POSTGRES_CA_CERT` (y `POSTGRES_REQUIRE_CA=1` / `POSTGRES_REQUIRE_VERIFIED_TLS=1`); sin esas variables sigue cifrado pero sin verificar.
 
 **Antes de desplegar al Dell (variables y efectos):**
-- `ORDERS_ADMIN_TOKEN` (24+ caracteres): sin él, `/orders` y `/fulfil` de Vitrinee responden 401.
+- `VITRINEE_ORDERS_ADMIN_TOKEN` (24+ caracteres; el gateway lo reparte a Vitrinee como `ORDERS_ADMIN_TOKEN`): sin él, `/orders` y `/fulfil` de Vitrinee responden 401. Los paneles `vitrinee-dashboard` y `vitrinee-console` usan el mismo valor.
 - `STATUS_TOKEN`: sin él, el status-dashboard no arranca.
 - `GATEWAY_TRUSTED_PROXY_HOPS`: con Cloudflare delante probablemente 2 (en el Dell el túnel); si no, los límites por IP se rompen.
 - RealOps: sin `RESEND_API_KEY` el ingreso queda cerrado en https, salvo `REALOPS_ALLOW_UNVERIFIED_LOGIN=1`.
 - `/api/wallet/challenge` ahora pide `?purpose=`; los clientes externos viejos fallan.
 - Las sesiones de RealOps guardadas antes del cambio dejan de valer (una vez).
+
+Tras la revisión de código (revisor, 30-dic): se cableó `ORDERS_ADMIN_TOKEN` en el gateway (`VITRINEE_ORDERS_ADMIN_TOKEN`, también en `render.yaml`), y el tope global de 200 sesiones demo por hora ya no rechaza: solo deja un aviso en el log (el límite por IP sigue). Veredicto del revisor: seguro de mergear con el OK del dueño; nada afloja la autorización.
