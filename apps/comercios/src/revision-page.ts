@@ -33,7 +33,7 @@ details{margin:0 0 12px}summary{cursor:pointer;font-weight:600}.copy{padding:.35
 .ask{display:inline-block;font:inherit;padding:.6rem 1rem;border-radius:8px;background:var(--accent);color:var(--bg);font-weight:600;text-decoration:none}
 .contact label{display:block;margin:.45rem 0}.contact input[type=email],.contact textarea{width:100%;font:inherit;padding:.6rem .7rem;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
 .contact button{font:inherit;padding:.6rem 1rem;border:0;border-radius:8px;background:var(--accent);color:var(--bg);font-weight:600;cursor:pointer;margin-top:.6rem}.hp{position:absolute;left:-9999px}
-.offers{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}.offers .box{margin:0}`;
+.excerpt{white-space:pre-line}.offers{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}.offers .box{margin:0}`;
 
 function form(value: string, vs = "", rubro = ""): string {
   return `<form class="review-form" method="get" action="${escapeHtml(guideUrl(REVIEW_SLUG))}">
@@ -96,7 +96,7 @@ export function googleBlock(r: Review, opts: { available: boolean; view?: Google
       ? "Revisa que el precio y el stock de tus datos estructurados se actualicen solos, y que tus listados en otros sitios (Mercado Libre, comparadores) digan lo mismo que tu tienda."
       : "";
   return `${head}<div class="box"><p>Pregunta: <em>${escapeHtml(v.question)}</em> <span class="muted">(${escapeHtml(when)})</span></p>${lines.join("")}${fix ? `<p><strong>Qué hacer:</strong> ${escapeHtml(fix)}</p>` : ""}
-<details><summary>Lo que respondió Google</summary><p class="muted">${escapeHtml(v.excerpt)}${v.excerpt.length >= 600 ? "…" : ""}</p></details>
+<details><summary>Lo que respondió Google</summary><p class="muted excerpt">${escapeHtml(v.excerpt)}</p></details>
 <p class="muted">La respuesta de Google cambia de una búsqueda a otra: esto es lo que salió esta vez, no una regla.</p></div>`;
 }
 
@@ -148,7 +148,7 @@ function result(r: Review, extra = ""): string {
   return `
 <h2>${escapeHtml(r.name)} <span class="muted">${escapeHtml(r.domain)}</span></h2>
 <div class="score"><b>${r.score}</b><span>de 100 · ${good} de ${counted.length} revisiones bien</span></div>
-<p class="muted">Revisado el ${escapeHtml(new Date(r.at).toLocaleString("es-CL", { timeZone: "America/Santiago", dateStyle: "long", timeStyle: "short" }))}${r.productUrl ? `. Producto revisado: <a href="${escapeHtml(r.productUrl)}" rel="nofollow">${escapeHtml(new URL(r.productUrl).pathname.slice(0, 80))}</a>` : ""}.</p>
+<p class="muted">Revisado el ${escapeHtml(new Date(r.at).toLocaleString("es-CL", { timeZone: "America/Santiago", dateStyle: "long", timeStyle: "short" }).replace(/\.$/, ""))}${r.productUrl ? `. Producto revisado: <a href="${escapeHtml(r.productUrl)}" rel="nofollow">${escapeHtml(new URL(r.productUrl).pathname.slice(0, 80))}</a>` : ""}.</p>
 <p class="note">Que una IA pueda leer tu tienda no significa que te recomiende. En 16 tiendas chilenas que revisamos, las que la IA recomendó y las que nunca nombró sacaron puntajes técnicos parecidos. Para saber si te recomiendan de verdad, <a href="${FULL_DIAGNOSIS}">haz el diagnóstico gratis</a>: le preguntamos a las IAs como un comprador y te mostramos quién aparece en tu lugar.</p>
 <ul class="checks">${items}</ul>
 ${extra}
@@ -215,7 +215,7 @@ ${opts.review !== undefined ? result(opts.review, extra) : `<p class="muted">Lee
 <ul>
 <li><strong>Bots de IA:</strong> leemos tu robots.txt y vemos qué bots de búsqueda y de entrenamiento deja entrar. Solo cuenta como bloqueo un "Disallow: /" para todo el sitio.</li>
 <li><strong>Firewall:</strong> pedimos tu página una vez como navegador y otra con el nombre del bot de búsqueda de ChatGPT, y comparamos las respuestas. No salimos desde las direcciones de OpenAI, así que es un aviso, no una certeza.</li>
-<li><strong>Datos de producto:</strong> abrimos un producto enlazado desde tu inicio y buscamos schema.org Product con precio, stock y marca.</li>
+<li><strong>Datos de producto:</strong> abrimos un producto enlazado desde tu inicio (o, si no hay, uno de tu sitemap) y buscamos schema.org Product con precio, stock y marca.</li>
 <li><strong>Tiendas y otros sitios:</strong> si tu sitio no parece una tienda (no tiene carrito ni productos), en vez de despacho y cambios revisamos que muestre precios y preguntas frecuentes.</li>
 <li><strong>Precio a la vista:</strong> comparamos el precio de los datos estructurados del producto con los precios escritos en la página. Si no coinciden, una IA puede decir un precio que no es.</li>
 <li><strong>Comparar:</strong> si escribes hasta ${MAX_COMPARE} tiendas de tu competencia, revisamos todas igual y te mostramos en qué está mejor cada una.</li>

@@ -128,3 +128,13 @@ describe("a price from Google with none on the page", () => {
     expect(googleBlock(r, { available: true, view: v, askUrl: "u" })).toContain("Dice $45.990. No pudimos leer el precio de tu página");
   });
 });
+
+describe("the excerpt of Google's answer", () => {
+  it("is cut at a word, with one ellipsis", () => {
+    const r = analyse({ home: page("https://bpets.cl/", HOME) });
+    const v = compareAnswer(r, "q", "palabra ".repeat(200), [], "t");
+    expect(v.excerpt.length).toBeLessThanOrEqual(600);
+    expect(v.excerpt.endsWith("palabra…")).toBe(true);
+    expect(googleBlock(r, { available: true, view: v, askUrl: "u" })).not.toContain("……");
+  });
+});

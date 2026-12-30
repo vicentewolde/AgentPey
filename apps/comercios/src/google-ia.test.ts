@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { googleAiEngine, NoAiAnswer, readOverview } from "./google-ia.js";
+import { cleanOverviewText, googleAiEngine, NoAiAnswer, readOverview } from "./google-ia.js";
 
 const ok = (body: unknown) => ({ ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body) });
 const OVERVIEW = {
@@ -49,5 +49,13 @@ describe("Google's AI answer through SerpApi", () => {
     });
     await expect(empty.ask("x")).rejects.toThrow("no quedan búsquedas");
     expect(asked).toHaveLength(1);
+  });
+});
+
+describe("Google's screen-reader markers", () => {
+  it("drops them and the space they leave", () => {
+    expect(cleanOverviewText("Puedes comprar las Bolsas (90 bolsas)Ir al cuadro de diálogo del panel de producto de este artículo. en Chile en [Inicio del resaltado] Club de Perros y Gatos [Fin del resaltado] .")).toBe("Puedes comprar las Bolsas (90 bolsas) en Chile en Club de Perros y Gatos.");
+    expect(cleanOverviewText("[Inicio del resaltado] SuperZoo [Fin del resaltado] , Petvet")).toBe("SuperZoo, Petvet");
+    expect(readOverview({ text_blocks: [{ type: "paragraph", snippet: "[Inicio del resaltado]" }, { type: "paragraph", snippet: "En [Inicio del resaltado] B-Pets [Fin del resaltado] ." }] })?.text).toBe("En B-Pets.");
   });
 });

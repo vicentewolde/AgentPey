@@ -84,8 +84,16 @@ export function compareAnswer(r: Review, question: string, text: string, urls: r
     ...(stockSaid !== undefined ? { stockSaid } : {}),
     ...(site !== undefined ? { siteStock: site } : {}),
     cited: [...new Set(hosts)].slice(0, 8),
-    excerpt: text.replace(/\s+/g, " ").slice(0, 600),
+    excerpt: shorten(text.replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n").trim(), 600),
   };
+}
+
+/** At most `max` characters, cut at a word and ended with "…" when cut. */
+function shorten(t: string, max: number): string {
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max - 1);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > max * 0.6 ? cut.slice(0, space) : cut).replace(/[\s,;:.(-]+$/, "")}…`;
 }
 
 /** Asks Google's AI answer the question; NoQuota and other errors are the caller's (the page says the step is paused). */
