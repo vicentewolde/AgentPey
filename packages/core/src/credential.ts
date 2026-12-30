@@ -92,6 +92,10 @@ export const agentPassCredentialSchema = z.strictObject({
   validUntil: z.iso.datetime(),
   credentialSubject: credentialSubjectSchema,
   credentialStatus: credentialStatusSchema,
+}).refine((credential) => Date.parse(credential.validUntil) >= Date.parse(credential.validFrom), {
+  // A window that ends before it begins can never be in force (REVISION-29DIC COR-16).
+  message: "validUntil must not be before validFrom",
+  path: ["validUntil"],
 });
 
 export type AgentPassCredential = z.infer<typeof agentPassCredentialSchema>;

@@ -114,7 +114,7 @@ export async function proveOwnership(
   // One-time, and consumed before anything else looks at it: a challenge that
   // survived a failed check could be replayed against a different one.
   if (!(await context.takeChallenge(proof.nonce))) {
-    throw new AgentPassError("InvalidArguments", "ese desafío no existe, ya se usó, o venció — pedí uno nuevo", {
+    throw new AgentPassError("InvalidArguments", "ese desafío no existe, ya se usó, o venció — pide uno nuevo", {
       details: { mandateId },
     });
   }

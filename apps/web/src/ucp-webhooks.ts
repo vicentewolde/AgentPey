@@ -243,7 +243,7 @@ export function createOrderWebhookReceiver(options: OrderWebhookReceiverOptions 
       return refuse(503, "ProfileUnavailable", "the store's profile could not be read");
     }
     const at = Math.floor(now().getTime() / 1000);
-    const check = verifyHttpMessageSignature({ method: "POST", url, headers, body, keyFor: (keyid) => keys.find((k) => k.kid === keyid), requiredComponents: REQUIRED_COMPONENTS, now: at });
+    const check = verifyHttpMessageSignature({ method: "POST", url, headers, body, keyFor: (keyid) => keys.find((k) => k.kid === keyid), requiredComponents: REQUIRED_COMPONENTS, now: at, maxAgeSeconds: Number.MAX_SAFE_INTEGER });  // the receiver applies its own (symmetric) age check below, with its own code
     if (!check.ok) {
       log("order webhook refused", { store: profile.origin, webhookId, reason: check.reason });
       return refuse(401, "SignatureInvalid", `the delivery does not verify: ${check.reason}`);

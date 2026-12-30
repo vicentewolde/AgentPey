@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { tlsFor } from "./postgres-vault.js";
 
 interface PoolOptions {
   readonly connectionString: string;
@@ -140,5 +141,21 @@ describe("createPostgresMandateVault TLS", () => {
 
     expect(pools).toHaveLength(2);
     expect(pools[1]?.ssl).toEqual({ ca: "test provider CA", rejectUnauthorized: true });
+  });
+});
+
+describe("REVISION-29DIC COR-06: TLS posture", () => {
+  it("verifies the server when a CA is supplied", () => {
+    expect(tlsFor("-----BEGIN CERTIFICATE-----", "production")).toEqual({ ca: "-----BEGIN CERTIFICATE-----", rejectUnauthorized: true });
+  });
+
+  it("keeps the pilot's unverified posture without a CA, and warns loudly only in production", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+    expect(tlsFor(undefined, "development")).toEqual({ rejectUnauthorized: false });
+    expect(warn).not.toHaveBeenCalled();
+    expect(tlsFor("", "production")).toEqual({ rejectUnauthorized: false });
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 });

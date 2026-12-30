@@ -14,6 +14,7 @@ import type { PendingWrite, PendingWriteStore } from "@agentpass/sdk";
 import { Pool } from "pg";
 
 import { logError } from "./logging.js";
+import { buildPgSsl } from "./pg-ssl.js";
 
 export interface PostgresPendingWriteStoreOptions {
   readonly connectionString: string;
@@ -48,13 +49,9 @@ export async function createPostgresPendingWriteStore(
   options: PostgresPendingWriteStoreOptions,
 ): Promise<PostgresPendingWriteStore> {
   const { connectionString } = options;
-  const postgresCa = process.env.POSTGRES_CA_CERT;
   const pool = new Pool({
     connectionString,
-    ssl:
-      postgresCa === undefined || postgresCa === ""
-        ? { rejectUnauthorized: false }
-        : { ca: postgresCa, rejectUnauthorized: true },
+    ssl: buildPgSsl(),
   });
   // An idle client the server drops is emitted here; unlistened, it crashes the process.
   pool.on("error", (error) => logError("[pending-write-store] idle Postgres client failed", error));

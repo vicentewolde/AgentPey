@@ -59,6 +59,7 @@ import {
   reviewPage,
   servicesPage,
   signInPage,
+  confirmLinkPage,
 } from "./pages.js";
 import { defaultPermissionsFor, translatePermissions, type PilotTargets } from "./permissions.js";
 import { buildCatalog, findCard, QUANTITY_INPUT, searchCards, storeTarget, type CatalogCard, type StoreRows } from "./catalog.js";
@@ -128,6 +129,14 @@ export interface RealOpsConfig {
   /** This service's own origin, for building magic links. */
   readonly baseUrl: string;
   readonly delivery: MagicLinkDelivery;
+  /**
+   * Lets `"onscreen"` sign-in run over an https base URL, where nobody
+   * verifies the email. Off by default: a missing email provider in production
+   * must close the sign-in, not open it (REVISION-29DIC WEB-02).
+   */
+  readonly allowUnverifiedLogin?: boolean;
+  /** Sign-ins accepted per email and per address every 15 minutes. Defaults 3 and 30 (REVISION-29DIC WEB-10). */
+  readonly signInLimits?: { readonly perEmail: number; readonly perAddress: number };
   /** `Secure` on the cookie. Off only for a local http run. */
   readonly secureCookies?: boolean;
   readonly now?: () => Date;
@@ -148,10 +157,18 @@ function readCookie(request: IncomingMessage, name: string): string | undefined 
   if (header === undefined) return undefined;
   for (const part of header.split(";")) {
     const [key, ...rest] = part.trim().split("=");
-    if (key === name) return decodeURIComponent(rest.join("="));
+    if (key === name) {
+      try {
+        return decodeURIComponent(rest.join("="));
+      } catch {
+        return undefined; // a malformed escape is an absent cookie, not a 500 (REVISION-29DIC WEB-14)
+      }
+    }
   }
   return undefined;
 }
+
+const SIGN_IN_WINDOW_MS = 15 * 60 * 1000;
 
 function cookieFor(value: string, maxAgeSeconds: number, secure: boolean): string {
   const flags = ["Path=/", "HttpOnly", "SameSite=Lax", `Max-Age=${maxAgeSeconds}`];
@@ -580,6 +597,26 @@ export function createRealOpsServer(config: RealOpsConfig): Server {
     });
   }
 
+  /** Sign-in attempts per email and per address, counted in memory (REVISION-29DIC WEB-10). */
+  const signInAttempts = new Map<string, number[]>();
+  function allowSignIn(key: string, limit: number): boolean {
+    const at = now().getTime();
+    const recent = (signInAttempts.get(key) ?? []).filter((t) => at - t < SIGN_IN_WINDOW_MS);
+    if (recent.length >= limit) {
+      signInAttempts.set(key, recent);
+      return false;
+    }
+    recent.push(at);
+    signInAttempts.set(key, recent);
+    if (signInAttempts.size > 10_000) {
+      for (const k of signInAttempts.keys()) {
+        if (signInAttempts.size <= 9_000) break;
+        signInAttempts.delete(k);
+      }
+    }
+    return true;
+  }
+
   /** Whether signing in goes straight in (no email provider) or sends a link. */
   const direct = config.delivery.mode !== "email" || config.delivery.send === undefined;
 
@@ -607,6 +644,39 @@ export function createRealOpsServer(config: RealOpsConfig): Server {
         return;
       }
 
+      // Fail closed: without an email provider, an https (public) deployment
+      // would let anyone into any account just by typing its email.
+      if (direct && config.baseUrl.startsWith("https://") && config.allowUnverifiedLogin !== true) {
+        sendHtml(
+          response,
+          503,
+          signInPage({
+            direct,
+            error: bilingual(
+              "Sign-in is unavailable right now: email verification is not configured.",
+              "El ingreso no está disponible ahora: la verificación por correo no está configurada.",
+            ),
+          }),
+        );
+        return;
+      }
+
+      // At most 3 sign-ins per email and 30 per address every 15 minutes, so the form cannot be used to mail-bomb
+      // someone or to fill the accounts table (REVISION-29DIC WEB-10).
+      const forwarded = [request.headers["x-forwarded-for"]].flat().join(",").split(",").map((entry) => entry.trim()).filter((entry) => entry !== "");
+      const visitor = forwarded[forwarded.length - 1] ?? request.socket.remoteAddress ?? "unknown";
+      if (!allowSignIn(`email:${email.data.toLowerCase()}`, config.signInLimits?.perEmail ?? 3) || !allowSignIn(`ip:${visitor}`, config.signInLimits?.perAddress ?? 30)) {
+        sendHtml(
+          response,
+          429,
+          signInPage({
+            direct,
+            error: bilingual("Too many attempts. Try again in a few minutes.", "Demasiados intentos. Inténtalo de nuevo en unos minutos."),
+          }),
+        );
+        return;
+      }
+
       // The email is the account. Signing in again with a known email reaches
       // that same account, and the alias typed this time is not applied.
       const existing = await config.store.findAccountByEmail(email.data);
@@ -627,7 +697,7 @@ export function createRealOpsServer(config: RealOpsConfig): Server {
       return;
     }
 
-    if (method === "GET" && pathname.startsWith("/entrar/")) {
+    if ((method === "GET" || method === "POST") && pathname.startsWith("/entrar/")) {
       const token = pathname.slice("/entrar/".length);
       const tokenHash = hashToken(token);
       const link = await config.store.findMagicLink(tokenHash);
@@ -643,6 +713,12 @@ export function createRealOpsServer(config: RealOpsConfig): Server {
         return;
       }
 
+      // A GET only shows the button: a link previewer must not spend the link (REVISION-29DIC WEB-15).
+      if (method === "GET") {
+        sendHtml(response, 200, confirmLinkPage(token));
+        return;
+      }
+
       // The redemption *is* the write, so a replay loses the race instead of
       // tying it.
       const redeemed = await config.store.redeemMagicLink(tokenHash, now());
@@ -655,7 +731,8 @@ export function createRealOpsServer(config: RealOpsConfig): Server {
       return;
     }
 
-    if (method === "GET" && pathname === "/salir") {
+    // POST only: a GET (an <img src> on another site) must not end someone's session (REVISION-29DIC WEB-16).
+    if (method === "POST" && pathname === "/salir") {
       const sessionId = readCookie(request, SESSION_COOKIE);
       if (sessionId !== undefined) await config.store.deleteSession(sessionId);
       redirect(response, "/", { "set-cookie": cookieFor("", 0, secure) });

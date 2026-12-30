@@ -16,6 +16,7 @@ import { connect } from "node:net";
 
 import { filterEnv } from "./env-filter.js";
 import type { AppTarget } from "./hosts.js";
+import { GatewayError } from "./errors.js";
 
 export interface SpawnedApp {
   readonly target: AppTarget;
@@ -63,7 +64,7 @@ export async function waitForPort(port: number, timeoutMs: number): Promise<void
   for (;;) {
     if (await answers(port)) return;
     if (Date.now() >= deadline) {
-      throw new Error(`nothing answered on 127.0.0.1:${port} within ${timeoutMs}ms`);
+      throw new GatewayError("StartupTimeout", `nothing answered on 127.0.0.1:${port} within ${timeoutMs}ms`);
     }
     await new Promise((resolveDelay) => setTimeout(resolveDelay, 200));
   }

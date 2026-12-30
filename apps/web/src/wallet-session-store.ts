@@ -24,6 +24,7 @@ import { Pool } from "pg";
 import { z } from "zod";
 
 import { logError } from "./logging.js";
+import { buildPgSsl } from "./pg-ssl.js";
 
 export interface WalletSessionStoreOptions {
   readonly connectionString: string;
@@ -147,13 +148,9 @@ export async function createPostgresWalletSessionStore(
   options: WalletSessionStoreOptions,
 ): Promise<WalletSessionStore> {
   const { connectionString } = options;
-  const postgresCa = process.env.POSTGRES_CA_CERT;
   const pool = new Pool({
     connectionString,
-    ssl:
-      postgresCa === undefined || postgresCa === ""
-        ? { rejectUnauthorized: false }
-        : { ca: postgresCa, rejectUnauthorized: true },
+    ssl: buildPgSsl(),
   });
   // An idle client the server drops is emitted here; unlistened, it crashes the process.
   pool.on("error", (error) => logError("[wallet-session-store] idle Postgres client failed", error));

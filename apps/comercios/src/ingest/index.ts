@@ -195,11 +195,11 @@ async function crawl(store: Store, fetcher: Fetcher, limit: number, notes: strin
 }
 
 /** Sitemaps from robots.txt and the usual places, followed one level into indexes; product-looking URLs first. */
-async function productUrlsFromSitemaps(store: Store, fetcher: Fetcher, notes: string[]): Promise<string[]> {
+export async function productUrlsFromSitemaps(store: Store, fetcher: Fetcher, notes: string[]): Promise<string[]> {
   const candidates = new Set<string>();
   try {
     const robots = await fetcher.text(`${store.origin}/robots.txt`);
-    for (const m of robots.body.matchAll(/^\s*sitemap:\s*(\S+)/gim)) candidates.add(m[1]!);
+    for (const m of robots.body.matchAll(/^\s*sitemap:\s*(\S+)/gim)) if (sameSite(m[1]!, store.origin)) candidates.add(m[1]!);
   } catch {
     /* robots.txt is optional */
   }
@@ -223,7 +223,7 @@ async function productUrlsFromSitemaps(store: Store, fetcher: Fetcher, notes: st
     const locs = sitemapLocs(body);
     if (/<sitemapindex/i.test(body)) {
       // Product sitemaps first; skip images, posts, pages and categories when the index names them.
-      const ranked = locs.filter((l) => !/image|post|page|categor|blog|author|tag|manufacturer|supplier|cms/i.test(l));
+      const ranked = locs.filter((l) => sameSite(l, store.origin) && !/image|post|page|categor|blog|author|tag|manufacturer|supplier|cms/i.test(l));
       ranked.sort((a, b) => Number(/product|producto/i.test(b)) - Number(/product|producto/i.test(a)));
       queue.unshift(...ranked);
     } else {

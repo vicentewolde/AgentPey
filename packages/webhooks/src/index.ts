@@ -143,7 +143,8 @@ export async function deliverWebhook(input: WebhookDeliveryInput): Promise<Webho
       // Anything below 500 that is not a success: the endpoint answered, and
       // answered no. Re-sending the identical body will get the identical
       // answer.
-      if (outcome.status < 500) {
+      // 408 (Request Timeout) and 429 (Too Many Requests) are the exceptions: the endpoint asked us to try again.
+      if (outcome.status < 500 && outcome.status !== 408 && outcome.status !== 429) {
         return { delivered: false, attempts: attempt, lastError, retryable: false };
       }
     } else {
@@ -166,8 +167,8 @@ export function createFailedDeliveryQueue(): FailedDeliveryQueue {
   return {
     async deliver(input) {
       const result = await deliverWebhook(input);
-      const maxAttempts = input.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
-      if (!result.delivered && result.attempts === maxAttempts) {
+      // Any delivery that ended undelivered is recorded: a 4xx answer stops at attempt 1 and used to be lost.
+      if (!result.delivered) {
         failedDeliveries.push({
           ...result,
           url: input.url,

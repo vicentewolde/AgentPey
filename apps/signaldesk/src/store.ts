@@ -32,6 +32,16 @@ export interface DeliveryRecord {
 }
 
 /** Everything the merchant persists. Narrow on purpose — no reads of anyone else's data. */
+/**
+ * Credits that belong to one delivery. They are granted **in the same atomic write that records the delivery**, and
+ * only by the caller that inserted it: a retry, a concurrent duplicate or a failed write can never grant them twice
+ * or leave them granted with no delivery (REVISION-29DIC WEB-21).
+ */
+export interface CreditGrant {
+  readonly account: string;
+  readonly amount: number;
+}
+
 export interface SignalDeskStore {
   /**
    * Records one delivery. The payment transaction is the key of record: a
@@ -39,7 +49,7 @@ export interface SignalDeskStore {
    * retried request with the same transaction gets the same delivery back
    * rather than a second artefact.
    */
-  recordDelivery(paymentTx: string, record: DeliveryRecord): Promise<DeliveryRecord>;
+  recordDelivery(paymentTx: string, record: DeliveryRecord, grant?: CreditGrant): Promise<DeliveryRecord>;
   findDelivery(deliveryId: string): Promise<DeliveryRecord | undefined>;
   findDeliveryByPayment(paymentTx: string): Promise<DeliveryRecord | undefined>;
   /** Adds to an account's balance and returns the new total. */
@@ -54,11 +64,12 @@ export function createMemoryStore(): SignalDeskStore {
   const credits = new Map<string, number>();
 
   return {
-    async recordDelivery(paymentTx, record) {
+    async recordDelivery(paymentTx, record, grant) {
       const existing = byPaymentTx.get(paymentTx);
       if (existing !== undefined) return existing;
       byPaymentTx.set(paymentTx, record);
       byDeliveryId.set(record.deliveryId, record);
+      if (grant !== undefined) credits.set(grant.account, (credits.get(grant.account) ?? 0) + grant.amount);
       return record;
     },
     async findDelivery(deliveryId) {
@@ -139,23 +150,42 @@ function toRecord(row: DeliveryRow): DeliveryRecord {
  */
 export function createPostgresStore(client: SqlClient): SignalDeskStore {
   return {
-    async recordDelivery(paymentTx, record) {
-      await client.query(
-        `insert into signaldesk_deliveries
-           (delivery_id, payment_tx, product_id, buyer, artifact, artifact_hash, receipt, delivered_at)
-         values ($1, $2, $3, $4, $5, $6, $7, $8)
-         on conflict (payment_tx) do nothing`,
-        [
-          record.deliveryId,
-          paymentTx,
-          record.productId,
-          record.buyer,
-          record.artifact,
-          record.artifactHash,
-          JSON.stringify(record.signedReceipt),
-          record.deliveredAt.toISOString(),
-        ],
-      );
+    async recordDelivery(paymentTx, record, grant) {
+      const values = [
+        record.deliveryId,
+        paymentTx,
+        record.productId,
+        record.buyer,
+        record.artifact,
+        record.artifactHash,
+        JSON.stringify(record.signedReceipt),
+        record.deliveredAt.toISOString(),
+      ];
+      if (grant === undefined) {
+        await client.query(
+          `insert into signaldesk_deliveries
+             (delivery_id, payment_tx, product_id, buyer, artifact, artifact_hash, receipt, delivered_at)
+           values ($1, $2, $3, $4, $5, $6, $7, $8)
+           on conflict (payment_tx) do nothing`,
+          values,
+        );
+      } else {
+        // One statement, so one transaction: the credits are added only for the caller whose insert won.
+        await client.query(
+          `with inserted as (
+             insert into signaldesk_deliveries
+               (delivery_id, payment_tx, product_id, buyer, artifact, artifact_hash, receipt, delivered_at)
+             values ($1, $2, $3, $4, $5, $6, $7, $8)
+             on conflict (payment_tx) do nothing
+             returning 1
+           )
+           insert into signaldesk_credits (account, balance)
+             select $9, $10 from inserted
+           on conflict (account) do update
+             set balance = signaldesk_credits.balance + excluded.balance, updated_at = now()`,
+          [...values, grant.account, grant.amount],
+        );
+      }
 
       const stored = await this.findDeliveryByPayment(paymentTx);
       if (stored === undefined) {

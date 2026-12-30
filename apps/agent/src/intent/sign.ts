@@ -123,6 +123,9 @@ function decodePayload(jws: string): unknown {
   }
 }
 
+/** The longest an intent may live between `issuedAt` and `expiresAt`. The default is 15 minutes. */
+export const MAX_INTENT_LIFETIME_SECONDS = 3600;
+
 /**
  * Verifies an intent's signature and its window. Offline, always.
  *
@@ -189,6 +192,16 @@ export async function verifyIntent(
 
   // Full schema validation runs only on bytes the agent actually signed.
   const intent = parseIntent(JSON.parse(Buffer.from(payload).toString("utf8")) as unknown);
+
+  // An intent "goes stale on purpose": a lifetime far beyond what the code that builds intents ever asks for
+  // (DEFAULT_INTENT_TTL_SECONDS) is not one of ours, and would let an agent that writes issuedAt/expiresAt itself
+  // keep a stale date usable (REVISION-29DIC COR-07).
+  const lifetimeMs = new Date(intent.expiresAt).getTime() - new Date(intent.issuedAt).getTime();
+  if (lifetimeMs < 0 || lifetimeMs > MAX_INTENT_LIFETIME_SECONDS * 1000) {
+    throw new AgentPassError("InvalidIntent", "the intent's lifetime is outside what an intent may have", {
+      details: { issuedAt: intent.issuedAt, expiresAt: intent.expiresAt, maxSeconds: MAX_INTENT_LIFETIME_SECONDS },
+    });
+  }
 
   // Signature before clock, for the same reason phase 1 does it: otherwise a
   // forged *and* stale intent reports as "expired" and hides the forgery.

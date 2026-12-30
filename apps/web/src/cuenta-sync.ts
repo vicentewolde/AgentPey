@@ -17,6 +17,7 @@ import { AgentPassError, verifyStellarMessage } from "@agentpass/core";
 import { StrKey } from "@stellar/stellar-sdk";
 import { Pool } from "pg";
 import { z } from "zod";
+import { buildPgSsl } from "./pg-ssl.js";
 
 export const CUENTA_PATHS = ["/api/cuenta/sesion", "/api/cuenta/boveda"] as const;
 export const CUENTA_TOKEN_TTL_MS = 30 * 24 * 60 * 60_000;
@@ -177,10 +178,9 @@ create table if not exists cuenta_bovedas (
 );`;
 
 export async function createPostgresCuentaStore(options: { readonly connectionString: string }): Promise<CuentaStore> {
-  const postgresCa = process.env.POSTGRES_CA_CERT;
   const pool = new Pool({
     connectionString: options.connectionString,
-    ssl: postgresCa === undefined || postgresCa === "" ? { rejectUnauthorized: false } : { ca: postgresCa, rejectUnauthorized: true },
+    ssl: buildPgSsl(),
   });
   pool.on("error", () => undefined); // an idle client the server drops must not crash the process
   try {

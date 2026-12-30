@@ -108,6 +108,10 @@ export const agentPayMandateSchema = z.strictObject({
    * tooling can read it.
    */
   credentialStatus: credentialStatusSchema,
+}).refine((mandate) => Date.parse(mandate.validUntil) >= Date.parse(mandate.validFrom), {
+  // A window that ends before it begins can never be in force (REVISION-29DIC COR-16).
+  message: "validUntil must not be before validFrom",
+  path: ["validUntil"],
 });
 
 export type AgentPayMandate = z.infer<typeof agentPayMandateSchema>;

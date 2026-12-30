@@ -9,6 +9,8 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
+import { AgentPassError } from "@agentpass/core";
+
 import { createAgentPeyClient } from "./agentpey.js";
 import { createRealOpsServer, type MagicLinkDelivery } from "./app.js";
 import { createMemoryStore, EMAIL_RETENTION_DAYS, type RealOpsStore } from "./accounts.js";
@@ -16,6 +18,7 @@ import { createPostgresStore, REALOPS_SCHEMA_SQL, sweepExpired, sweepStaleEmails
 import type { PilotTargets } from "./permissions.js";
 import { createBazaarCatalog } from "./bazaar-catalog.js";
 import { createStorefrontDirectory } from "./storefronts.js";
+import { buildPgSsl } from "./pg-ssl.js";
 
 const ENV_PATH = fileURLToPath(new URL("../../../.env.local", import.meta.url));
 const SWEEP_INTERVAL_MS = 60 * 60 * 1000;
@@ -134,7 +137,7 @@ async function buildStore(): Promise<{ store: RealOpsStore; client?: SqlClient }
   const { Pool } = await import("pg");
   const pool = new Pool({
     connectionString,
-    ssl: connectionString.includes("localhost") ? undefined : { rejectUnauthorized: false },
+    ssl: connectionString.includes("localhost") ? undefined : buildPgSsl(),
   });
   // An idle client the server drops is emitted here; unlistened, it crashes the process.
   pool.on("error", (error) => {
@@ -164,7 +167,7 @@ const delivery: MagicLinkDelivery =
             }),
           });
           if (!response.ok) {
-            throw new Error(`Resend rejected the message: ${response.status}`);
+            throw new AgentPassError("NetworkError", `Resend rejected the message: ${response.status}`, { details: { status: response.status } });
           }
         },
       };
@@ -221,6 +224,7 @@ const server = createRealOpsServer({
   signalDeskUrl,
   baseUrl,
   delivery,
+  allowUnverifiedLogin: env.get("REALOPS_ALLOW_UNVERIFIED_LOGIN") === "1",
   secureCookies: baseUrl.startsWith("https://"),
 });
 
@@ -232,7 +236,11 @@ server.listen(port, () => {
       : `  AgentPey: ${agentpeyBaseUrl}\n`,
   );
   if (delivery.mode === "onscreen") {
-    process.stdout.write("  (no RESEND_API_KEY: links are shown on screen and email is NOT verified)\n");
+    process.stdout.write(
+      env.get("REALOPS_ALLOW_UNVERIFIED_LOGIN") === "1" || !baseUrl.startsWith("https://")
+        ? "  (no RESEND_API_KEY: sign-in is open and email is NOT verified)\n"
+        : "  (no RESEND_API_KEY: sign-in is CLOSED on this https deployment; set RESEND_API_KEY, or REALOPS_ALLOW_UNVERIFIED_LOGIN=1 to accept the risk)\n",
+    );
   }
 });
 

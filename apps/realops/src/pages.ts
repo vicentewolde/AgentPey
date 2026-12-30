@@ -293,7 +293,7 @@ export function layout(input: LayoutInput): string {
       ? `<a href="/agentes">${tr(bilingual("My agents", "Mis agentes"))}</a>` +
         `<a href="/catalogo">${tr(bilingual("Catalogue", "Catálogo"))}</a>` +
         `<a href="/servicios">${tr(bilingual("My services", "Mis servicios"))}</a>` +
-        `<a href="/salir">${tr(bilingual("Sign out", "Salir"))}</a>`
+        `<form method="post" action="/salir" style="display:inline;margin:0"><button type="submit" style="background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;text-decoration:inherit">${tr(bilingual("Sign out", "Salir"))}</button></form>`
       : "";
 
   return `<!doctype html>
@@ -429,6 +429,23 @@ export function signInPage(options: SignInOptions = {}): string {
       )}</p>
     </div>
   </div>
+`,
+  });
+}
+
+/**
+ * What a valid magic link shows on GET: a button, because the redemption is the POST behind it. A mail scanner or
+ * a chat previewer that only fetches the link must not spend it (REVISION-29DIC WEB-15).
+ */
+export function confirmLinkPage(token: string): string {
+  return layout({
+    title: bilingual("Confirm sign in", "Confirmar ingreso"),
+    body: `
+  <h1>${tr(bilingual("Confirm sign in", "Confirmar ingreso"))}</h1>
+  <form class="card" method="post" action="/entrar/${escape(token)}">
+    <p>${tr(bilingual("Press the button to finish signing in on this device.", "Pulsa el botón para terminar de entrar en este dispositivo."))}</p>
+    <button type="submit">${tr(bilingual("Sign in", "Entrar"))}</button>
+  </form>
 `,
   });
 }

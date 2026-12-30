@@ -63,6 +63,9 @@ export type OnboardingRequest = z.infer<typeof onboardingRequestSchema>;
 /** Reads the store's catalogue with the credentials; resolves to how many products are on sale. */
 export type CatalogueReader = (credentials: StoreCredentials) => Promise<number>;
 
+/** The most stores one payout account may register. */
+export const MAX_COMERCIOS_PER_ACCOUNT = 5;
+
 export interface OnboardingDeps {
   comercios: ComercioStore;
   box: SecretBox;
@@ -159,6 +162,12 @@ export async function onboardComercio(payTo: string, input: unknown, deps: Onboa
   }
   if ((await deps.comercios.getBySlug(request.slug)) !== undefined) {
     throw new VitrineeError("SlugUnavailable", `"${request.slug}" is already taken`, { details: { slug: request.slug, reason: "taken" } });
+  }
+
+  // One account cannot open stores without end: each one costs a friendbot funding and a read of someone's platform (VIT-09).
+  const owned = (await deps.comercios.list()).filter((c) => c.payTo === payTo).length;
+  if (owned >= MAX_COMERCIOS_PER_ACCOUNT) {
+    throw new VitrineeError("ValidationError", `one account may register at most ${MAX_COMERCIOS_PER_ACCOUNT} stores`, { details: { max: MAX_COMERCIOS_PER_ACCOUNT } });
   }
 
   // 2. The payout account can receive testnet USDC.

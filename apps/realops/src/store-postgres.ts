@@ -16,6 +16,8 @@
  *   same link cannot both win.
  * - `forgetAccount` nulls the email in one statement; it never reads it first.
  */
+import { createHash } from "node:crypto";
+
 import type {
   Account,
   AgentConfig,
@@ -129,6 +131,14 @@ function toAgent(row: AgentRow): AgentConfig {
   };
 }
 
+/**
+ * What is stored in `realops_sessions.id`: the SHA-256 of the cookie value, so a copy of the table cannot be replayed
+ * as session cookies (REVISION-29DIC WEB-16). Sessions saved before this change no longer match and sign out once.
+ */
+function sessionKey(sessionId: string): string {
+  return createHash("sha256").update(sessionId).digest("hex");
+}
+
 export function createPostgresStore(client: SqlClient): RealOpsStore {
   return {
     async findAccountByEmail(email) {
@@ -203,21 +213,22 @@ export function createPostgresStore(client: SqlClient): RealOpsStore {
       await client.query(
         `insert into realops_sessions (id, account_id, expires_at) values ($1, $2, $3)
          on conflict (id) do nothing`,
-        [session.id, session.accountId, session.expiresAt],
+        [sessionKey(session.id), session.accountId, session.expiresAt],
       );
     },
 
     async findSession(id) {
       const { rows } = await client.query(
         `select id, account_id, expires_at from realops_sessions where id = $1`,
-        [id],
+        [sessionKey(id)],
       );
       const row = rows[0] as { id: string; account_id: string; expires_at: Date } | undefined;
-      return row === undefined ? undefined : { id: row.id, accountId: row.account_id, expiresAt: row.expires_at };
+      // The caller's own id, not the stored hash: the cookie value is what the rest of the app compares with.
+      return row === undefined ? undefined : { id, accountId: row.account_id, expiresAt: row.expires_at };
     },
 
     async deleteSession(id) {
-      await client.query(`delete from realops_sessions where id = $1`, [id]);
+      await client.query(`delete from realops_sessions where id = $1`, [sessionKey(id)]);
     },
 
     async deleteSessionsFor(accountId) {

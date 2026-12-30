@@ -74,7 +74,7 @@ export function fromWooCommerce(storeId: string, p: Json): Product {
     id: String(p.id),
     title: decodeEntities(str(p.name) ?? ""),
     description: htmlToText([str(p.short_description), str(p.description)].filter(Boolean).join("\n")),
-    url: str(p.permalink) ?? "",
+    url: httpUrl(str(p.permalink)) ?? "",
     images: arr(p.images).map((i) => str(obj(i).src)).filter((x): x is string => x !== undefined),
     price,
     compareAtPrice: regular !== undefined && price !== undefined && regular > price ? regular : undefined,
@@ -87,6 +87,20 @@ export function fromWooCommerce(storeId: string, p: Json): Product {
     attributes,
     variants: [],
   };
+}
+
+/**
+ * A product URL goes out as an `href` on public pages, and `escapeHtml` does not stop `javascript:`: only
+ * absolute http(s) URLs from a store's data are kept (COM-10).
+ */
+export function httpUrl(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  try {
+    const u = new URL(value);
+    return u.protocol === "https:" || u.protocol === "http:" ? value : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** VTEX public catalogue `/api/catalog_system/pub/products/search`. */
@@ -111,7 +125,7 @@ export function fromVtex(storeId: string, origin: string, p: Json): Product {
     id: String(p.productId),
     title: decodeEntities(str(p.productName) ?? ""),
     description: htmlToText(str(p.description)),
-    url: str(p.link) ?? `${origin}/${str(p.linkText) ?? ""}/p`,
+    url: httpUrl(str(p.link)) ?? `${origin}/${str(p.linkText) ?? ""}/p`,
     images: items.flatMap((it) => arr(it.images).map((i) => str(obj(i).imageUrl))).filter((x): x is string => x !== undefined).slice(0, 8),
     price,
     compareAtPrice: list !== undefined && price !== undefined && list > price ? list : undefined,
@@ -213,7 +227,7 @@ export function fromProductPage(storeId: string, url: string, html: string): Pro
     id: str(product.productID) ?? str(product.sku) ?? new URL(url).pathname,
     title: decodeEntities(str(product.name) ?? meta(html, "og:title") ?? ""),
     description: htmlToText(str(product.description) ?? meta(html, "og:description")),
-    url: str(product.url) ?? url,
+    url: httpUrl(str(product.url)) ?? url,
     images: images.length > 0 ? images : [meta(html, "og:image")].filter((x): x is string => x !== undefined),
     price: minDefined(prices),
     compareAtPrice: undefined,

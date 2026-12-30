@@ -22,7 +22,7 @@ export async function serveWalletKit(res: ServerResponse, options: { readonly bu
     return;
   }
   res.writeHead(200, WALLET_KIT_HEADERS);
-  createReadStream(bundle).pipe(res);
+  pipeFile(bundle, res);
 }
 
 /** Whether `pathname` asks for a wallet icon (`/wallet-icons/<name>`). */
@@ -39,5 +39,12 @@ export async function serveWalletIcon(pathname: string, res: ServerResponse): Pr
     return;
   }
   res.writeHead(200, { "content-type": "image/png", "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff" });
-  createReadStream(file).pipe(res);
+  pipeFile(file, res);
+}
+
+/** Streams a file and ends the response if the read fails: an unhandled stream error would crash the process. */
+function pipeFile(path: string, res: ServerResponse): void {
+  const stream = createReadStream(path);
+  stream.on("error", () => res.destroy());
+  stream.pipe(res);
 }

@@ -77,13 +77,17 @@ export const handlerConfigSchema = z
   });
 export type StellarX402HandlerConfig = z.infer<typeof handlerConfigSchema>;
 
+/** The longest a store may make a signed payment authorization live. A signature is a cheque dated by the payee otherwise. */
+export const MAX_PAYMENT_TIMEOUT_SECONDS = 300;
+
 export const requirementsSchema = z.looseObject({
   scheme: z.literal("exact"),
   network: z.string(),
   asset: z.string(),
   amount: z.string().regex(/^\d+$/),
   payTo: z.string(),
-  maxTimeoutSeconds: z.number().int().positive(),
+  // The store writes this, and it sets how long the signed authorization stays redeemable: cap it (PAR-09).
+  maxTimeoutSeconds: z.number().int().positive().max(MAX_PAYMENT_TIMEOUT_SECONDS),
   extra: z.record(z.string(), z.unknown()).optional(),
 });
 

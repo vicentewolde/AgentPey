@@ -52,6 +52,8 @@ const text = (s: string, isError = false) => ({ content: [{ type: "text", text: 
 
 /** One JSON-RPC message in, one answer out (undefined for notifications). */
 export function handleMcp(deps: AgentDeps, msg: JsonRpc): unknown {
+  // The body is untrusted JSON: `null`, a number or an array is an invalid request, not a crash.
+  if (msg === null || typeof msg !== "object" || Array.isArray(msg)) return fail(undefined, -32600, "Invalid Request");
   // Stores whose data may be shown: pilots that said yes, and Vicente's own store.
   const pilots = deps.stores.filter((s) => s.source === "piloto" || s.source === "propia");
   switch (msg.method) {

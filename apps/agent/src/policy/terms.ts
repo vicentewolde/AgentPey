@@ -88,9 +88,10 @@ function deny(
  * `allowedPayTo` is the mandate's `grant.payTo` (`M-14`), passed in rather
  * than read from a `Mandate` here: this function does not otherwise know
  * about mandates, and a fourth scalar keeps that true. `undefined` (no list
- * on the mandate) or `terms.payTo` absent (a challenge this adapter maps
- * without one) both mean "nothing signed to check against" — the check is
- * skipped, not vacuously satisfied. A list that is present and empty follows
+ * on the mandate) means "nothing signed to check against" — the check is
+ * skipped, not vacuously satisfied. A list that is present while
+ * `terms.payTo` is absent is refused (COR-01): the signed pin cannot be
+ * verified, so the purchase is not allowed. A list that is present and empty follows
  * `B-1`: it permits no payee.
  */
 export function reconcileTerms(
@@ -142,7 +143,16 @@ export function reconcileTerms(
 
   // 4. Is this a payee the mandate consented to? Only when there is
   //    something signed to check it against (M-14) — see the doc comment.
-  if (allowedPayTo !== undefined && terms.payTo !== undefined) {
+  //    A mandate that pins payees and a challenge that names none cannot be
+  //    reconciled: that is "unverifiable", never "fine" (REVISION-29DIC COR-01).
+  if (allowedPayTo !== undefined) {
+    if (terms.payTo === undefined) {
+      return deny("TermsPayeeNotAllowed", "the mandate pins who may be paid, but the payment terms name no payee", {
+        payTo: null,
+        permitted: allowedPayTo,
+        permitsNothing: allowedPayTo.length === 0,
+      });
+    }
     if (!allowedPayTo.includes(terms.payTo)) {
       return deny("TermsPayeeNotAllowed", "the mandate does not permit paying this account", {
         payTo: terms.payTo,

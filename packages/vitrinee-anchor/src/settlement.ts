@@ -25,11 +25,30 @@ interface HorizonEffect {
 
 const usdc = (e: HorizonEffect): boolean => e.asset_code === USDC_TESTNET.code && e.asset_issuer === USDC_TESTNET.issuer;
 
-export async function checkSettlement(
-  claims: Pick<ReceiptClaims, "settlementTxHash" | "payerAccount" | "merchantAccount" | "amountUSDCAtomic" | "escrow">,
-  options: { horizonUrl: string; fetchImpl?: typeof fetch; attempts?: number },
-): Promise<SettlementCheck> {
-  const fetchImpl = options.fetchImpl ?? fetch;
+type SettlementClaims = Pick<ReceiptClaims, "settlementTxHash" | "payerAccount" | "merchantAccount" | "amountUSDCAtomic" | "escrow">;
+type SettlementOptions = { horizonUrl: string; fetchImpl?: typeof fetch; attempts?: number; timeoutMs?: number };
+
+/** How long one Horizon read may take: a slow node must not hold a verification open (REVISION-29DIC VIT-07). */
+const HORIZON_TIMEOUT_MS = 5_000;
+const EFFECTS_PAGE = 200;
+/** A transaction with more effects than this many pages is not a payment this verifier understands. */
+const EFFECTS_MAX_PAGES = 5;
+
+/**
+ * Never throws: a Horizon that hangs, answers something that is not JSON, or an amount that does not parse is a
+ * failed check with a reason, not a 500 for whoever asked (REVISION-29DIC VIT-07).
+ */
+export async function checkSettlement(claims: SettlementClaims, options: SettlementOptions): Promise<SettlementCheck> {
+  try {
+    return await readSettlement(claims, options);
+  } catch (error) {
+    return { ok: false, reason: `could not read the settlement from Horizon: ${error instanceof Error ? error.message.slice(0, 200) : String(error)}` };
+  }
+}
+
+async function readSettlement(claims: SettlementClaims, options: SettlementOptions): Promise<SettlementCheck> {
+  const rawFetch = options.fetchImpl ?? fetch;
+  const fetchImpl = (url: string): Promise<Response> => rawFetch(url, { signal: AbortSignal.timeout(options.timeoutMs ?? HORIZON_TIMEOUT_MS) });
   const base = options.horizonUrl.replace(/\/+$/, "");
   const attempts = options.attempts ?? 1;
 
@@ -43,9 +62,16 @@ export async function checkSettlement(
   if (tx === undefined) return { ok: false, reason: "settlement transaction not found on Stellar testnet" };
   if (!tx.successful) return { ok: false, reason: "settlement transaction failed on chain", ledger: tx.ledger };
 
-  const res = await fetchImpl(`${base}/transactions/${claims.settlementTxHash}/effects?limit=50`);
-  if (res.status !== 200) return { ok: false, reason: `Horizon effects answered ${res.status}` };
-  const effects = ((await res.json()) as { _embedded: { records: HorizonEffect[] } })._embedded.records;
+  const effects: HorizonEffect[] = [];
+  let next: string | undefined = `${base}/transactions/${claims.settlementTxHash}/effects?limit=${EFFECTS_PAGE}`;
+  for (let page = 0; next !== undefined && page < EFFECTS_MAX_PAGES; page += 1) {
+    const res = await fetchImpl(next);
+    if (res.status !== 200) return { ok: false, reason: `Horizon effects answered ${res.status}` };
+    const body = (await res.json()) as { _embedded: { records: HorizonEffect[] }; _links?: { next?: { href?: string } } };
+    effects.push(...body._embedded.records);
+    // A full page may be followed by another; a short one is the end.
+    next = body._embedded.records.length >= EFFECTS_PAGE ? body._links?.next?.href : undefined;
+  }
 
   const expected = BigInt(claims.amountUSDCAtomic);
   const amountMatches = (e: HorizonEffect): boolean => usdc(e) && e.amount !== undefined && parseDecimal(e.amount, 7) === expected;

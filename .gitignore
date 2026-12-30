@@ -14,6 +14,9 @@ target/
 .env
 .env.local
 .env.*.local
+# any other local variant (.env.production, .env.staging, .env.vitrinee, ...); only the *.example templates are versioned
+.env.*
+!.env*.example
 
 # demo artefact from the README walkthrough
 credential.jws

@@ -132,6 +132,8 @@ export type AgentPassErrorCode =
   | "TermsAmountMismatch"
   /** The mandate's `grant.payTo` does not list the account the venue asks to be paid. */
   | "TermsPayeeNotAllowed"
+  /** An intent already authorised for one total came back with another. */
+  | "IntentContentMismatch"
   /** A `MandateVault` file is not well-formed JSON Lines of vault records. */
   | "VaultCorrupted"
   /** A spend was asked to be released for an intent that has no recorded spend to give back. */
@@ -196,10 +198,16 @@ export type AgentPassErrorCode =
   | "InvalidApiKey"
   /** The API key authenticated, but its `scopes` do not cover this route. */
   | "ScopeNotGranted"
+  /** The key belongs to a partner that was suspended: none of its keys act until it is reactivated (COM-08). */
+  | "PartnerSuspended"
+  /** The tenant was suspended: it cannot spend or authorize anything until it is reactivated (COM-08). */
+  | "TenantSuspended"
   /** A `/v1` route that creates state was called without `Idempotency-Key`. */
   | "IdempotencyKeyRequired"
   /** The same `Idempotency-Key` was replayed with a different request body. */
   | "IdempotencyKeyConflict"
+  | "IdempotencyKeyInProgress"
+  | "PurchaseRecordFailed"
   /** No mandate visible to this partner has that id. */
   | "MandateNotFound"
   /** No consent session visible to this partner has that id. */

@@ -411,9 +411,9 @@ interface WalletProof {
 }
 
 /** What Freighter's `signMessage` produces on the consent and revocation pages. */
-async function walletProof(signer: Keypair): Promise<WalletProof> {
+async function walletProof(signer: Keypair, purpose: "consent" | "revoke"): Promise<WalletProof> {
   const challenge = requireStep(
-    readStep(challengeSchema, await http("POST", `${WEB}/api/wallet/challenge`), "wallet challenge"),
+    readStep(challengeSchema, await http("POST", `${WEB}/api/wallet/challenge?purpose=${purpose}`), "wallet challenge"),
     "wallet challenge",
   );
   return { address: signer.publicKey(), nonce: challenge.nonce, signature: signStellarMessage(signer, challenge.message) };
@@ -429,7 +429,7 @@ function signXdr(xdr: string, signer: Keypair): string {
 const consentPath = (consentId: string): string => `${WEB}/api/consent/${encodeURIComponent(consentId)}`;
 
 async function consentVerify(consentId: string, signer: Keypair): Promise<Step<z.output<typeof verifiedSchema>>> {
-  const proof = await walletProof(signer);
+  const proof = await walletProof(signer, "consent");
   return readStep(verifiedSchema, await http("POST", `${consentPath(consentId)}/wallet-verify`, { json: proof }), "wallet-verify");
 }
 
@@ -585,7 +585,7 @@ type Attempt<T> = ({ readonly ok: true } & T) | { readonly ok: false; readonly s
 /** The whole of `revocar.html`: prove the wallet, prepare, sign, submit. */
 async function revokeHosted(mandateId: string, signer: Keypair): Promise<Attempt<{ readonly revokeTx: string }>> {
   const base = `${WEB}/api/revoke/${encodeURIComponent(mandateId)}`;
-  const prepared = readStep(preparedSchema, await http("POST", `${base}/prepare`, { json: await walletProof(signer) }), "revoke prepare");
+  const prepared = readStep(preparedSchema, await http("POST", `${base}/prepare`, { json: await walletProof(signer, "revoke") }), "revoke prepare");
   if (!prepared.ok) return { ok: false, step: "prepare", code: prepared.code, message: prepared.message };
   const submitted = readStep(
     revokedSchema,

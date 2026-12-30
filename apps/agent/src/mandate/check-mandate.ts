@@ -80,7 +80,7 @@ function deny(
  * asset, this window, this amount — so the reason reported is the most
  * fundamental one that failed.
  */
-export function checkMandate(mandate: AgentPayMandate, intent: PurchaseIntent): MandateDecision {
+export function checkMandate(mandate: AgentPayMandate, intent: PurchaseIntent, at?: Date): MandateDecision {
   const grant = mandate.credentialSubject.grant;
 
   // 1. Does this mandate even empower this agent? Byte-for-byte, per B-3's
@@ -180,6 +180,21 @@ export function checkMandate(mandate: AgentPayMandate, intent: PurchaseIntent): 
       validFrom: mandate.validFrom,
       validUntil: mandate.validUntil,
     });
+  }
+
+  //    `intent.issuedAt` is written by the agent. When the caller has a clock of
+  //    its own (the rail does), the window must hold at that instant too: a
+  //    mandate that ended, or has not begun, by the rail's clock authorises
+  //    nothing however the intent is dated (REVISION-29DIC COR-07).
+  if (at !== undefined) {
+    const now = at.getTime();
+    if (now < validFrom || now > validUntil) {
+      return deny("MandateWindowMismatch", "the mandate is not in force at the time of the purchase", {
+        at: at.toISOString(),
+        validFrom: mandate.validFrom,
+        validUntil: mandate.validUntil,
+      });
+    }
   }
 
   // 9. Is the total within the mandate's perTx? Exact integer arithmetic. A

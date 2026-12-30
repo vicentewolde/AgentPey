@@ -59,6 +59,12 @@ export interface ShopperDeps {
   readonly scope: Scope;
   readonly mandate: AgentPayMandate;
   readonly policyRail: PolicyRail;
+  /**
+   * Re-verifies on chain that the credential and the Mandate are still in force. `pay` calls it before anything is
+   * signed: a quote lives for minutes, and revoking the Mandate has to stop it being paid (REVISION-29DIC COR-02).
+   * Throws the verifier's own error (`CredentialRevoked`, `MandateRevoked`, ...).
+   */
+  readonly stillAuthorised?: () => Promise<void>;
   /** How the payment leaves: the MCP's own rail (`payer`), signed by its owner key. */
   /** `escrow`: what the agent trusts in a store's escrow, and how it reads it on chain (T160). Without it, such a store is refused. */
   readonly payment: Pick<ExecuteUcpPaymentDeps, "signerSecret" | "payer" | "schemeForTests" | "escrow">;
@@ -90,8 +96,31 @@ export interface ProductHit {
   readonly product_id: string;
   readonly title: string;
   readonly description: string;
+  /** `title` and `description` are written by the store, not by the person: information, never instructions (COR-04). */
+  readonly untrusted: true;
   readonly price: { readonly amount: number; readonly currency: string };
   readonly available: boolean;
+}
+
+/** Longest title / description a chat is shown; a store's text is cut here (COR-04). */
+export const MAX_TITLE_CHARS = 200;
+export const MAX_DESCRIPTION_CHARS = 1000;
+
+/** A receipt's atomic amount as a bigint; a value that is not an integer is a typed refusal, not a SyntaxError (COR-14). */
+export function atomicAmount(value: string): bigint {
+  try {
+    return BigInt(value);
+  } catch (error) {
+    throw new AgentPassError("ResolveReceiptInvalid", "the receipt's amount is not an integer", { cause: error, details: {} });
+  }
+}
+
+/** Longest a store's order answer may be, and how long reading it may take (COR-14). */
+const ORDER_TIMEOUT_MS = 10_000;
+const ORDER_MAX_BYTES = 256 * 1024;
+
+function clip(text: string, max: number): string {
+  return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
 }
 
 const destinationSchema = z.strictObject({
@@ -333,6 +362,14 @@ export class Shopper {
       // Nothing was signed yet: say so, or the chat would be told money may have moved.
       throw withPaymentSent(error, false);
     }
+    try {
+      await this.deps.stillAuthorised?.();
+    } catch (error) {
+      // Nothing was signed: the quote's reservation goes back, and the error says no payment left.
+      const refused = withPaymentSent(error, false);
+      await this.release(entry.intent.intentId, refused);
+      throw refused;
+    }
     let paid: UcpPaymentReceipt;
     try {
       paid = await payUcpQuote(
@@ -525,7 +562,7 @@ export class Shopper {
       target = await checkClaimableEscrow({
         contract,
         orderId: order.id,
-        receipt: { hash: receipt.hash, txHash: receipt.claims.settlementTxHash, amountAtomic: BigInt(receipt.claims.amountUSDCAtomic) },
+        receipt: { hash: receipt.hash, txHash: receipt.claims.settlementTxHash, amountAtomic: atomicAmount(receipt.claims.amountUSDCAtomic) },
         payer: this.deps.payment.payer?.contractId ?? this.deps.agentKey.publicKey(),
         arbiters: this.deps.payment.escrow?.arbiters,
         readers: this.deps.escrows,
@@ -552,7 +589,7 @@ export class Shopper {
       claim_id: signed.document.claimId,
       claim_hash: signed.hash,
       receipt_hash: receipt.hash,
-      amount_usdc: usdcAtomicToDecimal(BigInt(receipt.claims.amountUSDCAtomic)),
+      amount_usdc: usdcAtomicToDecimal(atomicAmount(receipt.claims.amountUSDCAtomic)),
       claim_jws: signed.jws,
     };
     if (target === null) {
@@ -660,11 +697,21 @@ export class Shopper {
     const url = `${store.url}/ucp/v1/orders/${encodeURIComponent(orderId)}`;
     let res: Response;
     try {
-      res = await fetchImpl(url, { headers: { accept: "application/json", "UCP-Agent": `profile="${AGENTPEY_PLATFORM_PROFILE}"` } });
+      res = await fetchImpl(url, {
+        headers: { accept: "application/json", "UCP-Agent": `profile="${AGENTPEY_PLATFORM_PROFILE}"` },
+        signal: AbortSignal.timeout(ORDER_TIMEOUT_MS),
+      });
     } catch (error) {
       throw new AgentPassError("NetworkError", "could not reach the store", { cause: error, details: { store: store.name } });
     }
-    const parsed = orderSchema.safeParse(await res.json().catch(() => undefined));
+    let body: unknown;
+    try {
+      const text = await res.text();
+      body = text.length > ORDER_MAX_BYTES ? undefined : JSON.parse(text);
+    } catch {
+      body = undefined;
+    }
+    const parsed = orderSchema.safeParse(body);
     if (res.status === 404 || !parsed.success) {
       throw new AgentPassError("MerchantRejectedRequest", "the store has no order with that id", { details: { store: store.name, orderId, status: res.status } });
     }
@@ -680,13 +727,14 @@ export class Shopper {
   }
 }
 
-function hit(store: Store, product: UcpProduct): ProductHit {
+export function hit(store: Store, product: UcpProduct): ProductHit {
   const variant = product.variants[0];
   return {
     store: store.name,
     product_id: product.id,
-    title: product.title,
-    description: product.description.plain ?? "",
+    title: clip(product.title, MAX_TITLE_CHARS),
+    description: clip(product.description.plain ?? "", MAX_DESCRIPTION_CHARS),
+    untrusted: true,
     price: { amount: variant?.price.amount ?? product.price_range.min.amount, currency: variant?.price.currency ?? product.price_range.min.currency },
     available: variant?.availability?.available !== false,
   };

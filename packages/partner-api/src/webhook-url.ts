@@ -65,26 +65,57 @@ function isPrivateIpv4(address: string): boolean {
   if (a === 192 && b === 168) return true; // RFC 1918
   if (a === 100 && b >= 64 && b <= 127) return true; // RFC 6598, carrier-grade NAT
   if (a === 192 && b === 0) return true; // RFC 6890 special-purpose
+  if (a === 198 && (b === 18 || b === 19)) return true; // RFC 2544 benchmarking, 198.18.0.0/15
   if (a >= 224) return true; // multicast, reserved, broadcast
   return false;
 }
 
-/** The IPv6 equivalent, including the v4-mapped forms that smuggle the ranges above. */
+/** Expands a valid IPv6 literal (with or without an embedded dotted quad) into its eight 16-bit groups. */
+function ipv6Groups(address: string): number[] | undefined {
+  let text = address;
+  const dotted = /^(.*:)(\d+\.\d+\.\d+\.\d+)$/.exec(text);
+  if (dotted?.[1] !== undefined && dotted[2] !== undefined) {
+    const octets = dotted[2].split(".").map((part) => Number.parseInt(part, 10));
+    if (octets.some((octet) => !Number.isInteger(octet) || octet > 255)) return undefined;
+    const [o1 = 0, o2 = 0, o3 = 0, o4 = 0] = octets;
+    text = `${dotted[1]}${((o1 << 8) | o2).toString(16)}:${((o3 << 8) | o4).toString(16)}`;
+  }
+  const halves = text.split("::");
+  if (halves.length > 2) return undefined;
+  const head = halves[0] === "" || halves[0] === undefined ? [] : halves[0].split(":");
+  const tail = halves.length === 2 ? (halves[1] === "" || halves[1] === undefined ? [] : halves[1].split(":")) : [];
+  const missing = 8 - head.length - tail.length;
+  if ((halves.length === 1 && missing !== 0) || missing < 0) return undefined;
+  const groups = [...head, ...Array<string>(halves.length === 2 ? missing : 0).fill("0"), ...tail].map((group) => Number.parseInt(group, 16));
+  if (groups.length !== 8 || groups.some((group) => !Number.isInteger(group) || group < 0 || group > 0xffff)) return undefined;
+  return groups;
+}
+
+function ipv4FromGroups(high: number, low: number): string {
+  return `${high >> 8}.${high & 0xff}.${low >> 8}.${low & 0xff}`;
+}
+
+/** The IPv6 equivalent, including every form that smuggles an IPv4 range (v4-mapped, v4-compatible, NAT64, 6to4). */
 function isPrivateIpv6(address: string): boolean {
   const lower = address.toLowerCase().replace(/^\[|\]$/g, "");
-  if (lower === "::" || lower === "::1") return true; // unspecified, loopback
-  if (lower.startsWith("fe80")) return true; // link-local
-  if (lower.startsWith("fc") || lower.startsWith("fd")) return true; // unique local
-  if (lower.startsWith("ff")) return true; // multicast
+  const groups = ipv6Groups(lower);
+  // Cannot read it: fail closed.
+  if (groups === undefined) return true;
+  const [g0, g1, g2, g3, g4, g5, g6, g7] = groups as [number, number, number, number, number, number, number, number];
 
+  if (g0 >> 8 === 0xff) return true; // multicast ff00::/8
+  if ((g0 & 0xffc0) === 0xfe80) return true; // link-local fe80::/10
+  if ((g0 & 0xfe00) === 0xfc00) return true; // unique local fc00::/7
+  if (g0 === 0x100 && g1 === 0 && g2 === 0 && g3 === 0) return true; // discard-only 100::/64
+
+  const firstFiveZero = g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0;
+  // `::` and `::1` are in here too: the whole ::/96 (v4-compatible, unspecified, loopback) is not public.
+  if (firstFiveZero && g5 === 0) return true;
   // `::ffff:127.0.0.1` and `::ffff:7f00:1` are loopback wearing a v6 hat.
-  const mapped = /^::ffff:(.+)$/.exec(lower);
-  if (mapped?.[1] !== undefined) {
-    const inner = mapped[1];
-    if (isIP(inner) === 4) return isPrivateIpv4(inner);
-    // The hex form: treat anything we cannot read as private, fail-closed.
-    return true;
-  }
+  if (firstFiveZero && g5 === 0xffff) return isPrivateIpv4(ipv4FromGroups(g6, g7));
+  // NAT64 64:ff9b::/96 and 6to4 2002::/16 embed an IPv4 address: judge the embedded one.
+  if (g0 === 0x64 && g1 === 0xff9b && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0) return isPrivateIpv4(ipv4FromGroups(g6, g7));
+  if (g0 === 0x2002) return isPrivateIpv4(ipv4FromGroups(g1, g2));
   return false;
 }
 

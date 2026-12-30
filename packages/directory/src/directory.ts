@@ -252,7 +252,12 @@ export interface RecordIdempotentResponseInput {
   readonly requestHash: string;
   readonly responseStatus: number;
   readonly responseBody: unknown;
+  /** How long a stored response is authoritative; defaults to {@link IDEMPOTENCY_TTL_MS}. */
+  readonly ttlMs?: number;
 }
+
+/** Mirrors `IDEMPOTENCY_TTL_MS` in `@agentpey/partner-api` (24 h); the store only needs it to renew an expired row. */
+export const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 
 // ---- Row mapping ----------------------------------------------------------
 
@@ -703,7 +708,9 @@ export async function createDirectory(options: DirectoryOptions): Promise<Direct
       // timing-safe compare below is belt and braces for the matched row.
       const keyHash = createHash("sha256").update(secret, "utf8").digest("hex");
       const row = await one(
-        "select * from directory_api_keys where key_hash = $1 and revoked_at is null",
+        `select k.* from directory_api_keys k
+         join directory_partners p on p.id = k.partner_id
+         where k.key_hash = $1 and k.revoked_at is null and p.status = 'active'`,
         [keyHash],
         toApiKey,
       );
@@ -795,6 +802,10 @@ export async function createDirectory(options: DirectoryOptions): Promise<Direct
         toPrincipal,
       );
       if (row === undefined) throw wrap("upserting a principal returned no row", undefined, { address: input.address });
+      // COM-15: an address keeps its first DID; a different one is a caller mistake to surface, not to swallow.
+      if (row.did !== input.did) {
+        throw wrap("a principal with this address already exists under a different did", undefined, { address: input.address });
+      }
       return row;
     },
 
@@ -979,6 +990,13 @@ export async function createDirectory(options: DirectoryOptions): Promise<Direct
 
     // ---- mandates -------------------------------------------------------
     async recordMandate(input) {
+      // COM-09: the agent a Mandate is for must be this tenant's own.
+      const owned = await pool.query("select 1 from directory_agents where id = $1 and tenant_id = $2", [input.agentId, input.tenantId]);
+      if ((owned.rowCount ?? 0) === 0) {
+        throw new AgentPassError("AgentNotFound", "no agent of that tenant has that id", {
+          details: { agentId: input.agentId, tenantId: input.tenantId },
+        });
+      }
       const id = newId("mandate");
       // One event id for this change, shared by every endpoint it fans out
       // to; the delivery's own key is `<event id>:<endpoint id>`, which is
@@ -1122,24 +1140,34 @@ export async function createDirectory(options: DirectoryOptions): Promise<Direct
     },
 
     async recordIdempotentResponse(input) {
-      // `on conflict do update` rather than a plain insert: two concurrent
-      // retries of the same key racing here should not surface as a raw
-      // unique-violation to whichever loses — the second write is the same
-      // logical fact (this key's response, recorded), so it is safe to let
-      // it win rather than fail closed as if it were something new.
+      // A first write inserts. A repeated write only takes over a row whose
+      // TTL has run out (and then renews `created_at`, so the key replays
+      // again from now on instead of re-executing forever, COM-01). A row
+      // still inside its TTL is never overwritten: the first response stays
+      // the answer and the existing row is returned, so a racing duplicate
+      // cannot silently replace what the first caller was told.
+      const ttlMs = input.ttlMs ?? IDEMPOTENCY_TTL_MS;
       const row = await one(
         `insert into directory_idempotency (partner_id, key, request_hash, response_status, response_body)
          values ($1, $2, $3, $4, $5)
          on conflict (partner_id, key) do update set
+           created_at = now(),
            request_hash = excluded.request_hash,
            response_status = excluded.response_status,
            response_body = excluded.response_body
+         where directory_idempotency.created_at <= now() - ($6 * interval '1 millisecond')
          returning *`,
-        [input.partnerId, input.key, input.requestHash, input.responseStatus, JSON.stringify(input.responseBody)],
+        [input.partnerId, input.key, input.requestHash, input.responseStatus, JSON.stringify(input.responseBody), ttlMs],
         toIdempotencyRecord,
       );
-      if (row === undefined) throw wrap("recording an idempotent response returned no row", undefined, { partnerId: input.partnerId });
-      return row;
+      if (row !== undefined) return row;
+      const existing = await one(
+        "select * from directory_idempotency where partner_id = $1 and key = $2",
+        [input.partnerId, input.key],
+        toIdempotencyRecord,
+      );
+      if (existing === undefined) throw wrap("recording an idempotent response returned no row", undefined, { partnerId: input.partnerId });
+      return existing;
     },
 
     // ---- consent sessions (T51) --------------------------------------------
@@ -1170,6 +1198,14 @@ export async function createDirectory(options: DirectoryOptions): Promise<Direct
     },
 
     async createPurchase(input) {
+      // COM-09: the purchase's partner is the tenant's own partner; a caller mixing the two
+      // cannot record a purchase (and fire its webhooks) under the wrong partner.
+      const owned = await pool.query("select 1 from directory_tenants where id = $1 and partner_id = $2", [input.tenantId, input.partnerId]);
+      if ((owned.rowCount ?? 0) === 0) {
+        throw new AgentPassError("TenantNotFound", "no tenant of that partner has that id", {
+          details: { tenantId: input.tenantId, partnerId: input.partnerId },
+        });
+      }
       const id = newId("purchase");
       const eventId = newId("webhookEvent");
       // `payment.settled` or `payment.refused`, chosen from the row's own

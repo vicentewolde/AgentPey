@@ -1,3 +1,4 @@
+import { GatewayError } from "./errors.js";
 /**
  * Which internal app answers for which public hostname, and exactly which of
  * this container's environment variables that app is allowed to see (T86).
@@ -169,6 +170,8 @@ export const VITRINEE_TARGET: AppTarget = {
     FACILITATOR_API_KEY: "VITRINEE_FACILITATOR_API_KEY",
     RECEIPT_REGISTRY_ID: "VITRINEE_RECEIPT_REGISTRY_ID",
     ORDERS_FILE: "VITRINEE_ORDERS_FILE",
+    // The operator's bearer token for `GET /orders` and `POST /orders/:id/fulfil` (REVISION-29DIC VIT-02); 24+ characters.
+    ORDERS_ADMIN_TOKEN: "VITRINEE_ORDERS_ADMIN_TOKEN",
     // T103, the multi-merchant platform. `DATABASE_URL` here is Vitrinee's
     // own role, limited to its own schema (C-143): the child reads it under
     // the generic name, and the container's `DATABASE_URL` (AgentPey's) is
@@ -318,7 +321,7 @@ export function buildHostMap(config: HostMapConfig): HostMap {
   for (const [host, target] of entries) {
     const key = host.toLowerCase();
     if (map.has(key)) {
-      throw new Error(`two apps are configured for the same host "${key}" — one of them would never be reachable`);
+      throw new GatewayError("ConfigError", `two apps are configured for the same host "${key}" — one of them would never be reachable`);
     }
     map.set(key, target);
   }

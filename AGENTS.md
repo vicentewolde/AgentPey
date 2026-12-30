@@ -42,8 +42,8 @@ test roto.
 **El reparto de claves entre las apps desplegadas, desde 2026-09-14 (T86):**
 no modifiques `apps/gateway/src/hosts.ts` (en particular `envKeys`),
 `apps/gateway/src/env-filter.ts` ni `render.yaml` sin que el usuario o Claude
-Code lo pidan explícitamente. Las tres apps del piloto corren en un solo
-servicio de Render, que tiene un único juego de variables con todos los
+Code lo pidan explícitamente. Las apps del piloto corren en un solo
+contenedor (antes servicio de Render), que tiene un único juego de variables con todos los
 secretos. Esos archivos deciden qué claves recibe cada app. Agregar una clave
 de AgentPey a la lista de SignalDesk, por ejemplo, rompería en la práctica la
 separación que hace creíble al comercio (`C-88`, `C-114`), aunque ningún código
@@ -104,6 +104,17 @@ Desde T143 (`R-23`), `packages/wallet-kit` es la capa de wallets de las cinco
 pantallas de firma (consentimiento, revocación, respuesta a una disputa, portal
 de comercios, inicio de sesión del MCP): firma de wallet, perímetro de `P-10`.
 Ninguna pantalla carga scripts de un CDN; no agregues uno.
+
+**Fases 10 y 11:** la Fase 10 (compras protegidas con la comunidad) se cerró el
+2026-12-03 (`P-28`). La Fase 11 (Cuenta global: libreta cifrada sincronizada con la
+wallet, `docs/fase-11-cuenta-global/SPEC.md`, `P-29`) está abierta desde el 2026-12-04
+y toca autenticación y firma de wallet: tampoco es delegable sin el visto bueno de
+Claude Code o del usuario.
+
+**Dónde corre (desde 2026-12-28):** AgentPey ya no está en Render, corre en el
+servidor del usuario (Dell) detrás de un túnel de Cloudflare. Un push a `main` ya no
+despliega solo. Las rutas `~/dev/AgentPay*` de este archivo son las del Mac del
+usuario; en el Dell el repo vive en `~/agentes/AgentPay`.
 
 **Fase 9, desde 2026-10-14 (`P-19`):** el spec es
 [`docs/fase-9-compra-protegida/SPEC.md`](docs/fase-9-compra-protegida/SPEC.md).

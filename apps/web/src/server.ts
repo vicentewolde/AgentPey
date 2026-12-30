@@ -32,7 +32,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { extname, join, resolve } from "node:path";
+import { extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { CredentialRequest, Scope } from "@agentpass/core";
@@ -119,6 +119,8 @@ import { ensureSharedPayerIdentity, ensureVisitorTenant } from "./shared-identit
 import { ensureTenantAgent } from "./tenant-agent.js";
 import { ensureTenantPolicyRail } from "./tenant-rail.js";
 import { executeTenantPurchase, previewTenantPurchase } from "./tenant-purchase.js";
+import { createSessionRegistry } from "./session-registry.js";
+import { clientAddress } from "./client-address.js";
 import { drainWebhooks, resolveHostAddresses } from "./webhook-drain.js";
 import { readTenantActivity } from "./tenant-activity.js";
 import { createStoresDirectory, type StoresPage } from "./stores-directory.js";
@@ -141,8 +143,10 @@ import {
   SESSION_COOKIE,
   WALLET_CHALLENGE_TTL_MS,
   challengeMessage,
+  isChallengePurpose,
   isValidSessionId,
   parseCookies,
+  sessionCookieHeader,
 } from "./wallet-session.js";
 
 const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
@@ -224,7 +228,18 @@ interface DemoSession {
   readonly tenantAgentId: string | undefined;
 }
 
-const sessions = new Map<string, DemoSession>();
+/** Demo sessions: at most 500 live, each for at most 6 hours (REVISION-29DIC WEB-03). */
+const sessions = createSessionRegistry<DemoSession>({ maxEntries: 500, ttlMs: 6 * 60 * 60 * 1000 });
+/** `POST /api/session/start` signs an on-chain credential and anchors a Mandate: 10 per address per hour, 200 in all. */
+const sessionStartLimiter = createAuditRequestLimiter({ maxPerWindow: 10, windowMs: 60 * 60 * 1000 });
+const sessionStartGlobalLimiter = createAuditRequestLimiter({ maxPerWindow: 200, windowMs: 60 * 60 * 1000 });
+/** Anonymous writers to Postgres: one challenge row or one Cuenta session row per call (REVISION-29DIC WEB-09). */
+const challengeLimiter = createAuditRequestLimiter({ maxPerWindow: 30, windowMs: 60 * 60 * 1000 });
+const cuentaSessionLimiter = createAuditRequestLimiter({ maxPerWindow: 30, windowMs: 60 * 60 * 1000 });
+
+function tooManyRequests(res: ServerResponse): void {
+  sendJson(res, 429, { ok: false, code: "RateLimited", message: "too many requests from this address, try again later" }, { "retry-after": "3600" });
+}
 
 // ---- Wallet connect (T34), wallet-signed Mandate (T35), hosted consent
 // sessions (T51) — all on Postgres since T69 (`G12`). `PendingWalletSession`/
@@ -295,8 +310,9 @@ function getSession(req: IncomingMessage): DemoSession | undefined {
   return sessionId === undefined ? undefined : sessions.get(sessionId);
 }
 
-function withSessionCookie(res: ServerResponse, sessionId: string): void {
-  res.setHeader("set-cookie", `${SESSION_COOKIE}=${sessionId}; Path=/; HttpOnly; SameSite=Lax`);
+async function withSessionCookie(req: IncomingMessage, res: ServerResponse, sessionId: string): Promise<void> {
+  const secure = resolveBaseUrl(req, await readEnv()).startsWith("https://");
+  res.setHeader("set-cookie", sessionCookieHeader(sessionId, secure));
 }
 
 async function readScope(): Promise<CredentialRequest> {
@@ -693,7 +709,7 @@ async function startConsentSession(consentSessionId: string): Promise<StartConse
   const walletSessionStore = await getWalletSessionStore(env);
   const walletAddress = await walletSessionStore.getWalletAddressForConsentSession(consentSessionId);
   if (walletAddress === undefined) {
-    throw new AgentPassError("ConfigError", "conectá la wallet primero", { details: { consentSessionId } });
+    throw new AgentPassError("ConfigError", "conecta la wallet primero", { details: { consentSessionId } });
   }
 
   const directory = await getDirectory(env);
@@ -1147,11 +1163,28 @@ async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknow
     size += (chunk as Buffer).length;
     if (size <= MAX_JSON_BODY_BYTES) chunks.push(chunk as Buffer);
   }
-  if (chunks.length === 0 || size > MAX_JSON_BODY_BYTES) return {};
+  if (size > MAX_JSON_BODY_BYTES) throw requestRejected(413, "the request body is larger than 1 MB");
+  if (chunks.length === 0) return {};
   try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown>;
+    const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new SyntaxError("not an object");
+    return parsed as Record<string, unknown>;
   } catch {
-    return {};
+    throw requestRejected(400, "the request body is not a JSON object");
+  }
+}
+
+/** An error the client caused, carrying the HTTP status the catch-all should answer (REVISION-29DIC WEB-20). */
+function requestRejected(httpStatus: 400 | 413, message: string): AgentPassError {
+  return new AgentPassError("InvalidArguments", message, { details: { httpStatus } });
+}
+
+/** `decodeURIComponent` for a path segment: a malformed escape is a 400, not a 500 (REVISION-29DIC WEB-14). */
+function decodeSegment(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    throw requestRejected(400, "the path holds a malformed percent escape");
   }
 }
 
@@ -1237,12 +1270,13 @@ async function serveStatic(pathname: string, res: ServerResponse, host: string |
   // No user input reaches this join beyond the URL pathname of a same-origin
   // GET, and every route below is fixed — but refuse a path that escapes
   // PUBLIC_DIR outright rather than trust that.
-  if (!filePath.startsWith(PUBLIC_DIR)) {
+  if (!filePath.startsWith(PUBLIC_DIR + sep)) {
     sendJson(res, 400, { code: "InvalidArguments", message: "bad path" });
     return;
   }
+  // A directory (`/brand`, `/img`, `/ucp`...) exists but is not a file: answer 404, never stream it (REVISION-29DIC WEB-01).
   try {
-    await stat(filePath);
+    if (!(await stat(filePath)).isFile()) throw new Error("not a file");
   } catch {
     sendJson(res, 404, { code: "NotFound", message: `no route for ${pathname}` });
     return;
@@ -1252,7 +1286,13 @@ async function serveStatic(pathname: string, res: ServerResponse, host: string |
     // Platforms fetch the UCP schemas to validate a profile, possibly from a browser.
     ...(relative.startsWith("/ucp/") ? { "access-control-allow-origin": "*", "cache-control": "public, max-age=300" } : {}),
   });
-  createReadStream(filePath).pipe(res);
+  const stream = createReadStream(filePath);
+  // An unhandled stream error is an uncaught exception that takes the whole gateway down; end the response instead.
+  stream.on("error", (error) => {
+    logError("[static] the file could not be read", error, { filePath });
+    res.destroy();
+  });
+  stream.pipe(res);
 }
 
 /**
@@ -1350,19 +1390,17 @@ function auditRequestStore(): Promise<AuditRequestStore> {
   return auditRequestStorePromise;
 }
 
-/** The visitor's address as Render's proxy reports it (first hop), else the socket's. Only used to count requests. */
-function clientAddress(req: IncomingMessage): string {
-  const forwarded = req.headers["x-forwarded-for"];
-  const first = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(",")[0]?.trim();
-  return first !== undefined && first !== "" ? first : (req.socket.remoteAddress ?? "unknown");
-}
-
 let cuentaStorePromise: Promise<CuentaStore> | undefined;
 let buzonStorePromise: Promise<BuzonStore> | undefined;
 let cuentaLedger: ReturnType<typeof createHorizonLedger> | undefined;
 
 const server = createServer((req, res) => {
   void handle(req, res).catch((error: unknown) => {
+    const rejected = isAgentPassError(error) && error.code === "InvalidArguments" ? error.details.httpStatus : undefined;
+    if (rejected === 400 || rejected === 413) {
+      sendJson(res, rejected, { ok: false, ...errorBody(error) });
+      return;
+    }
     logError("unhandled web request error", error, { method: req.method ?? "unknown", path: req.url ?? "", status: 500 });
     sendJson(res, 500, { ok: false, ...errorBody(error) });
   });
@@ -1547,11 +1585,17 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   }
 
   if (req.method === "POST" && pathname === "/api/wallet/challenge") {
+    const requested = new URL(req.url ?? "/", "http://localhost").searchParams.get("purpose") ?? "session";
+    if (!isChallengePurpose(requested)) {
+      sendJson(res, 400, { ok: false, code: "InvalidArguments", message: "purpose must be one of session, cuenta, consent, revoke or lab" });
+      return;
+    }
+    if (!challengeLimiter.allow(clientAddress(req))) return tooManyRequests(res);
     const nonce = randomUUID();
     const env = await readEnv();
     const walletSessionStore = await getWalletSessionStore(env);
     await walletSessionStore.issueChallenge(nonce, WALLET_CHALLENGE_TTL_MS);
-    sendJson(res, 200, { ok: true, nonce, message: challengeMessage(nonce) });
+    sendJson(res, 200, { ok: true, nonce, message: challengeMessage(nonce, requested) });
     return;
   }
 
@@ -1561,12 +1605,16 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     { method: req.method ?? "GET", pathname, host: req.headers.host, body: () => readJsonBody(req) },
     {
       takeChallenge: async (nonce) => (await getWalletSessionStore(await readEnv())).takeChallenge(nonce),
-      challengeMessage,
+      challengeMessage: (nonce) => challengeMessage(nonce, "lab"),
     },
   );
   if (lab !== undefined) {
     sendJson(res, lab.status, lab.body);
     return;
+  }
+
+  if (req.method === "POST" && pathname === "/api/cuenta/sesion" && !cuentaSessionLimiter.allow(clientAddress(req))) {
+    return tooManyRequests(res);
   }
 
   // T210: Cuenta global's encrypted notebook, filed under the wallet that signs in (`cuenta-sync.ts`).
@@ -1578,7 +1626,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
         return cuentaStorePromise;
       },
       takeChallenge: async (nonce) => (await getWalletSessionStore(await readEnv())).takeChallenge(nonce),
-      challengeMessage,
+      challengeMessage: (nonce) => challengeMessage(nonce, "cuenta"),
     },
   );
   if (cuenta !== undefined) {
@@ -1652,11 +1700,11 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       sendJson(res, 400, {
         ok: false,
         code: "InvalidArguments",
-        message: "ese challenge no existe, ya se usó, o venció — pedí uno nuevo",
+        message: "ese challenge no existe, ya se usó, o venció — pide uno nuevo",
       });
       return;
     }
-    if (!verifyStellarMessage(address, challengeMessage(nonce), signature)) {
+    if (!verifyStellarMessage(address, challengeMessage(nonce, "session"), signature)) {
       sendJson(res, 400, { ok: false, code: "InvalidSignature", message: "la firma no corresponde a esa wallet" });
       return;
     }
@@ -1682,7 +1730,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       });
 
       await walletSessionStore.setWalletAddressForSession(tenant.id, address);
-      withSessionCookie(res, tenant.id);
+      await withSessionCookie(req, res, tenant.id);
       sendJson(res, 200, { ok: true, address });
     } catch (error) {
       logError("wallet verification request failed", error, { method: req.method ?? "unknown", path: pathname, status: 400 });
@@ -1692,9 +1740,12 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   }
 
   if (req.method === "POST" && pathname === "/api/session/start") {
+    if (!sessionStartLimiter.allow(clientAddress(req))) return tooManyRequests(res);
+    // The global ceiling only raises an alarm: rejecting on it would let anyone lock every visitor out for an hour.
+    if (!sessionStartGlobalLimiter.allow("all")) logError("[session] more than 200 demo sessions started in an hour", new Error("session start ceiling reached"), {});
     try {
       const sessionId = readSessionId(req) ?? randomUUID();
-      withSessionCookie(res, sessionId);
+      await withSessionCookie(req, res, sessionId);
       const started = await startSession(sessionId);
 
       if (started.kind === "pending-wallet-consent") {
@@ -1736,7 +1787,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       sendJson(res, 400, {
         ok: false,
         code: "ConfigError",
-        message: "no hay ninguna sesión esperando la firma de la wallet — iniciá primero",
+        message: "no hay ninguna sesión esperando la firma de la wallet — inicia primero",
       });
       return;
     }
@@ -1877,7 +1928,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
 
   const consentReadMatch = /^\/api\/consent\/([^/]+)$/.exec(pathname);
   if (req.method === "GET" && consentReadMatch?.[1] !== undefined) {
-    const consentSessionId = decodeURIComponent(consentReadMatch[1]);
+    const consentSessionId = decodeSegment(consentReadMatch[1]);
     try {
       const env = await readEnv();
       const directory = await getDirectory(env);
@@ -1908,7 +1959,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
 
   const consentVerifyMatch = /^\/api\/consent\/([^/]+)\/wallet-verify$/.exec(pathname);
   if (req.method === "POST" && consentVerifyMatch?.[1] !== undefined) {
-    const consentSessionId = decodeURIComponent(consentVerifyMatch[1]);
+    const consentSessionId = decodeSegment(consentVerifyMatch[1]);
     const body = await readJsonBody(req);
     const address = typeof body.address === "string" ? body.address : undefined;
     const nonce = typeof body.nonce === "string" ? body.nonce : undefined;
@@ -1924,11 +1975,11 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       sendJson(res, 400, {
         ok: false,
         code: "InvalidArguments",
-        message: "ese challenge no existe, ya se usó, o venció — pedí uno nuevo",
+        message: "ese challenge no existe, ya se usó, o venció — pide uno nuevo",
       });
       return;
     }
-    if (!verifyStellarMessage(address, challengeMessage(nonce), signature)) {
+    if (!verifyStellarMessage(address, challengeMessage(nonce, "consent"), signature)) {
       sendJson(res, 400, { ok: false, code: "InvalidSignature", message: "la firma no corresponde a esa wallet" });
       return;
     }
@@ -1962,7 +2013,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
 
   const consentStartMatch = /^\/api\/consent\/([^/]+)\/start$/.exec(pathname);
   if (req.method === "POST" && consentStartMatch?.[1] !== undefined) {
-    const consentSessionId = decodeURIComponent(consentStartMatch[1]);
+    const consentSessionId = decodeSegment(consentStartMatch[1]);
     try {
       const result = await startConsentSession(consentSessionId);
       sendJson(res, 200, { ok: true, ...result });
@@ -1975,7 +2026,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
 
   const consentConsentMatch = /^\/api\/consent\/([^/]+)\/wallet-consent$/.exec(pathname);
   if (req.method === "POST" && consentConsentMatch?.[1] !== undefined) {
-    const consentSessionId = decodeURIComponent(consentConsentMatch[1]);
+    const consentSessionId = decodeSegment(consentConsentMatch[1]);
     const env = await readEnv();
     const walletSessionStore = await getWalletSessionStore(env);
     const pending = await walletSessionStore.getPendingConsentSession(consentSessionId);
@@ -2006,7 +2057,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
 
   const consentAnchorMatch = /^\/api\/consent\/([^/]+)\/wallet-anchor$/.exec(pathname);
   if (req.method === "POST" && consentAnchorMatch?.[1] !== undefined) {
-    const consentSessionId = decodeURIComponent(consentAnchorMatch[1]);
+    const consentSessionId = decodeSegment(consentAnchorMatch[1]);
     const env = await readEnv();
     const walletSessionStore = await getWalletSessionStore(env);
     const pending = await walletSessionStore.getPendingConsentSession(consentSessionId);
@@ -2082,7 +2133,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (req.method === "POST" && pathname === "/api/session/buy") {
     const current = getSession(req);
     if (current === undefined) {
-      sendJson(res, 400, { ok: false, code: "ConfigError", message: "no active session — iniciá primero" });
+      sendJson(res, 400, { ok: false, code: "ConfigError", message: "no active session — inicia primero" });
       return;
     }
     const body = await readJsonBody(req);
@@ -2102,7 +2153,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (req.method === "GET" && pathname === "/api/session/vault") {
     const current = getSession(req);
     if (current === undefined) {
-      sendJson(res, 400, { ok: false, code: "ConfigError", message: "no active session — iniciá primero" });
+      sendJson(res, 400, { ok: false, code: "ConfigError", message: "no active session — inicia primero" });
       return;
     }
     try {
@@ -2118,7 +2169,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (req.method === "POST" && pathname === "/api/session/revoke") {
     const current = getSession(req);
     if (current === undefined) {
-      sendJson(res, 400, { ok: false, code: "ConfigError", message: "no active session — iniciá primero" });
+      sendJson(res, 400, { ok: false, code: "ConfigError", message: "no active session — inicia primero" });
       return;
     }
     try {
@@ -2137,7 +2188,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
   if (req.method === "POST" && pathname === "/api/session/wallet-revoke-submit") {
     const current = getSession(req);
     if (current === undefined) {
-      sendJson(res, 400, { ok: false, code: "ConfigError", message: "no active session — iniciá primero" });
+      sendJson(res, 400, { ok: false, code: "ConfigError", message: "no active session — inicia primero" });
       return;
     }
     const body = await readJsonBody(req);
@@ -2174,7 +2225,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
 
   const revokeReadMatch = /^\/api\/revoke\/([^/]+)$/.exec(pathname);
   if (req.method === "GET" && revokeReadMatch?.[1] !== undefined) {
-    const mandateId = decodeURIComponent(revokeReadMatch[1]);
+    const mandateId = decodeSegment(revokeReadMatch[1]);
     try {
       const directory = await getDirectory(await readEnv());
       sendJson(res, 200, { ok: true, ...(await readPublicView(directory, mandateId, new Date())) });
@@ -2190,7 +2241,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
 
   const revokePrepareMatch = /^\/api\/revoke\/([^/]+)\/prepare$/.exec(pathname);
   if (req.method === "POST" && revokePrepareMatch?.[1] !== undefined) {
-    const mandateId = decodeURIComponent(revokePrepareMatch[1]);
+    const mandateId = decodeSegment(revokePrepareMatch[1]);
     const body = await readJsonBody(req);
     const address = typeof body.address === "string" ? body.address : undefined;
     const nonce = typeof body.nonce === "string" ? body.nonce : undefined;
@@ -2210,7 +2261,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
       // replayed is a challenge, and that is consumed here, once.
       const mandate = await proveOwnership(
         directory,
-        { takeChallenge: (value) => walletSessionStore.takeChallenge(value), challengeMessage },
+        { takeChallenge: (value) => walletSessionStore.takeChallenge(value), challengeMessage: (nonce) => challengeMessage(nonce, "revoke") },
         mandateId,
         { address, nonce, signature },
       );
@@ -2236,7 +2287,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
 
   const revokeSubmitMatch = /^\/api\/revoke\/([^/]+)\/submit$/.exec(pathname);
   if (req.method === "POST" && revokeSubmitMatch?.[1] !== undefined) {
-    const mandateId = decodeURIComponent(revokeSubmitMatch[1]);
+    const mandateId = decodeSegment(revokeSubmitMatch[1]);
     const body = await readJsonBody(req);
     const requestId = typeof body.requestId === "string" ? body.requestId : undefined;
     const signedXdr = typeof body.signedXdr === "string" ? body.signedXdr : undefined;

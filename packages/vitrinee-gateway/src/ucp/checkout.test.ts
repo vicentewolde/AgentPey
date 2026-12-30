@@ -12,7 +12,7 @@ import type { Anchorer } from "../anchoring.js";
 import { createApp } from "../app.js";
 import { OrderStore, type OrderPersistence } from "../orders.js";
 import { FAKE_PAYER, fakeFacilitator, type FakeFacilitator } from "../test/fake-facilitator.js";
-import { AGENTPEY_PLATFORM_PROFILE, MERCHANT, fakePlatformProfiles, fakeRegistry, testConfig } from "../test/fixtures.js";
+import { ADMIN_HEADERS, AGENTPEY_PLATFORM_PROFILE, MERCHANT, fakePlatformProfiles, fakeRegistry, testConfig } from "../test/fixtures.js";
 import { listen } from "../test/listen.js";
 import { UCP_SCHEMA_2026_08_25, addSchema, ucpErrors } from "../test/ucp-schemas.js";
 import type { PlatformProfileReader } from "./platform-profile.js";
@@ -1529,7 +1529,7 @@ describe("the buyer's consent, as far as the store (T149, VT-47)", () => {
       } finally {
         h.adapter.createOrder = working;
       }
-      const retried = await fetch(`${h.url()}/orders/${orderId}/fulfil`, { method: "POST" });
+      const retried = await fetch(`${h.url()}/orders/${orderId}/fulfil`, { method: "POST", headers: ADMIN_HEADERS });
       expect(retried.status).toBe(200);
       const record = recordOf(orderId);
       expect(record.status).toBe("paid");

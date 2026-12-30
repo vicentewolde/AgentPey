@@ -72,6 +72,11 @@ const envSchema = z.object({
    * only of them is delivered by its first download. Unset (the default): every product ships as a parcel.
    */
   DIGITAL_PRODUCTS: optionalString,
+  /**
+   * Bearer token for the store's operator routes, `GET /orders` and `POST /orders/:id/fulfil` (REVISION-29DIC VIT-02).
+   * Unset (the default): those routes answer 401 to everyone. At least 24 characters.
+   */
+  ORDERS_ADMIN_TOKEN: optionalString.pipe(z.string().min(24, "at least 24 characters").optional()),
 });
 
 export interface GatewayConfig {
@@ -109,6 +114,8 @@ export interface GatewayConfig {
   platformPolicy: PlatformPolicy;
   /** Which products are digital, and where each file lives (T188). Empty: none. */
   digitalProducts: DigitalProducts;
+  /** The bearer token of the operator routes (VIT-02), or `undefined`: they are closed to everyone. */
+  ordersAdminToken: string | undefined;
 }
 
 /** The store's escrow as its own contract says it is (T160): published in the profile and the manifest. */
@@ -199,5 +206,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): GatewayConfig 
     payerGuard: { blocked: parseBlockedPayers(e.BLOCKED_PAYERS), limit: parsePayerLimit(e.PAYER_LIMIT) },
     platformPolicy: { requireAp2: parseRequireAp2(e.REQUIRE_AP2), allowedPlatforms: parseAllowedPlatforms(e.ALLOWED_PLATFORMS) },
     digitalProducts: parseDigitalProducts(e.DIGITAL_PRODUCTS),
+    ordersAdminToken: e.ORDERS_ADMIN_TOKEN,
   };
 }

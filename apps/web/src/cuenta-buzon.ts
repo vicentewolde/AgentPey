@@ -16,6 +16,7 @@ import { AgentPassError } from "@agentpass/core";
 import { StrKey } from "@stellar/stellar-sdk";
 import { Pool } from "pg";
 import { z } from "zod";
+import { buildPgSsl } from "./pg-ssl.js";
 
 export const BUZON_PREFIX = "/api/cuenta/buzon";
 /** Deliveries waiting per wallet. The notebook empties the mailbox each time it opens. */
@@ -208,10 +209,9 @@ create table if not exists cuenta_buzon (
 create index if not exists cuenta_buzon_address on cuenta_buzon (address, recibido);`;
 
 export async function createPostgresBuzonStore(options: { readonly connectionString: string }): Promise<BuzonStore> {
-  const postgresCa = process.env.POSTGRES_CA_CERT;
   const pool = new Pool({
     connectionString: options.connectionString,
-    ssl: postgresCa === undefined || postgresCa === "" ? { rejectUnauthorized: false } : { ca: postgresCa, rejectUnauthorized: true },
+    ssl: buildPgSsl(),
   });
   pool.on("error", () => undefined);
   try {

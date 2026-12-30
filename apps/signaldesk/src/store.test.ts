@@ -137,4 +137,22 @@ describe("the Postgres store", () => {
     expect(statements).toHaveLength(1);
     expect(statements[0]).toContain("on conflict (account) do update");
   });
+
+  it("records a delivery and its credits in one statement, the credits only from the insert that won (REVISION-29DIC WEB-21)", async () => {
+    const statements: string[] = [];
+    const client: SqlClient = {
+      async query(text) {
+        statements.push(text.replaceAll(/\s+/g, " ").trim());
+        return { rows: [] };
+      },
+    };
+
+    await createPostgresStore(client)
+      .recordDelivery("tx-1", record("delivery-1", "tx-1"), { account: MERCHANT.publicKey(), amount: 1000 })
+      .catch(() => undefined);
+
+    expect(statements[0]).toContain("with inserted as ( insert into signaldesk_deliveries");
+    expect(statements[0]).toContain("select $9, $10 from inserted");
+    expect(statements[0]).toContain("on conflict (account) do update");
+  });
 });

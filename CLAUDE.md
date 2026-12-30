@@ -47,6 +47,7 @@ imposible de saltar por prompt injection.
 | [docs/fase-9-compra-protegida/BITACORA.md](docs/fase-9-compra-protegida/BITACORA.md) | Bitácora tarea a tarea de la Fase 9, empieza en T157 |
 | [docs/fase-9-compra-protegida/DECISIONES.md](docs/fase-9-compra-protegida/DECISIONES.md) | Decisiones de la Fase 9 (prefijo `X-`) |
 | [docs/fase-10-instaward-comunidad/SPEC.md](docs/fase-10-instaward-comunidad/SPEC.md) | **Cerrada el 2026-12-03 (T182–T209, `P-28`).** Compras protegidas en la tienda Countab (antes Tapline) para el Instaward de noviembre: D1 y D2 cumplidos, el tótem (D3) descartado (`P-27`). [Informe final](docs/fase-10-instaward-comunidad/INFORME-FINAL.md) |
+| [docs/fase-11-cuenta-global/SPEC.md](docs/fase-11-cuenta-global/SPEC.md) | **Abierta desde el 2026-12-04 (T210–T213, `P-29`).** Cuenta global: la libreta cifrada de cuentas de una persona, sincronizada con su wallet en `agentpey.com/cuenta` y en la extensión de Chrome (el servidor solo guarda el documento cifrado). T210–T213 hechas (sincronía cifrada, extensión, ver la wallet, enviar un pago que firma la propia wallet); el panel siguió mejorando en `main` hasta #203 (patrimonio, cripto en varias redes, avisos de cobro). Falta solo la prueba en producción del usuario de T213 |
 | [docs/planificacion-exponential/README.md](docs/planificacion-exponential/README.md) | **El tablero espejo (`P-13`, ajustado por `P-15`):** Exponential como tablero, el repo como registro, el ritual de sincronización y cómo se adaptan las skills `/start-ticket`, `/ship-ticket`, `/to-prd` y `/to-expo`. `SYNC.md` es la tabla hito ↔ ticket |
 | [docs/AGENT_LOG.md](docs/AGENT_LOG.md) | **Leer siempre, antes de tocar nada.** Bitácora corta compartida entre Claude Code y Codex: qué se hizo, en qué branch, qué queda pendiente |
 | [docs/fase-0-fundamentos/metodologia-claude-codex.html](docs/fase-0-fundamentos/metodologia-claude-codex.html) | Resumen visual del protocolo de coordinación Claude Code ↔ Codex — roles, el ciclo vía git, qué hace el usuario en cada punto. Abrir en el navegador |
@@ -101,7 +102,7 @@ ADRs aparte.
    integrable por terceros (multi-tenancy, superficie de API, publicación de
    paquetes) entró en alcance el 2026-09-09, a pedido explícito del
    usuario** — Fase 6, ver `docs/DECISIONES.md` → `P-6` y
-   `docs/fase-6-agentguard-comercializacion/`. **Vitrinee —la puerta del vendedor para comercios reales— y la entrega de AgentPey al hackathon "Find Your Way" entraron en alcance el 2026-09-23, a pedido explícito del usuario** — ver `docs/DECISIONES.md` → `P-12` y `docs/fase-6-agentguard-comercializacion/DECISIONES.md` → `C-130`. **El catálogo de Vitrinee en formato UCP, un payment handler de Stellar para UCP, el Mandato exportado como mandatos AP2 y las disputas v0 entraron en alcance el 2026-09-30, a pedido explícito del usuario** — Fase 7, ver `docs/DECISIONES.md` → `P-14` y `docs/fase-7-estandar-comercio-agentico/SPEC.md`. **Un servidor MCP de AgentPey conectado a Claude y ChatGPT, la conformidad con UCP y UCP `2026-08-25`, AP2 en el checkout, MPP charge, un SDK publicado en npm, el kit de conformidad del medio de pago, más wallets que Freighter, y las pruebas técnicas de resolutores externos, de dots, Muse y Grok Bot, y de pagos de servicios desde una tesorería en Stellar (solo diseño y demo en testnet) entraron en alcance el 2026-10-03, a pedido explícito del usuario** — Fase 8, ver `docs/DECISIONES.md` → `P-16` y `docs/fase-8-agentes-reales/SPEC.md`. **Un contrato de escrow nuevo que retiene el pago de una compra y lo libera o reembolsa por veredicto, el recibo atado a su pago en la red, el reclamo del chat que abre la disputa en la red, la respuesta del comercio sin archivos, el despacho que abre la ventana de liberación y los webhooks de disputa, con sus despliegues en testnet, entraron en alcance el 2026-10-14, a pedido explícito del usuario** — Fase 9, ver `docs/DECISIONES.md` → `P-19` y `docs/fase-9-compra-protegida/SPEC.md`. **Las compras protegidas con la comunidad (confirmación del comprador, evidencia sellada, una cuenta de gasto por persona, la tienda Tapline) y un tótem de llegada a eventos con NFC y QR, en testnet, entraron en alcance el 2026-11-10, a pedido explícito del usuario, con el spec aprobado: las tareas empiezan al arrancar el sprint (11-nov → 10-dic, según el usuario) y solo si el capítulo aprueba el Instaward** — Fase 10, ver `docs/DECISIONES.md` → `P-24` y `docs/fase-10-instaward-comunidad/SPEC.md`. Sigue fuera: AgentGuard
+   `docs/fase-6-agentguard-comercializacion/`. **Vitrinee —la puerta del vendedor para comercios reales— y la entrega de AgentPey al hackathon "Find Your Way" entraron en alcance el 2026-09-23, a pedido explícito del usuario** — ver `docs/DECISIONES.md` → `P-12` y `docs/fase-6-agentguard-comercializacion/DECISIONES.md` → `C-130`. **El catálogo de Vitrinee en formato UCP, un payment handler de Stellar para UCP, el Mandato exportado como mandatos AP2 y las disputas v0 entraron en alcance el 2026-09-30, a pedido explícito del usuario** — Fase 7, ver `docs/DECISIONES.md` → `P-14` y `docs/fase-7-estandar-comercio-agentico/SPEC.md`. **Un servidor MCP de AgentPey conectado a Claude y ChatGPT, la conformidad con UCP y UCP `2026-08-25`, AP2 en el checkout, MPP charge, un SDK publicado en npm, el kit de conformidad del medio de pago, más wallets que Freighter, y las pruebas técnicas de resolutores externos, de dots, Muse y Grok Bot, y de pagos de servicios desde una tesorería en Stellar (solo diseño y demo en testnet) entraron en alcance el 2026-10-03, a pedido explícito del usuario** — Fase 8, ver `docs/DECISIONES.md` → `P-16` y `docs/fase-8-agentes-reales/SPEC.md`. **Un contrato de escrow nuevo que retiene el pago de una compra y lo libera o reembolsa por veredicto, el recibo atado a su pago en la red, el reclamo del chat que abre la disputa en la red, la respuesta del comercio sin archivos, el despacho que abre la ventana de liberación y los webhooks de disputa, con sus despliegues en testnet, entraron en alcance el 2026-10-14, a pedido explícito del usuario** — Fase 9, ver `docs/DECISIONES.md` → `P-19` y `docs/fase-9-compra-protegida/SPEC.md`. **Las compras protegidas con la comunidad (confirmación del comprador, evidencia sellada, una cuenta de gasto por persona, la tienda Tapline) y un tótem de llegada a eventos con NFC y QR, en testnet, entraron en alcance el 2026-11-10, a pedido explícito del usuario, con el spec aprobado: las tareas empiezan al arrancar el sprint (11-nov → 10-dic, según el usuario) y solo si el capítulo aprobaba el Instaward; la fase se cerró el 2026-12-03 (`P-28`)** — Fase 10, ver `docs/DECISIONES.md` → `P-24` y `docs/fase-10-instaward-comunidad/SPEC.md`. **Cuenta global (la libreta cifrada de cuentas sincronizada con la wallet, en `agentpey.com/cuenta` y la extensión de Chrome) entró en alcance el 2026-12-04, a pedido explícito del usuario** — Fase 11, ver `docs/DECISIONES.md` → `P-29` y `docs/fase-11-cuenta-global/SPEC.md`. Sigue fuera: AgentGuard
    (monitoreo/kill-switch en tiempo de ejecución) sin alcance definido; la
    cohorte de alumnos, comunidad aliada, demo grabable y formulario de Build
    Award, sin prioridad desde `P-3`; cualquier cosa en mainnet o con rieles
@@ -201,8 +202,21 @@ Las cinco que más fácil se rompen:
 4. **Dinero en enteros** (`bigint`, unidades atómicas) en todo Vitrinee. Sus
    errores son `VitrineeError`, no `AgentPassError`: unificarlos es una decisión
    que se propone, no se toma.
-5. **El deploy vivo de Vitrinee sale todavía del repo viejo**
-   `vicentewolde/Vitrinee`. No archivarlo ni borrarlo hasta T102 (`C-130`).
+5. **El deploy vivo de Vitrinee sale de este repo** (`apps/gateway` sirve
+   `vitrinee.agentpey.com` y las tiendas), desde T102/T103. El repo viejo
+   `vicentewolde/Vitrinee` ya no despliega nada; no lo borres sin que el usuario
+   lo pida. Las tiendas se nombran `<slug>-tienda.agentpey.com` (`P-30`).
+
+## Dónde corre (desde 2026-12-28)
+
+AgentPey ya no corre en Render. Desde el 28-dic-2026 corre en el servidor Dell del
+usuario: un contenedor (`agentpey`, el gateway con todas las apps) más un Postgres
+propio, detrás de un túnel de Cloudflare. El servicio de Render está suspendido y
+se cancela tras unos días estables. **Un push a `main` ya no despliega solo**: la
+actualización en el Dell es manual (`~/agentes/servidor-dell/agentpey/MIGRACION-DB.md`,
+fuera de este repo, trae el comando). `render.yaml` se conserva solo como referencia
+mientras Render no se cancele. Las tiendas de Vitrinee salen como
+`<slug>-tienda.agentpey.com` (`P-30`).
 
 ## Comandos
 
@@ -263,8 +277,10 @@ pnpm run vitrinee:test:contracts
 `vitrinee:check` es typecheck + lint + tests de Vitrinee, sin red. `pnpm test`
 de AgentPey ya incluye los tests de Vitrinee.
 
-`rustup` viene de Homebrew y es keg-only; hace falta
-`export PATH="/opt/homebrew/opt/rustup/bin:$PATH"` para que exista `cargo`.
+En el Mac, `rustup` viene de Homebrew y es keg-only; hace falta
+`export PATH="/opt/homebrew/opt/rustup/bin:$PATH"` para que exista `cargo`. En el
+Dell (Linux) no existe esa ruta: instala la cadena de Rust con `rustup` oficial
+si hace falta compilar los contratos (a 2026-12-29 no está instalada ahí).
 
 `pnpm test` no toca la red. `test:integration` sí — corre el ciclo completo
 contra testnet real y necesita `.env.local` con el contrato desplegado.

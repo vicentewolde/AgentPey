@@ -43,6 +43,15 @@ export function isValidSessionId(value: string | undefined): value is string {
   return value !== undefined && (UUID_RE.test(value) || TENANT_ID_RE.test(value));
 }
 
+/** `decodeURIComponent` that keeps the raw text when the escape is malformed (a cookie must never throw a 500). */
+function safeDecode(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 export function parseCookies(header: string | undefined): Map<string, string> {
   const cookies = new Map<string, string>();
   if (header === undefined) return cookies;
@@ -51,14 +60,40 @@ export function parseCookies(header: string | undefined): Map<string, string> {
     if (eq === -1) continue;
     const key = part.slice(0, eq).trim();
     if (key === "") continue;
-    cookies.set(key, decodeURIComponent(part.slice(eq + 1).trim()));
+    cookies.set(key, safeDecode(part.slice(eq + 1).trim()));
   }
   return cookies;
 }
 
-/** The message a wallet is asked to sign to prove it controls its address. */
-export function challengeMessage(nonce: string): string {
-  return `AgentPey quiere confirmar que controlás esta wallet.\nNonce: ${nonce}`;
+/**
+ * What a signed challenge is for. A signature made for one purpose never verifies at a route that expects another,
+ * because each route recomputes the message with its own purpose (REVISION-29DIC WEB-07).
+ */
+export const WALLET_CHALLENGE_PURPOSES = ["session", "cuenta", "consent", "revoke", "lab"] as const;
+export type WalletChallengePurpose = (typeof WALLET_CHALLENGE_PURPOSES)[number];
+
+export function isChallengePurpose(value: string): value is WalletChallengePurpose {
+  return (WALLET_CHALLENGE_PURPOSES as readonly string[]).includes(value);
+}
+
+const CHALLENGE_SITE = "agentpey.com";
+
+/**
+ * The message a wallet is asked to sign to prove it controls its address. It names the site and the purpose, so the
+ * person sees what they are approving and a signature cannot be replayed for another purpose.
+ */
+export function challengeMessage(nonce: string, purpose: WalletChallengePurpose = "session"): string {
+  return `AgentPey wants to confirm you control this wallet.\nSite: ${CHALLENGE_SITE}\nPurpose: ${purpose}\nNonce: ${nonce}`;
+}
+
+/** How long the browser keeps the session cookie (REVISION-29DIC WEB-05). */
+export const SESSION_COOKIE_MAX_AGE_SECONDS = 8 * 60 * 60;
+
+/** The `Set-Cookie` value for a session: HttpOnly, SameSite=Lax, a lifetime, and `Secure` whenever the site is https. */
+export function sessionCookieHeader(sessionId: string, secure: boolean): string {
+  const flags = ["Path=/", "HttpOnly", "SameSite=Lax", `Max-Age=${SESSION_COOKIE_MAX_AGE_SECONDS}`];
+  if (secure) flags.push("Secure");
+  return `${SESSION_COOKIE}=${sessionId}; ${flags.join("; ")}`;
 }
 
 export const WALLET_CHALLENGE_TTL_MS = 5 * 60_000;

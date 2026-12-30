@@ -26,6 +26,11 @@ import type { DueWebhookDelivery } from "@agentpey/directory";
 import { assertWebhookUrlResolvesPublicly, webhookEventSchema, type ResolveHost } from "@agentpey/partner-api";
 import { deliverWebhook } from "@agentpey/webhooks";
 
+import { createPinnedFetch } from "./pinned-fetch.js";
+
+/** Delivery connects through a lookup that refuses private addresses at connect time (REVISION-29DIC WEB-08). */
+const pinnedFetch = createPinnedFetch();
+
 /**
  * How many times an event is attempted before it is given up on.
  *
@@ -116,7 +121,7 @@ async function deliverOne(deps: WebhookDrainDeps, due: DueWebhookDelivery): Prom
     secret: due.secret,
     event,
     maxAttempts: 1,
-    ...(deps.fetchImpl === undefined ? {} : { fetchImpl: deps.fetchImpl }),
+    fetchImpl: deps.fetchImpl ?? pinnedFetch,
   });
 
   if (result.delivered) {

@@ -304,7 +304,7 @@ async function connectWallet() {
     var connected = await AgentpeyWallet.connect();
     var address = connected.address;
 
-    var challenge = await api("/api/wallet/challenge", { method: "POST" });
+    var challenge = await api("/api/wallet/challenge?purpose=revoke", { method: "POST" });
     if (!challenge.body.ok) throw { body: challenge.body };
 
     var signed = await AgentpeyWallet.signMessage(challenge.body.message, address);

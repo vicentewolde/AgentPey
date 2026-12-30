@@ -43,7 +43,7 @@ async function signIn(email: string, alias: string): Promise<string> {
   const before = sent.length;
   await fetch(`${baseUrl}/entrar`, form({ email, alias }));
   const link = sent[before]!.link.replace("http://127.0.0.1/", `${baseUrl}/`);
-  const response = await fetch(link, { redirect: "manual" });
+  const response = await fetch(link, { method: "POST", redirect: "manual" });
   const cookie = response.headers.get("set-cookie");
   if (cookie === null) throw new Error("no session cookie was issued");
   return cookie.split(";")[0]!;
@@ -162,7 +162,7 @@ describe("signing in", () => {
     const before = sent.length;
     await fetch(`${baseUrl}/entrar`, form({ email: "cookie@ejemplo.cl", alias: "Cookie" }));
     const link = sent[before]!.link.replace("http://127.0.0.1/", `${baseUrl}/`);
-    const header = (await fetch(link, { redirect: "manual" })).headers.get("set-cookie") ?? "";
+    const header = (await fetch(link, { method: "POST", redirect: "manual" })).headers.get("set-cookie") ?? "";
 
     expect(header).toContain("HttpOnly");
     expect(header).toContain("SameSite=Lax");
@@ -175,8 +175,8 @@ describe("signing in", () => {
     await fetch(`${baseUrl}/entrar`, form({ email: "unavez@ejemplo.cl", alias: "Una" }));
     const link = sent[before]!.link.replace("http://127.0.0.1/", `${baseUrl}/`);
 
-    const first = await fetch(link, { redirect: "manual" });
-    const second = await fetch(link, { redirect: "manual" });
+    const first = await fetch(link, { method: "POST", redirect: "manual" });
+    const second = await fetch(link, { method: "POST", redirect: "manual" });
 
     expect(first.status).toBe(302);
     expect(second.status).toBe(400);

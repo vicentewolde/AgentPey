@@ -26,6 +26,7 @@ import type { z } from "zod";
 import { toAtomic } from "./amount.js";
 import { UcpStellarError, isUcpStellarError } from "./errors.js";
 import {
+  USDC_TESTNET,
   STELLAR_DECIMALS,
   STELLAR_TESTNET,
   STELLAR_X402_ESCROW_HANDLER_VERSION,
@@ -62,6 +63,40 @@ export interface UcpClientOptions {
   readonly fetch?: typeof fetch;
   /** The platform profile sent in `UCP-Agent`. Defaults to {@link DEFAULT_PLATFORM_PROFILE}. */
   readonly platformProfile?: string;
+  /** How long one request to the store may take before it fails with `NetworkError`. Defaults to 15 000 ms. */
+  readonly timeoutMs?: number;
+}
+
+const DEFAULT_TIMEOUT_MS = 15_000;
+/** The largest response body read from a store. A UCP checkout is a few KB; this only stops a hostile one. */
+const MAX_RESPONSE_BYTES = 1_048_576;
+
+/** Reads a body as JSON, refusing past {@link MAX_RESPONSE_BYTES}. An unreadable or oversized body is `undefined`. */
+async function readJsonCapped(res: Response): Promise<unknown> {
+  try {
+    const declared = Number(res.headers.get("content-length"));
+    if (Number.isFinite(declared) && declared > MAX_RESPONSE_BYTES) {
+      await res.body?.cancel();
+      return undefined;
+    }
+    if (res.body === null) return undefined;
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_RESPONSE_BYTES) {
+        await reader.cancel();
+        return undefined;
+      }
+      chunks.push(value);
+    }
+    return JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
+  } catch {
+    return undefined;
+  }
 }
 
 /** What a store publishes for this handler, read and checked. */
@@ -147,8 +182,8 @@ export interface PayOptions extends UcpClientOptions {
   readonly maxAmount: string | bigint;
   /**
    * The asset contract you accept to pay in, such as `USDC_TESTNET`. When set, a checkout priced in any other
-   * asset is refused with `InvalidProduct` before anything is signed. Without it, any asset the store declares is
-   * paid, up to `maxAmount` of that asset.
+   * asset is refused with `InvalidProduct` before anything is signed. Defaults to `USDC_TESTNET`: `maxAmount` is
+   * counted in this asset's atomic units, so it never silently means "5 of whatever token the store declares".
    */
   readonly asset?: string;
   /**
@@ -196,6 +231,7 @@ type UcpCall = (method: string, url: string, body?: unknown, headers?: Record<st
 function caller(options: UcpClientOptions): UcpCall {
   const fetchImpl = options.fetch ?? fetch;
   const profile = options.platformProfile ?? DEFAULT_PLATFORM_PROFILE;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   return async (method, url, body, headers = {}) => {
     let res: Response;
     try {
@@ -203,11 +239,14 @@ function caller(options: UcpClientOptions): UcpCall {
         method,
         headers: { accept: "application/json", "UCP-Agent": `profile="${profile}"`, ...(body === undefined ? {} : { "content-type": "application/json" }), ...headers },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        // A slow or hostile store must not hang the agent (least of all after it signed), nor bounce it elsewhere.
+        redirect: "error",
+        signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (error) {
       throw new UcpStellarError("NetworkError", "could not reach the UCP store", { cause: error, details: { url } });
     }
-    const json: unknown = await res.json().catch(() => undefined);
+    const json = await readJsonCapped(res);
     return { status: res.status, json };
   };
 }
@@ -501,8 +540,9 @@ export async function pay(quoteToPay: PayableQuote, options: PayOptions): Promis
   if (BigInt(requirements.amount) > maxAtomic) {
     throw new UcpStellarError("AmountAboveLimit", "the checkout costs more than the maxAmount allowed", { details: { checkoutId: q.checkoutId, amount: requirements.amount, maxAmount: maxAtomic.toString() } });
   }
-  if (options.asset !== undefined && requirements.asset !== options.asset) {
-    throw new UcpStellarError("InvalidProduct", "the checkout is priced in another asset than the one accepted", { details: { checkoutId: q.checkoutId, asset: requirements.asset, accepted: options.asset } });
+  const acceptedAsset = options.asset ?? USDC_TESTNET;
+  if (requirements.asset !== acceptedAsset) {
+    throw new UcpStellarError("InvalidProduct", "the checkout is priced in another asset than the one accepted", { details: { checkoutId: q.checkoutId, asset: requirements.asset, accepted: acceptedAsset } });
   }
 
   // Into a contract only through a declared escrow the caller verified (T160, X-9). An account is paid as before.
