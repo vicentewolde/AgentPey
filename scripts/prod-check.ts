@@ -35,6 +35,7 @@ const json = (body: string): unknown => {
  * The stores in Vitrinee's directory. Bazar Cordillera and MycoKit sold through Jumpseller and were taken out of the
  * directory on 2026-11-20, when the user stopped paying Jumpseller: their comercios are `disabled`, not deleted.
  */
+// Since P-30 each store lives at `<slug>-tienda.agentpey.com` (first level), not under `*.vitrinee.agentpey.com`.
 const STORES = ["agentcommerce"];
 
 const probes: Probe[] = [
@@ -54,7 +55,7 @@ const probes: Probe[] = [
   // SignalDesk's public domain was removed from Render on 17-nov (PR #116): no longer a surface.
   ...STORES.map((slug) => ({
     name: `store ${slug}`,
-    url: `https://${slug}.${hostOf("vitrinee")}/.well-known/ucp`,
+    url: `https://${slug}-tienda.${hostOf("")}/.well-known/ucp`,
     status: 200,
     check: (body: string) => {
       const profile = json(body) as { ucp?: { version?: string; services?: unknown } } | undefined;
@@ -65,7 +66,7 @@ const probes: Probe[] = [
   // Nov 2026). Each store must also find products.
   ...STORES.map((slug) => ({
     name: `catalog ${slug}`,
-    url: `https://${slug}.${hostOf("vitrinee")}/ucp/v1/catalog/search`,
+    url: `https://${slug}-tienda.${hostOf("")}/ucp/v1/catalog/search`,
     status: 200,
     post: { body: { query: "a" }, headers: { "content-type": "application/json", "UCP-Agent": 'profile="https://agentpey.com/ucp/platform/agentpey.json"' } },
     check: (body: string) => {
