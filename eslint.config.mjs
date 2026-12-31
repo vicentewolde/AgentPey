@@ -45,6 +45,7 @@ export default tseslint.config(
         setTimeout: "readonly",
         clearTimeout: "readonly",
         CustomEvent: "readonly",
+        sessionStorage: "readonly",
       },
     },
   },
